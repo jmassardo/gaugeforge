@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "description": "Cross-platform configuration GUI for Goblin Gauge",
   "main": "main.js",
-  "author": "Goblin Gauge Project",
+  "author": "Jenna Massardo <9603391+jmassardo@users.noreply.github.com>",
   "license": "MIT",
   "homepage": "https://github.com/jmassardo/goblin-gauge",
   "scripts": {
