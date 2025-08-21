@@ -1,0 +1,105 @@
+name: Arduino CI
+
+on:
+  push:
+    branches: [ main, develop ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    
+    strategy:
+      matrix:
+        arduino-platform: ["arduino:avr"]
+        include:
+          - arduino-platform: "arduino:avr"
+            fqbn: "arduino:avr:nano:cpu=atmega328"
+    
+    steps:
+    - name: Checkout
+      uses: actions/checkout@v4
+      
+    - name: Setup Arduino CLI
+      uses: arduino/setup-arduino-cli@v1
+      
+    - name: Install platform
+      run: |
+        arduino-cli core update-index
+        arduino-cli core install ${{ matrix.arduino-platform }}
+        
+    - name: Install libraries
+      run: |
+        arduino-cli lib install "ArduinoJson"
+        arduino-cli lib install "Stepper"
+        
+    - name: Compile sketch
+      run: |
+        arduino-cli compile --fqbn ${{ matrix.fqbn }} goblin-gauge/
+        
+    - name: Check sketch size
+      run: |
+        arduino-cli compile --fqbn ${{ matrix.fqbn }} --output-dir build/ goblin-gauge/
+        ls -la build/
+        
+  lint:
+    runs-on: ubuntu-latest
+    
+    steps:
+    - name: Checkout
+      uses: actions/checkout@v4
+      
+    - name: Setup Arduino CLI
+      uses: arduino/setup-arduino-cli@v1
+      
+    - name: Lint sketch
+      run: |
+        # Check for common issues
+        echo "Checking sketch structure..."
+        test -f goblin-gauge/goblin-gauge.ino || exit 1
+        
+        # Verify JSON configuration files
+        echo "Validating JSON files..."
+        python -m json.tool goblin-gauge/config.json > /dev/null
+        python -m json.tool goblin-gauge/pids.json > /dev/null
+        
+        # Check file size limits (Arduino has memory constraints)
+        echo "Checking sketch size..."
+        wc -c goblin-gauge/goblin-gauge.ino
+        
+  validate-config:
+    runs-on: ubuntu-latest
+    
+    steps:
+    - name: Checkout
+      uses: actions/checkout@v4
+      
+    - name: Validate Configuration Files
+      run: |
+        echo "Validating config.json structure..."
+        python3 -c "
+        import json
+        with open('goblin-gauge/config.json') as f:
+            config = json.load(f)
+            assert 'version' in config
+            assert 'gauges' in config
+            assert 'obd' in config
+            print('✓ config.json is valid')
+        "
+        
+        echo "Validating pids.json structure..."
+        python3 -c "
+        import json
+        with open('goblin-gauge/pids.json') as f:
+            pids = json.load(f)
+            assert 'version' in pids
+            assert 'pids' in pids
+            # Check that required PIDs exist
+            required_pids = ['010C', '010D', '012F']
+            for pid in required_pids:
+                assert pid in pids['pids'], f'Missing required PID: {pid}'
+            print('✓ pids.json is valid')
+        "
+        
+        echo "All configuration files validated successfully!"

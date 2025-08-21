@@ -1,0 +1,98 @@
+{
+  "version": "1.0",
+  "description": "GM OBD-II PID Database for Chevrolet Cobalt",
+  "pids": {
+    "010C": {
+      "name": "Engine RPM",
+      "description": "Engine speed in revolutions per minute",
+      "unit": "rpm",
+      "formula": "((A*256)+B)/4",
+      "minValue": 0,
+      "maxValue": 6000,
+      "responseBytes": 2,
+      "updateRate": "fast"
+    },
+    "010D": {
+      "name": "Vehicle Speed",
+      "description": "Vehicle speed sensor reading",
+      "unit": "km/h",
+      "formula": "A",
+      "minValue": 0,
+      "maxValue": 255,
+      "responseBytes": 1,
+      "updateRate": "fast",
+      "notes": "Convert to mph: multiply by 0.621371"
+    },
+    "0111": {
+      "name": "Throttle Position",
+      "description": "Absolute throttle position",
+      "unit": "%",
+      "formula": "A*100/255",
+      "minValue": 0,
+      "maxValue": 100,
+      "responseBytes": 1,
+      "updateRate": "medium"
+    },
+    "012F": {
+      "name": "Fuel Tank Level",
+      "description": "Fuel tank level input",
+      "unit": "%",
+      "formula": "A*100/255",
+      "minValue": 0,
+      "maxValue": 100,
+      "responseBytes": 1,
+      "updateRate": "slow"
+    },
+    "0105": {
+      "name": "Engine Coolant Temperature",
+      "description": "Engine coolant temperature",
+      "unit": "°C",
+      "formula": "A-40",
+      "minValue": -40,
+      "maxValue": 215,
+      "responseBytes": 1,
+      "updateRate": "medium"
+    },
+    "010F": {
+      "name": "Intake Air Temperature",
+      "description": "Intake air temperature",
+      "unit": "°C", 
+      "formula": "A-40",
+      "minValue": -40,
+      "maxValue": 215,
+      "responseBytes": 1,
+      "updateRate": "slow"
+    },
+    "0110": {
+      "name": "Mass Air Flow",
+      "description": "Mass air flow sensor",
+      "unit": "g/s",
+      "formula": "((A*256)+B)/100",
+      "minValue": 0,
+      "maxValue": 655.35,
+      "responseBytes": 2,
+      "updateRate": "medium"
+    },
+    "0142": {
+      "name": "Control Module Voltage",
+      "description": "Control module power supply voltage",
+      "unit": "V",
+      "formula": "((A*256)+B)/1000",
+      "minValue": 0,
+      "maxValue": 65.535,
+      "responseBytes": 2,
+      "updateRate": "slow"
+    }
+  },
+  "updateRates": {
+    "fast": 100,
+    "medium": 500,
+    "slow": 2000
+  },
+  "notes": [
+    "PID responses are in hexadecimal format",
+    "Formula variables: A = first data byte, B = second data byte",
+    "Some PIDs may not be supported on all Cobalt model years",
+    "Always verify PID availability with 0100 supported PIDs command"
+  ]
+}
