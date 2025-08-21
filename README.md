@@ -62,6 +62,16 @@ See [HARDWARE.md](HARDWARE.md) for detailed wiring diagrams and setup instructio
 
 The system uses YAML configuration files for easy customization:
 
+### Configuration GUI (Recommended)
+
+A cross-platform desktop application is available for easy configuration management:
+- **Download**: Get the GUI from the [releases page](../../releases)
+- **Features**: Visual pin assignment, PID selection, validation, and export
+- **Platforms**: Windows, macOS, and Linux
+- **Documentation**: See [gui/README.md](gui/README.md) for detailed usage instructions
+
+### Manual Configuration Files
+
 ### config.yaml
 Main configuration file containing:
 - Gauge assignments and 2-pin driver mappings (STEP/DIR)
@@ -118,6 +128,11 @@ goblin-gauge/
 ├── goblin-gauge.ino           # Main Arduino sketch
 ├── config.yaml               # System configuration
 ├── pids.yaml                 # PID database
+├── gui/                      # Cross-platform configuration GUI
+│   ├── main.js               # Electron main process
+│   ├── renderer/             # GUI interface files
+│   ├── package.json          # GUI dependencies
+│   └── README.md             # GUI documentation
 ├── examples/
 │   └── config-alternative.yaml # Alternative configurations
 ├── HARDWARE.md               # Hardware setup guide
@@ -160,7 +175,7 @@ For issues and questions:
 
 ## Future Enhancements
 
-- [ ] Cross-platform configuration UI
+- [x] Cross-platform configuration UI
 - [ ] Additional gauge types (oil pressure, temperature)
 - [ ] CAN-BUS direct interface
 - [ ] Data logging capabilities

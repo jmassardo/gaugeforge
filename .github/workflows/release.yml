@@ -9,8 +9,10 @@ permissions:
   contents: write
 
 jobs:
-  build:
+  build-arduino:
     runs-on: ubuntu-latest
+    outputs:
+      upload_url: ${{ steps.create_release.outputs.upload_url }}
     
     steps:
     - name: Checkout

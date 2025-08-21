@@ -1,0 +1,113 @@
+name: Build GUI Application
+
+on:
+  push:
+    branches: [ main, develop ]
+    paths:
+      - 'gui/**'
+      - '.github/workflows/gui.yml'
+  pull_request:
+    branches: [ main ]
+    paths:
+      - 'gui/**'
+      - '.github/workflows/gui.yml'
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    
+    steps:
+    - name: Checkout
+      uses: actions/checkout@v4
+      
+    - name: Setup Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: '18'
+        cache: 'npm'
+        cache-dependency-path: gui/package-lock.json
+        
+    - name: Install dependencies
+      working-directory: gui
+      run: npm ci
+      
+    - name: Lint JavaScript
+      working-directory: gui
+      run: |
+        # Install linting dependencies
+        npm install --no-save eslint
+        
+        # Basic linting check
+        echo "Checking JavaScript syntax..."
+        node -c main.js
+        node -c renderer/script.js
+        
+    - name: Validate package.json
+      working-directory: gui
+      run: |
+        node -e "
+        const pkg = require('./package.json');
+        if (!pkg.name || !pkg.version || !pkg.main) {
+          console.error('Invalid package.json structure');
+          process.exit(1);
+        }
+        console.log('✓ package.json is valid');
+        "
+        
+    - name: Test Electron app structure
+      working-directory: gui
+      run: |
+        echo "Checking required files..."
+        test -f main.js || exit 1
+        test -f renderer/index.html || exit 1
+        test -f renderer/script.js || exit 1
+        test -f renderer/styles.css || exit 1
+        echo "✓ All required files present"
+
+  build:
+    needs: test
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    
+    runs-on: ${{ matrix.os }}
+    
+    steps:
+    - name: Checkout
+      uses: actions/checkout@v4
+      
+    - name: Setup Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: '18'
+        cache: 'npm'
+        cache-dependency-path: gui/package-lock.json
+        
+    - name: Install dependencies
+      working-directory: gui
+      run: npm ci
+      
+    - name: Build application (Linux)
+      if: matrix.os == 'ubuntu-latest'
+      working-directory: gui
+      run: |
+        npm run build:linux
+        
+    - name: Build application (Windows)
+      if: matrix.os == 'windows-latest'
+      working-directory: gui
+      run: |
+        npm run build:win
+        
+    - name: Build application (macOS)
+      if: matrix.os == 'macos-latest'
+      working-directory: gui
+      run: |
+        npm run build:mac
+        
+    - name: Upload build artifacts
+      uses: actions/upload-artifact@v4
+      with:
+        name: goblin-gauge-config-${{ matrix.os }}
+        path: gui/dist/
+        retention-days: 30
