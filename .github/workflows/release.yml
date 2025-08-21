@@ -23,8 +23,7 @@ jobs:
       run: |
         arduino-cli core update-index
         arduino-cli core install arduino:avr
-        arduino-cli lib install "ArduinoJson"
-        arduino-cli lib install "Stepper"
+        arduino-cli lib install "AccelStepper"
         
     - name: Build for Arduino Nano
       run: |
@@ -48,8 +47,9 @@ jobs:
         
         # Copy source and config files
         cp goblin-gauge/goblin-gauge.ino goblin-gauge-release/
-        cp goblin-gauge/config.json goblin-gauge-release/config/
-        cp goblin-gauge/pids.json goblin-gauge-release/config/
+        cp config.yaml goblin-gauge-release/config/
+        cp pids.yaml goblin-gauge-release/config/
+        cp -r examples/ goblin-gauge-release/config/
         
         # Copy documentation
         cp README.md goblin-gauge-release/docs/
@@ -62,8 +62,7 @@ jobs:
         ## Arduino IDE Method
         1. Open goblin-gauge.ino in Arduino IDE
         2. Install required libraries:
-           - ArduinoJson
-           - Stepper (built-in)
+           - AccelStepper
         3. Select board: Arduino Nano (ATmega328P)
         4. Upload to device
         
@@ -72,9 +71,10 @@ jobs:
         2. Run: arduino-cli upload -p [PORT] --fqbn arduino:avr:nano:cpu=atmega328 firmware/goblin-gauge-nano.hex
         
         ## Configuration
-        1. Edit config/config.json for your setup
-        2. Modify config/pids.json if using different vehicle
-        3. See docs/HARDWARE.md for wiring instructions
+        1. Edit config/config.yaml for your setup
+        2. Modify config/pids.yaml if using different vehicle
+        3. See examples/ directory for alternative configurations
+        4. See docs/HARDWARE.md for wiring instructions
         EOF
         
         # Create archive
@@ -113,6 +113,7 @@ jobs:
           - Arduino Nano (recommended)
           - Arduino Uno (compatibility)
           - ELM327 OBD-II interface
+          - A4988 stepper motor drivers  
           - Stepper motors (200 steps/rev)
           
           ### Supported Vehicles

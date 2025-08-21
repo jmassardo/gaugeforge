@@ -1,0 +1,60 @@
+version: '1.0'
+description: 'Goblin Gauge Configuration for Chevrolet Cobalt 2006-2010'
+
+vehicle:
+  make: 'Chevrolet'
+  model: 'Cobalt'
+  years: '2006-2010'
+  protocol: 'GM'
+
+gauges:
+  speedometer:
+    name: 'Speedometer'
+    pid: '010D'
+    unit: 'mph'
+    minValue: 0
+    maxValue: 150
+    pins:
+      step: 4    # STEP pin for A4988 driver
+      dir: 5     # DIR pin for A4988 driver
+    position: 'left'
+    
+  tachometer:
+    name: 'Tachometer'
+    pid: '010C'
+    unit: 'rpm'
+    minValue: 0
+    maxValue: 6000
+    pins:
+      step: 6    # STEP pin for A4988 driver
+      dir: 7     # DIR pin for A4988 driver
+    position: 'right'
+    
+  fuelGauge:
+    name: 'Fuel Level'
+    pid: '012F'
+    unit: '%'
+    minValue: 0
+    maxValue: 100
+    pins:
+      step: 8    # STEP pin for A4988 driver
+      dir: 9     # DIR pin for A4988 driver
+    position: 'center'
+
+obd:
+  rxPin: 2
+  txPin: 3
+  baudRate: 9600
+  timeout: 3000
+
+stepper:
+  stepsPerRevolution: 200
+  maxAngle: 270
+  speed: 60
+  microstepping: 4
+  driver: 'A4988'  # Driver type for reference
+
+display:
+  updateInterval: 100
+  smoothMovement: true
+  selfTestOnStartup: true

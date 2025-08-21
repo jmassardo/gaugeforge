@@ -31,8 +31,7 @@ jobs:
         
     - name: Install libraries
       run: |
-        arduino-cli lib install "ArduinoJson"
-        arduino-cli lib install "Stepper"
+        arduino-cli lib install "AccelStepper"
         
     - name: Compile sketch
       run: |
@@ -50,6 +49,10 @@ jobs:
     - name: Checkout
       uses: actions/checkout@v4
       
+    - name: Install Python dependencies
+      run: |
+        pip install PyYAML
+      
     - name: Setup Arduino CLI
       uses: arduino/setup-arduino-cli@v1
       
@@ -59,10 +62,22 @@ jobs:
         echo "Checking sketch structure..."
         test -f goblin-gauge/goblin-gauge.ino || exit 1
         
-        # Verify JSON configuration files
-        echo "Validating JSON files..."
-        python -m json.tool goblin-gauge/config.json > /dev/null
-        python -m json.tool goblin-gauge/pids.json > /dev/null
+        # Verify YAML configuration files
+        echo "Validating YAML files..."
+        python3 -c "
+        import yaml
+        import sys
+        
+        try:
+            with open('config.yaml', 'r') as f:
+                yaml.safe_load(f)
+            with open('pids.yaml', 'r') as f:
+                yaml.safe_load(f)
+            print('✓ YAML files are valid')
+        except Exception as e:
+            print(f'✗ YAML validation failed: {e}')
+            sys.exit(1)
+        "
         
         # Check file size limits (Arduino has memory constraints)
         echo "Checking sketch size..."
@@ -75,31 +90,40 @@ jobs:
     - name: Checkout
       uses: actions/checkout@v4
       
+    - name: Install Python dependencies
+      run: |
+        pip install PyYAML
+      
     - name: Validate Configuration Files
       run: |
-        echo "Validating config.json structure..."
+        echo "Validating config.yaml structure..."
         python3 -c "
-        import json
-        with open('goblin-gauge/config.json') as f:
-            config = json.load(f)
+        import yaml
+        with open('config.yaml') as f:
+            config = yaml.safe_load(f)
             assert 'version' in config
             assert 'gauges' in config
             assert 'obd' in config
-            print('✓ config.json is valid')
+            # Check that all gauges have step and dir pins
+            for gauge_name, gauge_config in config['gauges'].items():
+                assert 'pins' in gauge_config
+                assert 'step' in gauge_config['pins']
+                assert 'dir' in gauge_config['pins']
+            print('✓ config.yaml is valid')
         "
         
-        echo "Validating pids.json structure..."
+        echo "Validating pids.yaml structure..."
         python3 -c "
-        import json
-        with open('goblin-gauge/pids.json') as f:
-            pids = json.load(f)
+        import yaml
+        with open('pids.yaml') as f:
+            pids = yaml.safe_load(f)
             assert 'version' in pids
             assert 'pids' in pids
             # Check that required PIDs exist
             required_pids = ['010C', '010D', '012F']
             for pid in required_pids:
                 assert pid in pids['pids'], f'Missing required PID: {pid}'
-            print('✓ pids.json is valid')
+            print('✓ pids.yaml is valid')
         "
         
         echo "All configuration files validated successfully!"

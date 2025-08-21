@@ -5,8 +5,8 @@ Arduino-based gauge cluster for DF Goblin sports cars. This project interfaces w
 ## Features
 
 - **OBD-II Integration**: Reads PIDs from GM vehicles (Chevrolet Cobalt 2006-2010)
-- **Stepper Motor Control**: Precise gauge control with 270° sweep
-- **Configurable Mappings**: JSON-based configuration for pin-to-PID associations
+- **Stepper Motor Control**: Precise gauge control with 270° sweep using A4988 drivers
+- **Configurable Mappings**: YAML-based configuration for pin-to-PID associations  
 - **Self-Test Routine**: Automatic gauge calibration on startup
 - **Real-time Display**: Updates gauges every 100ms for smooth operation
 - **Serial Interface**: Debug and configuration via serial commands
@@ -40,15 +40,15 @@ See [HARDWARE.md](HARDWARE.md) for detailed wiring diagrams and setup instructio
    ```bash
    # Required Arduino Libraries:
    # - SoftwareSerial (built-in)
-   # - ArduinoJson
-   # - Stepper (built-in)
+   # - AccelStepper (install via Library Manager)
    # - EEPROM (built-in)
    ```
 
 3. **Configuration**
    ```bash
-   # Edit config.json for your specific setup
-   # Modify PID mappings in pids.json if needed
+   # Edit config.yaml for your specific setup
+   # Modify PID mappings in pids.yaml if needed
+   # Alternative configurations available in examples/
    ```
 
 4. **Testing**
@@ -60,21 +60,24 @@ See [HARDWARE.md](HARDWARE.md) for detailed wiring diagrams and setup instructio
 
 ## Configuration
 
-The system uses JSON configuration files for easy customization:
+The system uses YAML configuration files for easy customization:
 
-### config.json
+### config.yaml
 Main configuration file containing:
-- Gauge assignments and pin mappings
-- OBD-II communication settings
-- Stepper motor parameters
+- Gauge assignments and 2-pin driver mappings (STEP/DIR)
+- OBD-II communication settings  
+- Stepper motor and A4988 driver parameters
 - Display preferences
 
-### pids.json
+### pids.yaml
 PID database with:
 - GM-specific PID definitions
 - Data parsing formulas
 - Value ranges and units
 - Update rate recommendations
+
+### examples/config-alternative.yaml
+Alternative pin layout configuration for different hardware setups.
 
 ## Usage
 
@@ -112,25 +115,27 @@ PID database with:
 ### Project Structure
 ```
 goblin-gauge/
-├── goblin-gauge.ino    # Main Arduino sketch
-├── config.json         # System configuration
-├── pids.json          # PID database
-├── HARDWARE.md        # Hardware setup guide
-└── README.md          # This file
+├── goblin-gauge.ino           # Main Arduino sketch
+├── config.yaml               # System configuration
+├── pids.yaml                 # PID database
+├── examples/
+│   └── config-alternative.yaml # Alternative configurations
+├── HARDWARE.md               # Hardware setup guide
+└── README.md                 # This file
 ```
 
 ### Adding New PIDs
 
-1. Add PID definition to `pids.json`
-2. Create gauge configuration in `config.json`
+1. Add PID definition to `pids.yaml`
+2. Create gauge configuration in `config.yaml` 
 3. Add parsing logic to `parseOBDResponse()`
 4. Update pin assignments as needed
 
 ### Customizing Gauges
 
-1. Modify gauge ranges in `config.json`
-2. Adjust stepper motor parameters
-3. Update pin assignments for your hardware
+1. Modify gauge ranges in `config.yaml`
+2. Adjust stepper motor and A4988 driver parameters
+3. Update STEP/DIR pin assignments for your hardware
 4. Test with self-test routine
 
 ## Contributing

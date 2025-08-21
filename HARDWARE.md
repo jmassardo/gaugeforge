@@ -61,22 +61,16 @@
 - **Pin 3 (D3)**: OBD TX (connect to ELM327 RX)
 
 #### Speedometer (Left Gauge)
-- **Pin 4 (D4)**: Stepper Coil A1
-- **Pin 5 (D5)**: Stepper Coil A2  
-- **Pin 6 (D6)**: Stepper Coil B1
-- **Pin 7 (D7)**: Stepper Coil B2
+- **Pin 4 (D4)**: Stepper Driver STEP
+- **Pin 5 (D5)**: Stepper Driver DIR
 
 #### Tachometer (Right Gauge)
-- **Pin 8 (D8)**: Stepper Coil A1
-- **Pin 9 (D9)**: Stepper Coil A2
-- **Pin 10 (D10)**: Stepper Coil B1
-- **Pin 11 (D11)**: Stepper Coil B2
+- **Pin 6 (D6)**: Stepper Driver STEP
+- **Pin 7 (D7)**: Stepper Driver DIR
 
 #### Fuel Gauge (Center)
-- **Pin 12 (D12)**: Stepper Coil A1
-- **Pin 13 (D13)**: Stepper Coil A2
-- **Pin A0**: Stepper Coil B1
-- **Pin A1**: Stepper Coil B2
+- **Pin 8 (D8)**: Stepper Driver STEP
+- **Pin 9 (D9)**: Stepper Driver DIR
 
 #### Power Connections
 - **5V**: Connect to stepper driver VCC and ELM327 power
@@ -87,17 +81,40 @@
 
 Each stepper motor should be connected through a driver board (A4988 recommended):
 
+### Speedometer (A4988 Driver #1)
 ```
-Arduino Pin → A4988 Driver → Stepper Motor
------------   -------------   -------------
-D4          → STEP           Coil A+
-D5          → DIR            Coil A-
-5V          → VDD            Coil B+
-GND         → GND            Coil B-
-12V         → VMOT
+Arduino → A4988 Driver → Stepper Motor
+D4      → STEP          
+D5      → DIR           
+5V      → VDD           Coil A+ (Red)
+GND     → GND           Coil A- (Blue)
+12V     → VMOT          Coil B+ (Green)
+                        Coil B- (Black)
 ```
 
-**Note**: Adjust pin connections based on your specific stepper driver requirements.
+### Tachometer (A4988 Driver #2)  
+```
+Arduino → A4988 Driver → Stepper Motor
+D6      → STEP
+D7      → DIR
+5V      → VDD           Coil A+ (Red)
+GND     → GND           Coil A- (Blue)
+12V     → VMOT          Coil B+ (Green)
+                        Coil B- (Black)
+```
+
+### Fuel Gauge (A4988 Driver #3)
+```
+Arduino → A4988 Driver → Stepper Motor  
+D8      → STEP
+D9      → DIR
+5V      → VDD           Coil A+ (Red)
+GND     → GND           Coil A- (Blue)
+12V     → VMOT          Coil B+ (Green)
+                        Coil B- (Black)
+```
+
+**Note**: Each A4988 driver requires its own VMOT power connection and should have appropriate current limiting set via the potentiometer.
 
 ## Vehicle Integration
 

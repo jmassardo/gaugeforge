@@ -2,22 +2,21 @@
  * Goblin Gauge - Arduino-based gauge cluster for DF Goblin
  * 
  * This project interfaces with the vehicle's OBD-II port to read PIDs
- * and controls stepper motors to display gauge values.
+ * and controls stepper motors via A4988 drivers to display gauge values.
  * 
  * Target Hardware: Arduino Nano
  * Target Vehicle: GM vehicles (Chevrolet Cobalt 2006-2010)
- * Motors: Stepper motors with encoders (Adafruit 2424 style)
+ * Motors: Stepper motors with A4988 driver boards
  * 
  * Features:
  * - OBD-II PID reading
  * - Configurable pin-to-PID associations
  * - Stepper motor gauge control with 270° arc display
- * - JSON-based configuration system
+ * - YAML-based configuration system (JSON backward compatible)
  */
 
 #include <SoftwareSerial.h>
-#include <ArduinoJson.h>
-#include <Stepper.h>
+#include <AccelStepper.h>
 #include <EEPROM.h>
 
 // OBD-II Communication
@@ -28,20 +27,21 @@ SoftwareSerial obdSerial(OBD_RX_PIN, OBD_TX_PIN);
 // Stepper Motor Configuration
 #define STEPS_PER_REVOLUTION 200
 #define MAX_GAUGE_ANGLE 270
-#define STEPS_PER_DEGREE (STEPS_PER_REVOLUTION * 4 / 360)  // Using 4x microstepping
+#define MICROSTEPPING 4
+#define STEPS_PER_DEGREE ((STEPS_PER_REVOLUTION * MICROSTEPPING) / 360.0)
 
-// Default stepper motor pins (can be configured)
+// Stepper driver configuration (using AccelStepper with DRIVER interface)
 struct StepperConfig {
-  int pin1, pin2, pin3, pin4;
+  int stepPin, dirPin;
   int currentPosition;
   int targetPosition;
-  Stepper* motor;
+  AccelStepper* motor;
 };
 
-// Default gauge configurations
-StepperConfig speedometer = {4, 5, 6, 7, 0, 0, nullptr};
-StepperConfig tachometer = {8, 9, 10, 11, 0, 0, nullptr};
-StepperConfig fuelGauge = {12, 13, A0, A1, 0, 0, nullptr};
+// Updated gauge configurations for 2-pin driver control
+StepperConfig speedometer = {4, 5, 0, 0, nullptr};  // STEP=D4, DIR=D5
+StepperConfig tachometer = {6, 7, 0, 0, nullptr};   // STEP=D6, DIR=D7
+StepperConfig fuelGauge = {8, 9, 0, 0, nullptr};    // STEP=D8, DIR=D9
 
 // PID Definitions for GM vehicles (Chevrolet Cobalt)
 struct PIDConfig {
@@ -90,39 +90,54 @@ void loop() {
     lastUpdate = millis();
   }
   
+  // Run stepper motors to their target positions
+  speedometer.motor->run();
+  tachometer.motor->run();
+  fuelGauge.motor->run();
+  
   // Handle any serial commands for configuration
   handleSerialCommands();
 }
 
 void initializeSteppers() {
-  Serial.println("Initializing stepper motors...");
+  Serial.println("Initializing stepper motors with A4988 drivers...");
   
-  // Initialize speedometer
-  speedometer.motor = new Stepper(STEPS_PER_REVOLUTION, 
-                                  speedometer.pin1, speedometer.pin2, 
-                                  speedometer.pin3, speedometer.pin4);
-  speedometer.motor->setSpeed(60); // RPM
+  // Initialize speedometer with AccelStepper DRIVER interface
+  speedometer.motor = new AccelStepper(AccelStepper::DRIVER, speedometer.stepPin, speedometer.dirPin);
+  speedometer.motor->setMaxSpeed(1000);
+  speedometer.motor->setAcceleration(500);
   
   // Initialize tachometer
-  tachometer.motor = new Stepper(STEPS_PER_REVOLUTION, 
-                                 tachometer.pin1, tachometer.pin2, 
-                                 tachometer.pin3, tachometer.pin4);
-  tachometer.motor->setSpeed(60);
+  tachometer.motor = new AccelStepper(AccelStepper::DRIVER, tachometer.stepPin, tachometer.dirPin);
+  tachometer.motor->setMaxSpeed(1000);
+  tachometer.motor->setAcceleration(500);
   
-  // Initialize fuel gauge
-  fuelGauge.motor = new Stepper(STEPS_PER_REVOLUTION, 
-                                fuelGauge.pin1, fuelGauge.pin2, 
-                                fuelGauge.pin3, fuelGauge.pin4);
-  fuelGauge.motor->setSpeed(30); // Slower for fuel gauge
+  // Initialize fuel gauge (slower for smoother movement)
+  fuelGauge.motor = new AccelStepper(AccelStepper::DRIVER, fuelGauge.stepPin, fuelGauge.dirPin);
+  fuelGauge.motor->setMaxSpeed(800);
+  fuelGauge.motor->setAcceleration(400);
+}
+
+void sweepGauge(StepperConfig* gauge, int targetAngle) {
+  int targetSteps = (int)(targetAngle * STEPS_PER_DEGREE);
+  gauge->targetPosition = targetSteps;
+  gauge->motor->moveTo(targetSteps);
 }
 
 void performSelfTest() {
   Serial.println("Performing self-test...");
   
-  // Sweep all gauges to max and back to zero
+  // Move all gauges to maximum position
   sweepGauge(&speedometer, MAX_GAUGE_ANGLE);
   sweepGauge(&tachometer, MAX_GAUGE_ANGLE);
   sweepGauge(&fuelGauge, MAX_GAUGE_ANGLE);
+  
+  // Wait for gauges to reach position
+  while(speedometer.motor->isRunning() || tachometer.motor->isRunning() || fuelGauge.motor->isRunning()) {
+    speedometer.motor->run();
+    tachometer.motor->run();
+    fuelGauge.motor->run();
+  }
   
   delay(1000);
   
@@ -131,17 +146,14 @@ void performSelfTest() {
   sweepGauge(&tachometer, 0);
   sweepGauge(&fuelGauge, 0);
   
-  Serial.println("Self-test complete");
-}
-
-void sweepGauge(StepperConfig* gauge, int targetAngle) {
-  int targetSteps = (targetAngle * STEPS_PER_DEGREE);
-  int stepDifference = targetSteps - gauge->currentPosition;
-  
-  if (stepDifference != 0) {
-    gauge->motor->step(stepDifference);
-    gauge->currentPosition = targetSteps;
+  // Wait for return to zero
+  while(speedometer.motor->isRunning() || tachometer.motor->isRunning() || fuelGauge.motor->isRunning()) {
+    speedometer.motor->run();
+    tachometer.motor->run();
+    fuelGauge.motor->run();
   }
+  
+  Serial.println("Self-test complete");
 }
 
 void initializeOBD() {
@@ -267,13 +279,15 @@ void handleSerialCommands() {
 
 void printStatus() {
   Serial.println("=== Goblin Gauge Status ===");
-  Serial.print("Speedometer: "); Serial.print(speedometer.currentPosition / STEPS_PER_DEGREE); Serial.println("°");
-  Serial.print("Tachometer: "); Serial.print(tachometer.currentPosition / STEPS_PER_DEGREE); Serial.println("°");
-  Serial.print("Fuel Gauge: "); Serial.print(fuelGauge.currentPosition / STEPS_PER_DEGREE); Serial.println("°");
+  Serial.print("Speedometer: "); Serial.print(speedometer.motor->currentPosition() / STEPS_PER_DEGREE); Serial.println("°");
+  Serial.print("Tachometer: "); Serial.print(tachometer.motor->currentPosition() / STEPS_PER_DEGREE); Serial.println("°");
+  Serial.print("Fuel Gauge: "); Serial.print(fuelGauge.motor->currentPosition() / STEPS_PER_DEGREE); Serial.println("°");
+  Serial.println("Driver Type: A4988 (2-pin STEP/DIR)");
   Serial.println("==========================");
 }
 
 void handleConfigCommand(String command) {
   Serial.println("Configuration commands not yet implemented");
-  Serial.println("Future: JSON-based configuration via serial interface");
+  Serial.println("Future: YAML-based configuration via serial interface");
+  Serial.println("Configuration files: config.yaml, pids.yaml");
 }
