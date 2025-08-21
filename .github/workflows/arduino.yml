@@ -35,11 +35,11 @@ jobs:
         
     - name: Compile sketch
       run: |
-        arduino-cli compile --fqbn ${{ matrix.fqbn }} goblin-gauge/
+        arduino-cli compile --fqbn ${{ matrix.fqbn }} .
         
     - name: Check sketch size
       run: |
-        arduino-cli compile --fqbn ${{ matrix.fqbn }} --output-dir build/ goblin-gauge/
+        arduino-cli compile --fqbn ${{ matrix.fqbn }} --output-dir build/ .
         ls -la build/
         
   lint:
@@ -60,7 +60,7 @@ jobs:
       run: |
         # Check for common issues
         echo "Checking sketch structure..."
-        test -f goblin-gauge/goblin-gauge.ino || exit 1
+        test -f goblin-gauge.ino || exit 1
         
         # Verify YAML configuration files
         echo "Validating YAML files..."
@@ -81,7 +81,7 @@ jobs:
         
         # Check file size limits (Arduino has memory constraints)
         echo "Checking sketch size..."
-        wc -c goblin-gauge/goblin-gauge.ino
+        wc -c goblin-gauge.ino
         
   validate-config:
     runs-on: ubuntu-latest
