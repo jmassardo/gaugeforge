@@ -1,0 +1,145 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    
+    steps:
+    - name: Checkout
+      uses: actions/checkout@v4
+      
+    - name: Setup Arduino CLI
+      uses: arduino/setup-arduino-cli@v1
+      
+    - name: Install platform and libraries
+      run: |
+        arduino-cli core update-index
+        arduino-cli core install arduino:avr
+        arduino-cli lib install "AccelStepper"
+        
+    - name: Build for Arduino Nano
+      run: |
+        mkdir -p release/
+        arduino-cli compile --fqbn arduino:avr:nano:cpu=atmega328 --output-dir release/nano/ goblin-gauge/
+        
+    - name: Build for Arduino Uno (compatibility)
+      run: |
+        arduino-cli compile --fqbn arduino:avr:uno --output-dir release/uno/ goblin-gauge/
+        
+    - name: Create release package
+      run: |
+        # Create release directory structure
+        mkdir -p goblin-gauge-release/firmware/
+        mkdir -p goblin-gauge-release/config/
+        mkdir -p goblin-gauge-release/docs/
+        
+        # Copy compiled firmware
+        cp release/nano/goblin-gauge.ino.hex goblin-gauge-release/firmware/goblin-gauge-nano.hex
+        cp release/uno/goblin-gauge.ino.hex goblin-gauge-release/firmware/goblin-gauge-uno.hex
+        
+        # Copy source and config files
+        cp goblin-gauge/goblin-gauge.ino goblin-gauge-release/
+        cp config.yaml goblin-gauge-release/config/
+        cp pids.yaml goblin-gauge-release/config/
+        cp -r examples/ goblin-gauge-release/config/
+        
+        # Copy documentation
+        cp README.md goblin-gauge-release/docs/
+        cp HARDWARE.md goblin-gauge-release/docs/
+        
+        # Create installation script
+        cat > goblin-gauge-release/install.md << 'EOF'
+        # Installation Instructions
+        
+        ## Arduino IDE Method
+        1. Open goblin-gauge.ino in Arduino IDE
+        2. Install required libraries:
+           - AccelStepper
+        3. Select board: Arduino Nano (ATmega328P)
+        4. Upload to device
+        
+        ## Command Line Method
+        1. Install Arduino CLI
+        2. Run: arduino-cli upload -p [PORT] --fqbn arduino:avr:nano:cpu=atmega328 firmware/goblin-gauge-nano.hex
+        
+        ## Configuration
+        1. Edit config/config.yaml for your setup
+        2. Modify config/pids.yaml if using different vehicle
+        3. See examples/ directory for alternative configurations
+        4. See docs/HARDWARE.md for wiring instructions
+        EOF
+        
+        # Create archive
+        zip -r goblin-gauge-${{ github.ref_name }}.zip goblin-gauge-release/
+        
+    - name: Generate checksums
+      run: |
+        sha256sum goblin-gauge-${{ github.ref_name }}.zip > checksums.txt
+        sha256sum goblin-gauge-release/firmware/*.hex >> checksums.txt
+        
+    - name: Create Release
+      uses: actions/create-release@v1
+      id: create_release
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      with:
+        tag_name: ${{ github.ref }}
+        release_name: Goblin Gauge ${{ github.ref_name }}
+        body: |
+          ## Goblin Gauge Release ${{ github.ref_name }}
+          
+          Arduino-based gauge cluster for DF Goblin with OBD-II integration.
+          
+          ### What's Included
+          - Compiled firmware for Arduino Nano and Uno
+          - Source code and configuration files
+          - Hardware setup documentation
+          - Installation instructions
+          
+          ### Installation
+          1. Download the release package
+          2. Follow instructions in install.md
+          3. See docs/HARDWARE.md for wiring
+          
+          ### Supported Hardware
+          - Arduino Nano (recommended)
+          - Arduino Uno (compatibility)
+          - ELM327 OBD-II interface
+          - A4988 stepper motor drivers  
+          - Stepper motors (200 steps/rev)
+          
+          ### Supported Vehicles
+          - Chevrolet Cobalt 2006-2010 (primary)
+          - Other GM vehicles (may require PID adjustments)
+          
+          **Full Changelog**: https://github.com/${{ github.repository }}/compare/${{ github.event.repository.default_branch }}...${{ github.ref_name }}
+        draft: false
+        prerelease: false
+        
+    - name: Upload Release Asset
+      uses: actions/upload-release-asset@v1
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      with:
+        upload_url: ${{ steps.create_release.outputs.upload_url }}
+        asset_path: ./goblin-gauge-${{ github.ref_name }}.zip
+        asset_name: goblin-gauge-${{ github.ref_name }}.zip
+        asset_content_type: application/zip
+        
+    - name: Upload Checksums
+      uses: actions/upload-release-asset@v1
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      with:
+        upload_url: ${{ steps.create_release.outputs.upload_url }}
+        asset_path: ./checksums.txt
+        asset_name: checksums.txt
+        asset_content_type: text/plain
