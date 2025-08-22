@@ -4,16 +4,20 @@ on:
   push:
     tags:
       - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release version (e.g., v1.0.0)'
+        required: true
+        default: 'v1.0.0'
 
 permissions:
   contents: write
 
 jobs:
-  build-arduino:
+  # Run tests first to ensure quality
+  test-arduino:
     runs-on: ubuntu-latest
-    outputs:
-      upload_url: ${{ steps.create_release.outputs.upload_url }}
-    
     steps:
     - name: Checkout
       uses: actions/checkout@v4
@@ -27,28 +31,182 @@ jobs:
         arduino-cli core install arduino:avr
         arduino-cli lib install "AccelStepper"
         
+    - name: Test compile Arduino sketch
+      run: |
+        arduino-cli compile --fqbn arduino:avr:nano:cpu=atmega328 .
+        
+    - name: Validate configuration files
+      run: |
+        pip install PyYAML
+        python3 -c "
+        import yaml
+        with open('config.yaml') as f:
+            config = yaml.safe_load(f)
+            assert 'version' in config
+            assert 'gauges' in config
+            assert 'obd' in config
+        with open('pids.yaml') as f:
+            pids = yaml.safe_load(f)
+            assert 'version' in pids
+            assert 'pids' in pids
+        print('✓ Configuration files validated')
+        "
+
+  test-gui:
+    runs-on: ubuntu-latest
+    steps:
+    - name: Checkout
+      uses: actions/checkout@v4
+      
+    - name: Setup Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: '18'
+        cache: 'npm'
+        cache-dependency-path: gui/package-lock.json
+        
+    - name: Install dependencies
+      working-directory: gui
+      run: npm ci
+      
+    - name: Test GUI build
+      working-directory: gui
+      run: npm run pack
+
+  build-arduino:
+    needs: [test-arduino, test-gui]
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.get_version.outputs.version }}
+    
+    steps:
+    - name: Checkout
+      uses: actions/checkout@v4
+      
+    - name: Get version
+      id: get_version
+      run: |
+        if [ "${{ github.event_name }}" == "workflow_dispatch" ]; then
+          echo "version=${{ github.event.inputs.version }}" >> $GITHUB_OUTPUT
+        else
+          echo "version=${GITHUB_REF#refs/tags/}" >> $GITHUB_OUTPUT
+        fi
+        
+    - name: Setup Arduino CLI
+      uses: arduino/setup-arduino-cli@v1
+      
+    - name: Install platform and libraries
+      run: |
+        arduino-cli core update-index
+        arduino-cli core install arduino:avr
+        arduino-cli lib install "AccelStepper"
+        
     - name: Build for Arduino Nano
       run: |
         mkdir -p release/
-        arduino-cli compile --fqbn arduino:avr:nano:cpu=atmega328 --output-dir release/nano/ goblin-gauge/
+        arduino-cli compile --fqbn arduino:avr:nano:cpu=atmega328 --output-dir release/nano/ .
         
     - name: Build for Arduino Uno (compatibility)
       run: |
-        arduino-cli compile --fqbn arduino:avr:uno --output-dir release/uno/ goblin-gauge/
+        arduino-cli compile --fqbn arduino:avr:uno --output-dir release/uno/ .
+        
+    - name: Upload Arduino artifacts
+      uses: actions/upload-artifact@v4
+      with:
+        name: arduino-firmware
+        path: release/
+        retention-days: 1
+
+  build-gui:
+    needs: [test-arduino, test-gui]
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        include:
+          - os: ubuntu-latest
+            platform: linux
+            build_cmd: npm run build:linux
+          - os: windows-latest
+            platform: windows
+            build_cmd: npm run build:win
+          - os: macos-latest
+            platform: mac
+            build_cmd: npm run build:mac
+    
+    runs-on: ${{ matrix.os }}
+    
+    steps:
+    - name: Checkout
+      uses: actions/checkout@v4
+      
+    - name: Setup Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: '18'
+        cache: 'npm'
+        cache-dependency-path: gui/package-lock.json
+        
+    - name: Install dependencies
+      working-directory: gui
+      run: npm ci
+      
+    - name: Build application
+      working-directory: gui
+      run: ${{ matrix.build_cmd }}
+      
+    - name: Upload GUI artifacts
+      uses: actions/upload-artifact@v4
+      with:
+        name: gui-${{ matrix.platform }}
+        path: gui/dist/
+        retention-days: 1
+
+  create-release:
+    needs: [build-arduino, build-gui]
+    runs-on: ubuntu-latest
+    outputs:
+      upload_url: ${{ steps.create_release.outputs.upload_url }}
+      release_id: ${{ steps.create_release.outputs.id }}
+    
+    steps:
+    - name: Checkout
+      uses: actions/checkout@v4
+      
+    - name: Download all artifacts
+      uses: actions/download-artifact@v4
+      with:
+        path: artifacts/
+        
+    - name: List downloaded artifacts
+      run: find artifacts/ -type f -name "*" | head -20
         
     - name: Create release package
       run: |
+        VERSION="${{ needs.build-arduino.outputs.version }}"
+        
         # Create release directory structure
         mkdir -p goblin-gauge-release/firmware/
         mkdir -p goblin-gauge-release/config/
         mkdir -p goblin-gauge-release/docs/
+        mkdir -p goblin-gauge-release/gui/
         
         # Copy compiled firmware
-        cp release/nano/goblin-gauge.ino.hex goblin-gauge-release/firmware/goblin-gauge-nano.hex
-        cp release/uno/goblin-gauge.ino.hex goblin-gauge-release/firmware/goblin-gauge-uno.hex
+        cp artifacts/arduino-firmware/nano/goblin-gauge.ino.hex goblin-gauge-release/firmware/goblin-gauge-nano.hex
+        cp artifacts/arduino-firmware/uno/goblin-gauge.ino.hex goblin-gauge-release/firmware/goblin-gauge-uno.hex
+        
+        # Copy GUI builds
+        if [ -d "artifacts/gui-windows" ]; then
+          cp -r artifacts/gui-windows/* goblin-gauge-release/gui/
+        fi
+        if [ -d "artifacts/gui-linux" ]; then
+          cp -r artifacts/gui-linux/* goblin-gauge-release/gui/
+        fi  
+        if [ -d "artifacts/gui-mac" ]; then
+          cp -r artifacts/gui-mac/* goblin-gauge-release/gui/
+        fi
         
         # Copy source and config files
-        cp goblin-gauge/goblin-gauge.ino goblin-gauge-release/
+        cp goblin-gauge.ino goblin-gauge-release/
         cp config.yaml goblin-gauge-release/config/
         cp pids.yaml goblin-gauge-release/config/
         cp -r examples/ goblin-gauge-release/config/
@@ -56,92 +214,150 @@ jobs:
         # Copy documentation
         cp README.md goblin-gauge-release/docs/
         cp HARDWARE.md goblin-gauge-release/docs/
+        cp gui/README.md goblin-gauge-release/docs/GUI-README.md
         
         # Create installation script
-        cat > goblin-gauge-release/install.md << 'EOF'
-        # Installation Instructions
+        cat > goblin-gauge-release/INSTALL.md << 'EOF'
+        # Goblin Gauge Installation Guide
         
-        ## Arduino IDE Method
-        1. Open goblin-gauge.ino in Arduino IDE
-        2. Install required libraries:
-           - AccelStepper
+        ## Quick Start
+        
+        ### Option 1: Use Pre-compiled Firmware (Easiest)
+        1. Install Arduino IDE or Arduino CLI
+        2. Upload `firmware/goblin-gauge-nano.hex` to your Arduino Nano
+        3. Use the GUI configuration tool to customize settings
+        
+        ### Option 2: Build from Source
+        1. Open `goblin-gauge.ino` in Arduino IDE
+        2. Install required libraries: AccelStepper
         3. Select board: Arduino Nano (ATmega328P)
         4. Upload to device
         
-        ## Command Line Method
-        1. Install Arduino CLI
-        2. Run: arduino-cli upload -p [PORT] --fqbn arduino:avr:nano:cpu=atmega328 firmware/goblin-gauge-nano.hex
+        ## Configuration GUI
         
-        ## Configuration
-        1. Edit config/config.yaml for your setup
-        2. Modify config/pids.yaml if using different vehicle
-        3. See examples/ directory for alternative configurations
-        4. See docs/HARDWARE.md for wiring instructions
+        The GUI folder contains pre-built configuration applications:
+        - **Windows**: Look for `.exe` files (installer or portable)
+        - **macOS**: Look for `.dmg` or `.app` files
+        - **Linux**: Look for `.AppImage` or `.deb` files
+        
+        ## Hardware Setup
+        
+        See `docs/HARDWARE.md` for complete wiring instructions.
+        
+        ## Configuration Files
+        
+        - `config/config.yaml`: Main configuration (pin assignments, gauge settings)
+        - `config/pids.yaml`: PID database for your vehicle
+        - `config/examples/`: Alternative configurations
+        
+        ## Support
+        
+        - Main documentation: `docs/README.md`
+        - GUI documentation: `docs/GUI-README.md` 
+        - Hardware guide: `docs/HARDWARE.md`
+        - GitHub Issues: https://github.com/jmassardo/goblin-gauge/issues
         EOF
         
         # Create archive
-        zip -r goblin-gauge-${{ github.ref_name }}.zip goblin-gauge-release/
+        zip -r goblin-gauge-${VERSION}.zip goblin-gauge-release/
         
     - name: Generate checksums
       run: |
-        sha256sum goblin-gauge-${{ github.ref_name }}.zip > checksums.txt
+        VERSION="${{ needs.build-arduino.outputs.version }}"
+        sha256sum goblin-gauge-${VERSION}.zip > checksums.txt
         sha256sum goblin-gauge-release/firmware/*.hex >> checksums.txt
         
+        # Add GUI checksums if they exist
+        find goblin-gauge-release/gui -name "*.exe" -o -name "*.dmg" -o -name "*.AppImage" -o -name "*.deb" | while read file; do
+          if [ -f "$file" ]; then
+            sha256sum "$file" >> checksums.txt
+          fi
+        done
+        
+    - name: Generate release notes
+      id: release_notes
+      run: |
+        VERSION="${{ needs.build-arduino.outputs.version }}"
+        
+        cat > release_notes.md << EOF
+        ## Goblin Gauge Release ${VERSION}
+        
+        Complete Arduino-based gauge cluster for DF Goblin with OBD-II integration and cross-platform configuration GUI.
+        
+        ### 📦 What's Included
+        - **Arduino Firmware**: Compiled for Nano and Uno (in \`firmware/\` folder)
+        - **Configuration GUI**: Desktop applications for Windows, macOS, and Linux (in \`gui/\` folder)
+        - **Source Code**: Complete Arduino sketch with libraries
+        - **Configuration Files**: YAML-based configuration with examples
+        - **Documentation**: Hardware setup, installation, and usage guides
+        
+        ### 🚀 Quick Start
+        1. Download the release package (\`goblin-gauge-${VERSION}.zip\`)
+        2. Follow instructions in \`INSTALL.md\`
+        3. Use the GUI tool to configure pin assignments
+        4. Upload firmware to your Arduino
+        
+        ### 💻 GUI Applications
+        - **Windows**: \`.exe\` installer and portable versions
+        - **macOS**: \`.dmg\` and \`.app\` packages
+        - **Linux**: \`.AppImage\` and \`.deb\` packages
+        
+        ### ⚙️ Supported Hardware
+        - Arduino Nano (ATmega328P) - **Recommended**
+        - Arduino Uno (ATmega328P) - Compatibility mode
+        - ELM327 OBD-II interface modules
+        - A4988 stepper motor drivers
+        - 200 steps/rev stepper motors (NEMA 17 compatible)
+        
+        ### 🚗 Vehicle Compatibility  
+        - **Primary**: Chevrolet Cobalt 2006-2010 (fully tested)
+        - **Secondary**: Other GM vehicles from similar era (may need PID adjustments)
+        - **Custom**: Use GUI tool to configure PIDs for other vehicles
+        
+        ### 📋 Installation Methods
+        
+        **Method 1 - Pre-compiled (Easiest)**:
+        - Upload \`firmware/goblin-gauge-nano.hex\` using Arduino IDE or CLI
+        
+        **Method 2 - From Source**:
+        - Open \`goblin-gauge.ino\` in Arduino IDE
+        - Install AccelStepper library
+        - Compile and upload
+        
+        ### 🔧 Configuration
+        - Use the included GUI application for easy setup
+        - Edit \`config/config.yaml\` for pin assignments
+        - Modify \`config/pids.yaml\` for vehicle-specific PIDs
+        - Check \`config/examples/\` for alternative setups
+        
+        ### 📚 Documentation
+        - \`INSTALL.md\` - Installation instructions
+        - \`docs/README.md\` - Main project documentation  
+        - \`docs/HARDWARE.md\` - Wiring and hardware setup
+        - \`docs/GUI-README.md\` - Configuration GUI guide
+        
+        ### 🔒 Security & Verification
+        - All binaries include SHA256 checksums (see \`checksums.txt\`)
+        - Source code is included for transparency
+        - No internet connectivity required after download
+        
+        **Full Changelog**: https://github.com/jmassardo/goblin-gauge/compare/main...${VERSION}
+        EOF
+        
+        # Set output for release creation
+        echo "notes_file=release_notes.md" >> $GITHUB_OUTPUT
+        
     - name: Create Release
-      uses: actions/create-release@v1
+      uses: softprops/action-gh-release@v2
       id: create_release
-      env:
-        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       with:
-        tag_name: ${{ github.ref }}
-        release_name: Goblin Gauge ${{ github.ref_name }}
-        body: |
-          ## Goblin Gauge Release ${{ github.ref_name }}
-          
-          Arduino-based gauge cluster for DF Goblin with OBD-II integration.
-          
-          ### What's Included
-          - Compiled firmware for Arduino Nano and Uno
-          - Source code and configuration files
-          - Hardware setup documentation
-          - Installation instructions
-          
-          ### Installation
-          1. Download the release package
-          2. Follow instructions in install.md
-          3. See docs/HARDWARE.md for wiring
-          
-          ### Supported Hardware
-          - Arduino Nano (recommended)
-          - Arduino Uno (compatibility)
-          - ELM327 OBD-II interface
-          - A4988 stepper motor drivers  
-          - Stepper motors (200 steps/rev)
-          
-          ### Supported Vehicles
-          - Chevrolet Cobalt 2006-2010 (primary)
-          - Other GM vehicles (may require PID adjustments)
-          
-          **Full Changelog**: https://github.com/${{ github.repository }}/compare/${{ github.event.repository.default_branch }}...${{ github.ref_name }}
+        tag_name: ${{ needs.build-arduino.outputs.version }}
+        name: Goblin Gauge ${{ needs.build-arduino.outputs.version }}
+        body_path: release_notes.md
+        files: |
+          goblin-gauge-${{ needs.build-arduino.outputs.version }}.zip
+          checksums.txt
         draft: false
         prerelease: false
-        
-    - name: Upload Release Asset
-      uses: actions/upload-release-asset@v1
-      env:
-        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      with:
-        upload_url: ${{ steps.create_release.outputs.upload_url }}
-        asset_path: ./goblin-gauge-${{ github.ref_name }}.zip
-        asset_name: goblin-gauge-${{ github.ref_name }}.zip
-        asset_content_type: application/zip
-        
-    - name: Upload Checksums
-      uses: actions/upload-release-asset@v1
-      env:
-        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      with:
-        upload_url: ${{ steps.create_release.outputs.upload_url }}
-        asset_path: ./checksums.txt
-        asset_name: checksums.txt
-        asset_content_type: text/plain
+        make_latest: true
+        generate_release_notes: true

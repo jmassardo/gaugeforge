@@ -65,10 +65,20 @@ The system uses YAML configuration files for easy customization:
 ### Configuration GUI (Recommended)
 
 A cross-platform desktop application is available for easy configuration management:
-- **Download**: Get the GUI from the [releases page](../../releases)
+- **Download**: Get the GUI from the [releases page](https://github.com/jmassardo/goblin-gauge/releases)
 - **Features**: Visual pin assignment, PID selection, validation, and export
 - **Platforms**: Windows, macOS, and Linux
 - **Documentation**: See [gui/README.md](gui/README.md) for detailed usage instructions
+
+### Automated Releases
+
+Releases are automatically created when all tests pass and include:
+- **Arduino Firmware**: Pre-compiled hex files for Nano and Uno
+- **GUI Applications**: Cross-platform desktop apps for easy configuration
+- **Complete Package**: Source code, documentation, and example configurations
+- **Quality Assured**: Every release passes all automated tests
+
+See [RELEASES.md](RELEASES.md) for details on the automated release system.
 
 ### Manual Configuration Files
 
