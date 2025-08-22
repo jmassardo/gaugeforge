@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Goblin Gauge Configuration</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <div id="app">
+        <header>
+            <h1>Goblin Gauge Configuration</h1>
+            <div class="status-bar">
+                <span id="file-status">No file loaded</span>
+                <span id="validation-status"></span>
+            </div>
+        </header>
+
+        <main>
+            <div class="sidebar">
+                <nav>
+                    <div class="nav-section">
+                        <h3>Configuration</h3>
+                        <ul>
+                            <li><a href="#general" class="nav-link active" data-section="general">General</a></li>
+                            <li><a href="#gauges" class="nav-link" data-section="gauges">Gauges</a></li>
+                            <li><a href="#obd" class="nav-link" data-section="obd">OBD Settings</a></li>
+                            <li><a href="#stepper" class="nav-link" data-section="stepper">Stepper Motors</a></li>
+                            <li><a href="#validation" class="nav-link" data-section="validation">Validation</a></li>
+                        </ul>
+                    </div>
+                </nav>
+            </div>
+
+            <div class="content">
+                <!-- General Section -->
+                <section id="general" class="config-section active">
+                    <h2>General Settings</h2>
+                    <div class="form-group">
+                        <label for="version">Configuration Version:</label>
+                        <input type="text" id="version" value="1.0" readonly>
+                    </div>
+                    <div class="form-group">
+                        <label for="description">Description:</label>
+                        <input type="text" id="description" placeholder="Configuration description">
+                    </div>
+                    <div class="form-group">
+                        <label for="vehicle-make">Vehicle Make:</label>
+                        <input type="text" id="vehicle-make" placeholder="e.g., Chevrolet">
+                    </div>
+                    <div class="form-group">
+                        <label for="vehicle-model">Vehicle Model:</label>
+                        <input type="text" id="vehicle-model" placeholder="e.g., Cobalt">
+                    </div>
+                    <div class="form-group">
+                        <label for="vehicle-years">Model Years:</label>
+                        <input type="text" id="vehicle-years" placeholder="e.g., 2006-2010">
+                    </div>
+                </section>
+
+                <!-- Gauges Section -->
+                <section id="gauges" class="config-section">
+                    <h2>Gauge Configuration</h2>
+                    <div class="gauge-controls">
+                        <button id="add-gauge" class="btn btn-primary">Add Gauge</button>
+                        <button id="remove-gauge" class="btn btn-secondary">Remove Selected</button>
+                    </div>
+                    <div id="gauges-container">
+                        <!-- Gauge configurations will be dynamically added here -->
+                    </div>
+                </section>
+
+                <!-- OBD Section -->
+                <section id="obd" class="config-section">
+                    <h2>OBD-II Settings</h2>
+                    <div class="form-group">
+                        <label for="obd-rx-pin">RX Pin:</label>
+                        <select id="obd-rx-pin">
+                            <option value="2">2</option>
+                            <option value="3">3</option>
+                            <option value="A0">A0</option>
+                            <option value="A1">A1</option>
+                            <option value="A2">A2</option>
+                            <option value="A3">A3</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="obd-tx-pin">TX Pin:</label>
+                        <select id="obd-tx-pin">
+                            <option value="2">2</option>
+                            <option value="3">3</option>
+                            <option value="A0">A0</option>
+                            <option value="A1">A1</option>
+                            <option value="A2">A2</option>
+                            <option value="A3">A3</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="obd-baud-rate">Baud Rate:</label>
+                        <select id="obd-baud-rate">
+                            <option value="9600">9600</option>
+                            <option value="38400">38400</option>
+                            <option value="115200">115200</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="obd-timeout">Timeout (ms):</label>
+                        <input type="number" id="obd-timeout" min="1000" max="10000" step="100" value="3000">
+                    </div>
+                </section>
+
+                <!-- Stepper Section -->
+                <section id="stepper" class="config-section">
+                    <h2>Stepper Motor Settings</h2>
+                    <div class="form-group">
+                        <label for="steps-per-revolution">Steps per Revolution:</label>
+                        <select id="steps-per-revolution">
+                            <option value="200">200 (1.8° per step)</option>
+                            <option value="400">400 (0.9° per step)</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="max-angle">Maximum Gauge Angle (degrees):</label>
+                        <input type="number" id="max-angle" min="90" max="360" step="1" value="270">
+                    </div>
+                    <div class="form-group">
+                        <label for="motor-speed">Motor Speed:</label>
+                        <input type="number" id="motor-speed" min="10" max="200" step="5" value="60">
+                    </div>
+                    <div class="form-group">
+                        <label for="microstepping">Microstepping:</label>
+                        <select id="microstepping">
+                            <option value="1">Full Step (1)</option>
+                            <option value="2">Half Step (2)</option>
+                            <option value="4">Quarter Step (4)</option>
+                            <option value="8">Eighth Step (8)</option>
+                            <option value="16">Sixteenth Step (16)</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="driver-type">Driver Type:</label>
+                        <select id="driver-type">
+                            <option value="A4988">A4988</option>
+                            <option value="DRV8825">DRV8825</option>
+                            <option value="TMC2208">TMC2208</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="update-interval">Update Interval (ms):</label>
+                        <input type="number" id="update-interval" min="50" max="1000" step="10" value="100">
+                    </div>
+                    <div class="form-group">
+                        <label>
+                            <input type="checkbox" id="smooth-movement"> Enable Smooth Movement
+                        </label>
+                    </div>
+                    <div class="form-group">
+                        <label>
+                            <input type="checkbox" id="self-test"> Self-test on Startup
+                        </label>
+                    </div>
+                </section>
+
+                <!-- Validation Section -->
+                <section id="validation" class="config-section">
+                    <h2>Configuration Validation</h2>
+                    <div class="validation-controls">
+                        <button id="validate-config" class="btn btn-primary">Validate Configuration</button>
+                        <button id="export-config" class="btn btn-secondary">Export Preview</button>
+                    </div>
+                    <div id="validation-results">
+                        <p>Click "Validate Configuration" to check your settings.</p>
+                    </div>
+                    <div id="config-preview">
+                        <h3>Configuration Preview</h3>
+                        <pre id="preview-content"></pre>
+                    </div>
+                </section>
+            </div>
+        </main>
+    </div>
+
+    <script src="script.js"></script>
+</body>
+</html>

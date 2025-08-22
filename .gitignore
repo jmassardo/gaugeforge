@@ -59,10 +59,13 @@ __pycache__/
 *.pyc
 *.pyo
 
-# Node.js (for any web interface)
-node_modules/
-npm-debug.log
-yarn-error.log
+# Node.js (for GUI application)
+gui/node_modules/
+gui/npm-debug.log
+gui/yarn-error.log
+gui/dist/
+gui/.electron-gyp/
+gui/electron-builder.env
 
 # Local configuration overrides
 config.local.json
