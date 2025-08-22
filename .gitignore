@@ -49,6 +49,11 @@ Desktop.ini
 release/
 dist/
 *.zip
+artifacts/
+goblin-gauge-release/
+checksums.txt
+release_notes.md
+builder-debug.yml
 
 # Documentation build
 docs/_build/

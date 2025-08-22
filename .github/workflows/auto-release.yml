@@ -1,0 +1,222 @@
+name: Auto Release
+
+on:
+  push:
+    branches:
+      - main
+    paths-ignore:
+      - '**.md'
+      - '.github/**'
+      - 'docs/**'
+  workflow_dispatch:
+    inputs:
+      create_release:
+        description: 'Create release after tests pass'
+        type: boolean
+        required: false
+        default: false
+      version_bump:
+        description: 'Version bump type'
+        type: choice
+        options:
+          - patch
+          - minor  
+          - major
+        required: false
+        default: patch
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  # Check if we need to create a release
+  check-release-needed:
+    runs-on: ubuntu-latest
+    outputs:
+      should_release: ${{ steps.check.outputs.should_release }}
+      version: ${{ steps.version.outputs.version }}
+    
+    steps:
+    - name: Checkout
+      uses: actions/checkout@v4
+      with:
+        fetch-depth: 0
+        
+    - name: Check if release is needed
+      id: check
+      run: |
+        if [ "${{ github.event_name }}" == "workflow_dispatch" ] && [ "${{ github.event.inputs.create_release }}" == "true" ]; then
+          echo "should_release=true" >> $GITHUB_OUTPUT
+          echo "Release triggered manually"
+        elif [ "${{ github.event_name }}" == "push" ]; then
+          # Check if this push includes changes that warrant a release
+          CHANGED_FILES=$(git diff --name-only HEAD~1 HEAD)
+          
+          # Release if we have changes to core files
+          if echo "$CHANGED_FILES" | grep -E "(\.ino$|config\.yaml|pids\.yaml|gui/)" > /dev/null; then
+            echo "should_release=true" >> $GITHUB_OUTPUT
+            echo "Core files changed, release needed"
+          else
+            echo "should_release=false" >> $GITHUB_OUTPUT
+            echo "No significant changes, skipping release"
+          fi
+        else
+          echo "should_release=false" >> $GITHUB_OUTPUT
+        fi
+        
+    - name: Generate version
+      id: version
+      if: steps.check.outputs.should_release == 'true'
+      run: |
+        # Get the latest tag
+        LATEST_TAG=$(git describe --tags --abbrev=0 2>/dev/null || echo "")
+        echo "Latest tag: $LATEST_TAG"
+        
+        # Extract version numbers
+        if [[ $LATEST_TAG =~ ^v([1-9][0-9]*|[0-9])\.([0-9]+)\.([0-9]+)$ ]] && [ "$LATEST_TAG" != "v0.0.0" ]; then
+          MAJOR=${BASH_REMATCH[1]}
+          MINOR=${BASH_REMATCH[2]}  
+          PATCH=${BASH_REMATCH[3]}
+        else
+          # No valid tags found, start from v1.0.0
+          MAJOR=1
+          MINOR=0
+          PATCH=-1  # Will be incremented to 0 below
+        fi
+        
+        # Determine version bump
+        BUMP_TYPE="${{ github.event.inputs.version_bump }}"
+        if [ -z "$BUMP_TYPE" ]; then
+          BUMP_TYPE="patch"
+        fi
+        
+        case $BUMP_TYPE in
+          major)
+            MAJOR=$((MAJOR + 1))
+            MINOR=0
+            PATCH=0
+            ;;
+          minor)
+            MINOR=$((MINOR + 1))
+            PATCH=0
+            ;;
+          patch)
+            PATCH=$((PATCH + 1))
+            ;;
+        esac
+        
+        NEW_VERSION="v${MAJOR}.${MINOR}.${PATCH}"
+        echo "New version: $NEW_VERSION"
+        echo "version=$NEW_VERSION" >> $GITHUB_OUTPUT
+
+  # Run all tests before creating release
+  test-arduino:
+    needs: check-release-needed
+    if: needs.check-release-needed.outputs.should_release == 'true'
+    runs-on: ubuntu-latest
+    
+    steps:
+    - name: Checkout
+      uses: actions/checkout@v4
+      
+    - name: Setup Arduino CLI
+      uses: arduino/setup-arduino-cli@v1
+      
+    - name: Install platform and libraries
+      run: |
+        arduino-cli core update-index
+        arduino-cli core install arduino:avr
+        arduino-cli lib install "AccelStepper"
+        
+    - name: Test compile Arduino sketch
+      run: |
+        arduino-cli compile --fqbn arduino:avr:nano:cpu=atmega328 .
+        
+    - name: Validate configuration files
+      run: |
+        pip install PyYAML
+        python3 -c "
+        import yaml
+        with open('config.yaml') as f:
+            config = yaml.safe_load(f)
+            assert 'version' in config
+            assert 'gauges' in config
+            assert 'obd' in config
+        with open('pids.yaml') as f:
+            pids = yaml.safe_load(f)
+            assert 'version' in pids
+            assert 'pids' in pids
+        print('✓ Configuration files validated')
+        "
+
+  test-gui:
+    needs: check-release-needed
+    if: needs.check-release-needed.outputs.should_release == 'true'
+    runs-on: ubuntu-latest
+    
+    steps:
+    - name: Checkout
+      uses: actions/checkout@v4
+      
+    - name: Setup Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: '18'
+        cache: 'npm'
+        cache-dependency-path: gui/package-lock.json
+        
+    - name: Install dependencies
+      working-directory: gui
+      run: npm ci
+      
+    - name: Test GUI
+      working-directory: gui
+      run: |
+        # Test basic functionality
+        node -c main.js
+        node -c renderer/script.js
+        npm run pack
+
+  # Create release if all tests pass
+  create-auto-release:
+    needs: [check-release-needed, test-arduino, test-gui]
+    if: needs.check-release-needed.outputs.should_release == 'true'
+    runs-on: ubuntu-latest
+    
+    steps:
+    - name: Checkout
+      uses: actions/checkout@v4
+      
+    - name: Create and push tag
+      run: |
+        VERSION="${{ needs.check-release-needed.outputs.version }}"
+        git config user.name "github-actions[bot]"
+        git config user.email "github-actions[bot]@users.noreply.github.com"
+        
+        # Create annotated tag with release info
+        git tag -a "$VERSION" -m "Automated release $VERSION
+
+        This release was automatically created when all tests passed.
+        
+        Changes since last release:
+        $(git log --oneline $(git describe --tags --abbrev=0 HEAD~1 2>/dev/null || echo HEAD~10)..HEAD | head -10)
+        "
+        
+        git push origin "$VERSION"
+        
+    - name: Trigger release workflow
+      run: |
+        echo "Tag ${{ needs.check-release-needed.outputs.version }} created successfully"
+        echo "Release workflow will be triggered automatically by the new tag"
+        
+    - name: Create summary
+      run: |
+        echo "## 🚀 Automatic Release Created" >> $GITHUB_STEP_SUMMARY
+        echo "" >> $GITHUB_STEP_SUMMARY
+        echo "- **Version**: ${{ needs.check-release-needed.outputs.version }}" >> $GITHUB_STEP_SUMMARY
+        echo "- **Triggered by**: ${{ github.event_name }}" >> $GITHUB_STEP_SUMMARY
+        echo "- **Tests passed**: ✅ Arduino CI, ✅ GUI Build" >> $GITHUB_STEP_SUMMARY
+        echo "- **Release URL**: Will be available at [Releases](https://github.com/${{ github.repository }}/releases)" >> $GITHUB_STEP_SUMMARY
+        echo "" >> $GITHUB_STEP_SUMMARY
+        echo "The release workflow is now building all artifacts and will publish the complete release package." >> $GITHUB_STEP_SUMMARY
