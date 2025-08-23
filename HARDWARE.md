@@ -1,4 +1,4 @@
-# Hardware Setup and Wiring Guide
+# Hardware Setup and Wiring Guide - SG90 Servo Edition
 
 ## Components Required
 
@@ -12,18 +12,24 @@
   - Bluetooth or wired version
   - 12V to 5V power regulation if needed
 
-### Stepper Motors
-- **3x Stepper Motors** (Adafruit 2424 or similar)
-  - 200 steps per revolution
-  - With encoder feedback (optional but recommended)
-  - Driver boards (A4988 or similar)
+### Servo Motors
+- **Up to 12x SG90 Micro Servos**
+  - 180° rotation range
+  - 4.8-6V operating voltage
+  - Direct PWM control (no driver boards needed)
+  - 9g weight, compact form factor
+
+### Power Supply
+- **5V 5A Switching Power Supply** (for servos)
+  - Buck converter module (LM2596 or similar)
+  - 12V vehicle power to 5V conversion
+  - **CRITICAL**: Arduino 5V pin cannot power 12 servos
 
 ### Additional Components
 - **Jumper wires** (male-to-male, male-to-female)
 - **Breadboard** or **PCB**
-- **12V to 5V step-down converter**
-- **Capacitors** for power filtering
-- **Resistors** (pull-up/pull-down as needed)
+- **1000μF capacitor** for power filtering
+- **5A fuse** for 12V input protection
 
 ## Wiring Connections
 
@@ -60,61 +66,60 @@
 - **Pin 2 (D2)**: OBD RX (connect to ELM327 TX)
 - **Pin 3 (D3)**: OBD TX (connect to ELM327 RX)
 
-#### Speedometer (Left Gauge)
-- **Pin 4 (D4)**: Stepper Driver STEP
-- **Pin 5 (D5)**: Stepper Driver DIR
-
-#### Tachometer (Right Gauge)
-- **Pin 6 (D6)**: Stepper Driver STEP
-- **Pin 7 (D7)**: Stepper Driver DIR
-
-#### Fuel Gauge (Center)
-- **Pin 8 (D8)**: Stepper Driver STEP
-- **Pin 9 (D9)**: Stepper Driver DIR
+#### Servo Control Pins (12 Gauge Configuration)
+- **Pin 4 (D4)**: Speedometer Servo (PWM)
+- **Pin 5 (D5)**: Tachometer Servo (PWM)
+- **Pin 6 (D6)**: Fuel Level Servo (PWM)
+- **Pin 7 (D7)**: Coolant Temperature Servo (PWM)
+- **Pin 8 (D8)**: Oil Pressure Servo (PWM)
+- **Pin 9 (D9)**: Intake Air Temperature Servo (PWM)
+- **Pin 10 (D10)**: Throttle Position Servo (PWM)
+- **Pin 11 (D11)**: Battery Voltage Servo (PWM)
+- **Pin 12 (D12)**: Boost Pressure Servo (PWM)
+- **Pin 13 (D13)**: Exhaust Gas Temperature Servo (PWM)
+- **Pin A0**: Oil Temperature Servo (PWM) - used as digital pin
+- **Pin A1**: Transmission Temperature Servo (PWM) - used as digital pin
 
 #### Power Connections
-- **5V**: Connect to stepper driver VCC and ELM327 power
+- **5V External**: Connect to servo power bus (5A supply required)
+- **5V Arduino**: Connect to external 5V for common reference
 - **GND**: Common ground for all components
 - **Vin**: 12V input from vehicle (through step-down converter)
 
-## Stepper Motor Driver Wiring
+#### Available Pins for Expansion
+- **Pins A2-A7**: Available for additional sensors or I²C devices
 
-Each stepper motor should be connected through a driver board (A4988 recommended):
+## Servo Motor Wiring
 
-### Speedometer (A4988 Driver #1)
-```
-Arduino → A4988 Driver → Stepper Motor
-D4      → STEP          
-D5      → DIR           
-5V      → VDD           Coil A+ (Red)
-GND     → GND           Coil A- (Blue)
-12V     → VMOT          Coil B+ (Green)
-                        Coil B- (Black)
-```
+Each SG90 servo has 3 wires and connects directly to the Arduino:
 
-### Tachometer (A4988 Driver #2)  
+### Standard Servo Wiring
 ```
-Arduino → A4988 Driver → Stepper Motor
-D6      → STEP
-D7      → DIR
-5V      → VDD           Coil A+ (Red)
-GND     → GND           Coil A- (Blue)
-12V     → VMOT          Coil B+ (Green)
-                        Coil B- (Black)
+Servo Wire Color → Connection
+Red    (Power)   → 5V External Power Bus
+Brown  (Ground)  → Common Ground
+Orange (Signal)  → Arduino Digital Pin (see pin assignments above)
 ```
 
-### Fuel Gauge (A4988 Driver #3)
+### Example: Primary Gauges (First 3 Servos)
 ```
-Arduino → A4988 Driver → Stepper Motor  
-D8      → STEP
-D9      → DIR
-5V      → VDD           Coil A+ (Red)
-GND     → GND           Coil A- (Blue)
-12V     → VMOT          Coil B+ (Green)
-                        Coil B- (Black)
+Speedometer Servo:
+  Red    → 5V Power Bus
+  Brown  → GND
+  Orange → Arduino Pin D4
+
+Tachometer Servo:
+  Red    → 5V Power Bus  
+  Brown  → GND
+  Orange → Arduino Pin D5
+
+Fuel Level Servo:
+  Red    → 5V Power Bus
+  Brown  → GND
+  Orange → Arduino Pin D6
 ```
 
-**Note**: Each A4988 driver requires its own VMOT power connection and should have appropriate current limiting set via the potentiometer.
+**IMPORTANT**: All servo red wires connect to external 5V power supply, NOT Arduino 5V pin.
 
 ## Vehicle Integration
 
@@ -131,52 +136,124 @@ Pin 14: CAN Low (J2534)
 Pin 16: Battery Power (12V)
 ```
 
-### Power Supply
-- **Vehicle 12V** → Step-down converter → **5V for Arduino**
-- Add fusing and filtering for clean power supply
-- Consider using automotive-grade components for reliability
+### Power Supply Design
+
+**Critical Requirement**: External 5V power supply is mandatory for servo operation.
+
+#### Recommended Circuit
+```
+Vehicle 12V → 5A Fuse → LM2596 Buck Converter → 5V Power Bus
+                                              ↓
+Arduino Nano ←─────────────────────────── 5V (Reference Only)
+```
+
+#### Component Specifications
+- **Buck Converter**: LM2596 module rated for 5A minimum
+- **Output Voltage**: 5.0V ±0.1V (adjust potentiometer)
+- **Filtering**: 1000μF low-ESR capacitor on 5V output
+- **Protection**: 5A automotive blade fuse on 12V input
+- **Wire Gauge**: 18 AWG minimum for 5V power bus
+
+#### Power Consumption Analysis
+```
+Component           | Current Draw
+--------------------|-------------
+Arduino Nano        | 50mA
+OBD-II Interface    | 30mA
+12 Servos (idle)    | 180mA (12 × 15mA)
+12 Servos (active)  | 2400mA (12 × 200mA)
+--------------------|-------------
+Total Maximum       | 2660mA
+Recommended Supply  | 5000mA (5A with margin)
+```
 
 ## Gauge Integration
 
 ### Mechanical Considerations
-- **Gauge Face**: 270° sweep recommended
-- **Pointer Assembly**: Lightweight for accurate stepper control
-- **Mounting**: Secure stepper motors to prevent movement
-- **Calibration**: Use self-test routine to establish zero position
+- **Servo Range**: 180° (vs 270° for original stepper design)
+- **Gear Reduction**: Use 1.5:1 mechanical gearing for 270° gauge faces
+- **Pointer Assembly**: Lightweight for servo accuracy
+- **Mounting**: Secure servos to prevent mechanical backlash
+- **Calibration**: Use software trim for individual servo tolerances
 
-### Visual Layout
+### Visual Layout (12 Gauge Configuration)
 ```
-+------------------+
-|  [TACH]  [SPEED] |
-|     |      |     |
-|   6000    150    |
-|     0      0     |
-|                  |
-|     [FUEL]       |
-|       |          |
-|       F          |
-|       E          |
-+------------------+
++------------------------+
+| [EGT]  [BOOST] [TACH] |
+|   |      |       |    |
+| 1200    15     6000   |
+|   0      0       0    |
+|                       |
+| [OIL-T] [SPEED] [OIL-P]|
+|   |       |       |   |
+|  250    150     100   |
+|   50      0       0   |
+|                       |
+| [COOL]  [FUEL]  [THR] |
+|   |       |       |   |
+|  220      F     100   |
+|   40      E       0   |
+|                       |
+| [TRANS] [VOLTS] [IAT] |
+|   |       |       |   |
+|  200    16.0    120   |
+|  100    10.0     20   |
++------------------------+
 ```
+
+### Servo Mounting
+- **Bracket Design**: Custom 3D printed or laser cut brackets
+- **Shaft Coupling**: Direct drive or small gear reduction
+- **Vibration Isolation**: Rubber washers to prevent gauge shake
+- **Accessibility**: Easy servo replacement without gauge removal
 
 ## Testing and Calibration
 
-1. **Power On Test**: Verify all connections and power supply
-2. **Self Test**: Run gauge sweep routine
+1. **Power Supply Test**: Verify 5V output at 5A capacity
+2. **Servo Test**: Test each servo individually with `CONFIG TEST <index>`
 3. **OBD Connection Test**: Verify communication with vehicle
-4. **PID Reading Test**: Confirm data reception
-5. **Gauge Movement Test**: Verify accurate pointer positioning
-6. **Calibration**: Adjust min/max positions as needed
+4. **PID Reading Test**: Confirm data reception for all configured PIDs
+5. **Multi-Servo Test**: Run full self-test with all active servos
+6. **Calibration**: Use `CONFIG` commands to enable/disable servos as needed
+
+### Serial Commands for Testing
+```
+STATUS              - Show all servo positions and status
+TEST               - Run full self-test on all active servos  
+CONFIG LIST        - List all servo configurations
+CONFIG ENABLE <n>  - Enable servo n (0-11)
+CONFIG DISABLE <n> - Disable servo n (0-11)
+CONFIG TEST <n>    - Test individual servo n
+```
 
 ## Troubleshooting
 
 ### Common Issues
-- **No OBD Communication**: Check wiring, baud rate, vehicle compatibility
-- **Stepper Not Moving**: Verify power, wiring, and driver configuration
-- **Inaccurate Readings**: Check PID formulas and calibration
-- **Erratic Movement**: Add power filtering, check for loose connections
+- **No Servo Movement**: Check 5V power supply and servo connections
+- **Servo Jitter**: Add power supply filtering, check for loose connections
+- **Inaccurate Position**: Use `CONFIG TEST` to verify individual servo operation
+- **Power Supply Overload**: Ensure 5A capacity, check for shorted servos
+- **OBD Communication**: Check wiring, baud rate, vehicle compatibility
 
 ### Debug Commands
 - Send `STATUS` via serial monitor to check system status
-- Send `TEST` to perform gauge self-test
+- Send `TEST` to perform full gauge self-test
+- Send `CONFIG LIST` to verify servo configurations
 - Monitor serial output for OBD communication errors
+
+### Performance Optimization  
+- **Enable only needed servos**: Use `CONFIG DISABLE` for unused gauges
+- **Power Management**: Consider servo sleep mode for inactive gauges
+- **Update Rate Tuning**: Adjust PID update intervals based on gauge importance
+
+### Servo vs Stepper Comparison
+| Feature | SG90 Servo | Stepper + A4988 |
+|---------|------------|-----------------|
+| Pins per gauge | 1 | 2 |
+| External drivers | None | Required |
+| Position accuracy | ±1° | ±0.45° |
+| Cost per gauge | $2 | $8 |
+| Power (active) | 200mA | 400mA |
+| Rotation range | 180° | 360° continuous |
+| Noise level | Low | Medium |
+| Complexity | Low | High |

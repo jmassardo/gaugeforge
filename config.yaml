@@ -1,5 +1,5 @@
-version: '1.0'
-description: 'Goblin Gauge Configuration for Chevrolet Cobalt 2006-2010'
+version: '2.0'
+description: 'Goblin Gauge SG90 Servo Configuration for Chevrolet Cobalt 2006-2010'
 
 vehicle:
   make: 'Chevrolet'
@@ -7,39 +7,151 @@ vehicle:
   years: '2006-2010'
   protocol: 'GM'
 
-gauges:
+# SG90 Servo Configuration (up to 12 gauges)
+servos:
   speedometer:
     name: 'Speedometer'
     pid: '010D'
     unit: 'mph'
+    pin: 4
     minValue: 0
     maxValue: 150
-    pins:
-      step: 4    # STEP pin for A4988 driver
-      dir: 5     # DIR pin for A4988 driver
-    position: 'left'
+    minAngle: 0
+    maxAngle: 180
+    enabled: true
+    position: 'top-right'
     
   tachometer:
     name: 'Tachometer'
     pid: '010C'
     unit: 'rpm'
+    pin: 5
     minValue: 0
     maxValue: 6000
-    pins:
-      step: 6    # STEP pin for A4988 driver
-      dir: 7     # DIR pin for A4988 driver
-    position: 'right'
+    minAngle: 0
+    maxAngle: 180
+    enabled: true
+    position: 'top-center'
     
-  fuelGauge:
+  fuelLevel:
     name: 'Fuel Level'
     pid: '012F'
     unit: '%'
+    pin: 6
     minValue: 0
     maxValue: 100
-    pins:
-      step: 8    # STEP pin for A4988 driver
-      dir: 9     # DIR pin for A4988 driver
-    position: 'center'
+    minAngle: 0
+    maxAngle: 180
+    enabled: true
+    position: 'center-right'
+    
+  coolantTemp:
+    name: 'Coolant Temperature'
+    pid: '0105'
+    unit: '°C'
+    pin: 7
+    minValue: 40
+    maxValue: 120
+    minAngle: 0
+    maxAngle: 180
+    enabled: false
+    position: 'bottom-left'
+    
+  oilPressure:
+    name: 'Oil Pressure'
+    pid: 'custom'  # Requires aftermarket sensor
+    unit: 'psi'
+    pin: 8
+    minValue: 0
+    maxValue: 100
+    minAngle: 0
+    maxAngle: 180
+    enabled: false
+    position: 'center-right'
+    
+  intakeAirTemp:
+    name: 'Intake Air Temperature'
+    pid: '010F'
+    unit: '°C'
+    pin: 9
+    minValue: -20
+    maxValue: 80
+    minAngle: 0
+    maxAngle: 180
+    enabled: false
+    position: 'bottom-right'
+    
+  throttlePosition:
+    name: 'Throttle Position'
+    pid: '0111'
+    unit: '%'
+    pin: 10
+    minValue: 0
+    maxValue: 100
+    minAngle: 0
+    maxAngle: 180
+    enabled: false
+    position: 'bottom-center'
+    
+  batteryVoltage:
+    name: 'Battery Voltage'
+    pid: '0142'
+    unit: 'V'
+    pin: 11
+    minValue: 10
+    maxValue: 16
+    minAngle: 0
+    maxAngle: 180
+    enabled: false
+    position: 'bottom-right'
+    
+  boostPressure:
+    name: 'Boost Pressure'
+    pid: 'custom'  # Turbo/supercharger only
+    unit: 'psi'
+    pin: 12
+    minValue: -5
+    maxValue: 20
+    minAngle: 0
+    maxAngle: 180
+    enabled: false
+    position: 'top-center'
+    
+  exhaustGasTemp:
+    name: 'Exhaust Gas Temperature'
+    pid: 'custom'  # Requires aftermarket EGT sensor
+    unit: '°C'
+    pin: 13
+    minValue: 200
+    maxValue: 900
+    minAngle: 0
+    maxAngle: 180
+    enabled: false
+    position: 'top-left'
+    
+  oilTemp:
+    name: 'Oil Temperature'
+    pid: 'custom'  # Requires aftermarket sensor
+    unit: '°C'
+    pin: 14  # A0 as digital pin
+    minValue: 50
+    maxValue: 150
+    minAngle: 0
+    maxAngle: 180
+    enabled: false
+    position: 'center-left'
+    
+  transTemp:
+    name: 'Transmission Temperature'
+    pid: 'custom'  # Requires aftermarket sensor
+    unit: '°C'
+    pin: 15  # A1 as digital pin
+    minValue: 60
+    maxValue: 120
+    minAngle: 0
+    maxAngle: 180
+    enabled: false
+    position: 'bottom-left'
 
 obd:
   rxPin: 2
@@ -47,14 +159,20 @@ obd:
   baudRate: 9600
   timeout: 3000
 
-stepper:
-  stepsPerRevolution: 200
-  maxAngle: 270
-  speed: 60
-  microstepping: 4
-  driver: 'A4988'  # Driver type for reference
+servo:
+  pulseWidthMin: 1000  # Minimum pulse width in microseconds
+  pulseWidthMax: 2000  # Maximum pulse width in microseconds
+  refreshRate: 50      # Hz
+  smoothMovement: true
+  deadband: 1          # Degrees - prevents jitter
+
+power:
+  supply: '5V External'
+  maxCurrent: '5A'
+  filterCapacitor: '1000μF'
+  warning: 'External 5V power supply required - Arduino 5V pin insufficient'
 
 display:
   updateInterval: 100
-  smoothMovement: true
   selfTestOnStartup: true
+  maxActiveServos: 12

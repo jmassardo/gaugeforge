@@ -1,11 +1,12 @@
-# Goblin Gauge
+# Goblin Gauge - SG90 Servo Edition
 
-Arduino-based gauge cluster for DF Goblin sports cars. This project interfaces with the vehicle's OBD-II port to read engine parameters and displays them on analog gauges controlled by stepper motors.
+Arduino-based gauge cluster for DF Goblin sports cars. This project interfaces with the vehicle's OBD-II port to read engine parameters and displays them on analog gauges controlled by SG90 micro servos.
 
 ## Features
 
 - **OBD-II Integration**: Reads PIDs from GM vehicles (Chevrolet Cobalt 2006-2010)
-- **Stepper Motor Control**: Precise gauge control with 270° sweep using A4988 drivers
+- **Servo Motor Control**: Direct PWM control of SG90 micro servos (no driver boards needed)
+- **Scalable Design**: Support for up to 12 gauges with Arduino Nano
 - **Configurable Mappings**: YAML-based configuration for pin-to-PID associations  
 - **Self-Test Routine**: Automatic gauge calibration on startup
 - **Real-time Display**: Updates gauges every 100ms for smooth operation
@@ -13,20 +14,35 @@ Arduino-based gauge cluster for DF Goblin sports cars. This project interfaces w
 
 ## Supported Gauges
 
+### Primary Gauges (Always Active)
 - **Speedometer**: Vehicle speed (0-150 MPH)
 - **Tachometer**: Engine RPM (0-6000 RPM) 
 - **Fuel Gauge**: Fuel level percentage (0-100%)
 
+### Extended Gauges (Configurable)
+- **Coolant Temperature**: Engine temperature (40-120°C)
+- **Oil Pressure**: Engine oil pressure (0-100 PSI) *
+- **Intake Air Temperature**: Air intake temp (-20-80°C)
+- **Throttle Position**: Throttle opening (0-100%)
+- **Battery Voltage**: Electrical system voltage (10-16V)
+- **Boost Pressure**: Turbo/supercharger pressure (-5-20 PSI) *
+- **Exhaust Gas Temperature**: EGT sensor reading (200-900°C) *
+- **Oil Temperature**: Engine oil temperature (50-150°C) *
+- **Transmission Temperature**: Trans fluid temp (60-120°C) *
+
+_* Requires aftermarket sensors_
+
 ## Hardware Requirements
 
-- **Arduino Nano** (recommended controller)
+- **Arduino Nano** (recommended controller) 
 - **ELM327 OBD-II Interface** (UART version)
-- **3x Stepper Motors** (200 steps/rev, Adafruit 2424 style)
-- **3x Stepper Motor Drivers** (A4988 or similar)
-- **Power Supply** (12V to 5V step-down converter)
+- **Up to 12x SG90 Micro Servos** (180° rotation, direct PWM control)
+- **External 5V Power Supply** (5A minimum for 12 servos - **CRITICAL REQUIREMENT**)
+- **Buck Converter Module** (12V vehicle power to 5V conversion)  
 - **Wiring and connectors**
 
 See [HARDWARE.md](HARDWARE.md) for detailed wiring diagrams and setup instructions.
+See [SERVO-ANALYSIS.md](SERVO-ANALYSIS.md) for technical analysis of the servo migration.
 
 ## Quick Start
 
@@ -40,22 +56,26 @@ See [HARDWARE.md](HARDWARE.md) for detailed wiring diagrams and setup instructio
    ```bash
    # Required Arduino Libraries:
    # - SoftwareSerial (built-in)
-   # - AccelStepper (install via Library Manager)
+   # - Servo (built-in)
    # - EEPROM (built-in)
    ```
 
 3. **Configuration**
    ```bash
-   # Edit config.yaml for your specific setup
-   # Modify PID mappings in pids.yaml if needed
-   # Alternative configurations available in examples/
+   # Edit config.yaml for your specific servo setup
+   # Enable/disable servos as needed using CONFIG commands
+   # Configure PID mappings in pids.yaml if needed
+   # Legacy stepper configuration available in examples/
    ```
 
 4. **Testing**
    ```bash
    # Open Arduino Serial Monitor (9600 baud)
-   # Send "TEST" command to run self-test
-   # Send "STATUS" to check current gauge positions
+   # Send "TEST" command to run self-test on all active servos
+   # Send "STATUS" to check current servo positions
+   # Send "CONFIG LIST" to see all servo configurations
+   # Send "CONFIG ENABLE <n>" to enable servo n (0-11)
+   # Send "CONFIG TEST <n>" to test individual servo
    ```
 
 ## Configuration
@@ -84,9 +104,10 @@ See [RELEASES.md](RELEASES.md) for details on the automated release system.
 
 ### config.yaml
 Main configuration file containing:
-- Gauge assignments and 2-pin driver mappings (STEP/DIR)
+- Servo pin assignments and PID mappings
 - OBD-II communication settings  
-- Stepper motor and A4988 driver parameters
+- SG90 servo parameters (pulse width, angles)
+- Power supply requirements
 - Display preferences
 
 ### pids.yaml
@@ -96,27 +117,32 @@ PID database with:
 - Value ranges and units
 - Update rate recommendations
 
-### examples/config-alternative.yaml
-Alternative pin layout configuration for different hardware setups.
+### examples/config-stepper-legacy.yaml
+Legacy stepper motor configuration for reference.
 
 ## Usage
 
 ### Serial Commands
 
-- `STATUS` - Display current gauge positions
-- `TEST` - Perform gauge self-test routine
-- `CONFIG` - Configuration commands (future feature)
+- `STATUS` - Display current servo positions and configuration
+- `TEST` - Perform full self-test on all active servos
+- `CONFIG LIST` - List all servo configurations
+- `CONFIG ENABLE <n>` - Enable servo n (0-11)
+- `CONFIG DISABLE <n>` - Disable servo n (0-11)
+- `CONFIG TEST <n>` - Test individual servo n
 
-### Gauge Operation
+### Servo Operation
 
 1. **Startup Sequence**
+   - Initialize servo motors (enabled servos only)
+   - Perform servo self-test (sweep to max, return to zero)
    - Initialize OBD-II connection
-   - Perform gauge self-test
    - Begin reading PIDs
 
 2. **Normal Operation**
    - Continuous PID reading every 100ms
-   - Smooth gauge movement to target positions
+   - Smooth servo movement to target positions (gradual stepping)
+   - Individual servo control and monitoring
    - Error handling for communication failures
 
 ## Vehicle Compatibility
