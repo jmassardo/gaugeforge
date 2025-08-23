@@ -244,25 +244,47 @@ ipcMain.handle('validate-config', async (event, config) => {
           continue;
         }
         
-        if (!gaugeConfig.pins.step) {
-          errors.push(`Gauge ${gaugeName}: Missing step pin`);
+        if (!gaugeConfig.pins.a1) {
+          errors.push(`Gauge ${gaugeName}: Missing A1 pin`);
         } else {
-          const stepPin = gaugeConfig.pins.step;
-          if (usedPins.has(stepPin)) {
-            errors.push(`Pin conflict: Step pin ${stepPin} used multiple times`);
+          const a1Pin = gaugeConfig.pins.a1;
+          if (usedPins.has(a1Pin)) {
+            errors.push(`Pin conflict: A1 pin ${a1Pin} used multiple times`);
           } else {
-            usedPins.add(stepPin);
+            usedPins.add(a1Pin);
           }
         }
         
-        if (!gaugeConfig.pins.dir) {
-          errors.push(`Gauge ${gaugeName}: Missing dir pin`);
+        if (!gaugeConfig.pins.a2) {
+          errors.push(`Gauge ${gaugeName}: Missing A2 pin`);
         } else {
-          const dirPin = gaugeConfig.pins.dir;
-          if (usedPins.has(dirPin)) {
-            errors.push(`Pin conflict: Dir pin ${dirPin} used multiple times`);
+          const a2Pin = gaugeConfig.pins.a2;
+          if (usedPins.has(a2Pin)) {
+            errors.push(`Pin conflict: A2 pin ${a2Pin} used multiple times`);
           } else {
-            usedPins.add(dirPin);
+            usedPins.add(a2Pin);
+          }
+        }
+        
+        if (!gaugeConfig.pins.b1) {
+          errors.push(`Gauge ${gaugeName}: Missing B1 pin`);
+        } else {
+          const b1Pin = gaugeConfig.pins.b1;
+          if (usedPins.has(b1Pin)) {
+            errors.push(`Pin conflict: B1 pin ${b1Pin} used multiple times`);
+          } else {
+            usedPins.add(b1Pin);
+          }
+        }
+        
+        if (!gaugeConfig.pins.b2) {
+          errors.push(`Gauge ${gaugeName}: Missing B2 pin`);
+        } else {
+          const b2Pin = gaugeConfig.pins.b2;
+          if (usedPins.has(b2Pin)) {
+            errors.push(`Pin conflict: B2 pin ${b2Pin} used multiple times`);
+          } else {
+            usedPins.add(b2Pin);
           }
         }
         
