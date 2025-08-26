@@ -78,6 +78,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.get_version.outputs.version }}
+      arduino_artifact_id: ${{ steps.upload_arduino.outputs.artifact-id }}
     
     steps:
     - name: Checkout
@@ -111,6 +112,7 @@ jobs:
         arduino-cli compile --fqbn arduino:avr:uno --output-dir release/uno/ .
         
     - name: Upload Arduino artifacts
+      id: upload_arduino
       uses: actions/upload-artifact@v4
       with:
         name: arduino-firmware
@@ -155,6 +157,7 @@ jobs:
       run: ${{ matrix.build_cmd }}
       
     - name: Upload GUI artifacts
+      id: upload_gui
       uses: actions/upload-artifact@v4
       with:
         name: gui-${{ matrix.platform }}
@@ -320,6 +323,41 @@ jobs:
           fi
         done
         
+    - name: Get artifact download URLs
+      id: artifacts
+      run: |
+        # Get the current workflow run artifacts
+        REPO="${{ github.repository }}"
+        RUN_ID="${{ github.run_id }}"
+        
+        # Use GitHub API to get artifact information for this run
+        curl -s -H "Authorization: token ${{ secrets.GITHUB_TOKEN }}" \
+             "https://api.github.com/repos/$REPO/actions/runs/$RUN_ID/artifacts" > artifacts_info.json
+        
+        # Extract artifact IDs and build URLs
+        ARDUINO_ARTIFACT_ID=$(jq -r '.artifacts[] | select(.name == "arduino-firmware") | .id' artifacts_info.json)
+        LINUX_ARTIFACT_ID=$(jq -r '.artifacts[] | select(.name == "gui-linux") | .id' artifacts_info.json)
+        WINDOWS_ARTIFACT_ID=$(jq -r '.artifacts[] | select(.name == "gui-windows") | .id' artifacts_info.json)
+        MAC_ARTIFACT_ID=$(jq -r '.artifacts[] | select(.name == "gui-mac") | .id' artifacts_info.json)
+        
+        # Build artifact URLs
+        ARDUINO_URL="https://github.com/$REPO/actions/runs/$RUN_ID/artifacts/$ARDUINO_ARTIFACT_ID"
+        LINUX_URL="https://github.com/$REPO/actions/runs/$RUN_ID/artifacts/$LINUX_ARTIFACT_ID"
+        WINDOWS_URL="https://github.com/$REPO/actions/runs/$RUN_ID/artifacts/$WINDOWS_ARTIFACT_ID"
+        MAC_URL="https://github.com/$REPO/actions/runs/$RUN_ID/artifacts/$MAC_ARTIFACT_ID"
+        
+        # Output for use in release notes
+        echo "arduino_url=$ARDUINO_URL" >> $GITHUB_OUTPUT
+        echo "linux_url=$LINUX_URL" >> $GITHUB_OUTPUT  
+        echo "windows_url=$WINDOWS_URL" >> $GITHUB_OUTPUT
+        echo "mac_url=$MAC_URL" >> $GITHUB_OUTPUT
+        
+        echo "Artifact URLs generated:"
+        echo "Arduino: $ARDUINO_URL"
+        echo "Linux: $LINUX_URL"
+        echo "Windows: $WINDOWS_URL"
+        echo "macOS: $MAC_URL"
+        
     - name: Generate release notes
       id: release_notes
       run: |
@@ -336,6 +374,8 @@ jobs:
         - **Source Code**: Complete Arduino sketch with libraries
         - **Configuration Files**: YAML-based configuration with examples
         - **Documentation**: Hardware setup, installation, and usage guides
+        
+        **Download links**: [Linux](${{ steps.artifacts.outputs.linux_url }}) | [macOS](${{ steps.artifacts.outputs.mac_url }}) | [Windows](${{ steps.artifacts.outputs.windows_url }}) | [Arduino Firmware](${{ steps.artifacts.outputs.arduino_url }})
         
         ### 🚀 Quick Start
         1. Download the release package (\`goblin-gauge-${VERSION}.zip\`)
