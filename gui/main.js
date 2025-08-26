@@ -60,7 +60,7 @@ function createMenu() {
           submenu: [
             {
               label: 'Default Configuration',
-              click: () => loadExample('config.yaml')
+              click: () => loadExample('examples/config-default.yaml')
             },
             {
               label: 'Alternative Configuration',
@@ -159,7 +159,7 @@ async function saveConfigurationAs() {
 
 function loadExample(examplePath) {
   try {
-    const fullPath = path.join(__dirname, '..', examplePath);
+    const fullPath = path.join(__dirname, examplePath);
     const configData = fs.readFileSync(fullPath, 'utf8');
     const config = yaml.load(configData);
     
