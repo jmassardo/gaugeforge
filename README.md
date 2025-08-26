@@ -1,61 +1,84 @@
 # Goblin Gauge
 
-Arduino-based gauge cluster for DF Goblin sports cars. This project interfaces with the vehicle's OBD-II port to read engine parameters and displays them on analog gauges controlled by stepper motors.
+Arduino-based gauge cluster for DF Goblin sports cars. This project interfaces with the vehicle's OBD-II port to read engine parameters and displays them on analog gauges controlled by X27 stepper motors.
 
 ## Features
 
 - **OBD-II Integration**: Reads PIDs from GM vehicles (Chevrolet Cobalt 2006-2010)
-- **Stepper Motor Control**: Precise gauge control with 270° sweep using A4988 drivers
+- **X27 Stepper Motor Control**: Direct drive automotive gauge motors (no external drivers needed)
+- **Scalable Design**: Supports 3-12 gauges depending on Arduino platform
 - **Configurable Mappings**: YAML-based configuration for pin-to-PID associations  
 - **Self-Test Routine**: Automatic gauge calibration on startup
 - **Real-time Display**: Updates gauges every 100ms for smooth operation
 - **Serial Interface**: Debug and configuration via serial commands
+- **GUI Configuration Tool**: Visual gauge configuration and pin assignment
 
 ## Supported Gauges
 
+**Standard (3-gauge setup)**:
 - **Speedometer**: Vehicle speed (0-150 MPH)
 - **Tachometer**: Engine RPM (0-6000 RPM) 
 - **Fuel Gauge**: Fuel level percentage (0-100%)
 
+**Expanded (up to 12 gauges)**:
+- **Coolant Temperature, Intake Air Temp, Engine Oil Temp**
+- **Manifold Pressure, Throttle Position, Engine Load**  
+- **EGR Command, Accelerator Position, Battery Voltage**
+
 ## Hardware Requirements
 
-- **Arduino Nano** (recommended controller)
+### Recommended (12 Gauges)
+- **Arduino Mega 2560** (54 pins - easily supports 12 gauges)
 - **ELM327 OBD-II Interface** (UART version)
-- **3x Stepper Motors** (200 steps/rev, Adafruit 2424 style)
-- **3x Stepper Motor Drivers** (A4988 or similar)
-- **Power Supply** (12V to 5V step-down converter)
+- **X27 Stepper Motors** (automotive gauge cluster motors)
+- **5V Power Supply** (2A+ for multiple motors)
 - **Wiring and connectors**
 
-See [HARDWARE.md](HARDWARE.md) for detailed wiring diagrams and setup instructions.
+### Budget Option (4 Gauges Max)
+- **Arduino Nano** (18 pins - supports up to 4 gauges)
+- **ELM327 OBD-II Interface** 
+- **X27 Stepper Motors** 
+- **Basic wiring setup**
+
+### Key Advantages of X27 Motors
+- **No external drivers needed** (connects directly to Arduino pins)
+- **Lower power consumption** (~50-100mA vs 500mA+ for A4988 setup)
+- **Automotive grade** (designed for gauge cluster environments)
+- **Cost effective** (saves $2-3 per gauge eliminating driver boards)
+- **Smooth operation** (940 steps per revolution)
+
+See [HARDWARE.md](HARDWARE.md) for detailed wiring diagrams and [QUICKSTART.md](QUICKSTART.md) for setup instructions.
 
 ## Quick Start
 
 1. **Hardware Setup**
    ```bash
-   # Connect components according to HARDWARE.md
-   # Upload sketch to Arduino Nano
+   # Connect X27 motors directly to Arduino pins (no drivers needed)
+   # See HARDWARE.md for pin assignments
+   # Arduino Mega recommended for 12 gauges
    ```
 
 2. **Software Installation**
    ```bash
    # Required Arduino Libraries:
    # - SoftwareSerial (built-in)
-   # - AccelStepper (install via Library Manager)
    # - EEPROM (built-in)
+   # NOTE: AccelStepper no longer needed for X27 direct drive
    ```
 
 3. **Configuration**
    ```bash
-   # Edit config.yaml for your specific setup
-   # Modify PID mappings in pids.yaml if needed
-   # Alternative configurations available in examples/
+   # Edit config.yaml for your X27 4-pin setup
+   # Use GUI configuration tool for visual setup
+   # Example configurations available for 3, 6, and 12 gauges
    ```
 
 4. **Testing**
    ```bash
    # Open Arduino Serial Monitor (9600 baud)
-   # Send "TEST" command to run self-test
-   # Send "STATUS" to check current gauge positions
+   # Send "TEST" command to run self-test sweep
+   # Send "STATUS" to check current gauge positions and pins
+   # Send "CONFIG SET GAUGES 6" to enable 6 gauges
    ```
 
 ## Configuration

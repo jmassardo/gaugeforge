@@ -1,29 +1,62 @@
-# Hardware Setup and Wiring Guide
+# Hardware Setup and Wiring Guide - X27 Stepper Motor Support
 
 ## Components Required
 
-### Main Controller
-- **Arduino Nano** (recommended)
-  - USB Mini-B cable for programming
-  - Breadboard or PCB for connections
+### Main Controller Options
+
+#### Option 1: Arduino Mega 2560 (Recommended for 12 Gauges)
+- **54 digital pins** - easily supports 12 X27 gauges (48 pins needed)
+- USB cable for programming
+- Compatible with all existing Arduino libraries
+- **Best choice for 12 gauge support without complexity**
+
+#### Option 2: Arduino Nano (Limited to ~4 Gauges Direct)
+- **18 usable I/O pins** (D2/D3 used for OBD)
+- Supports up to 4 X27 gauges directly (16 pins needed)
+- Requires I2C expansion for more gauges
+- **Good for smaller gauge clusters**
+
+#### Option 3: Arduino Nano + I2C Expansion (12 Gauges Possible)
+- Arduino Nano + 3× MCP23017 I2C GPIO expanders
+- Each MCP23017 adds 16 pins via I2C
+- More complex wiring and code
+- Cost: ~$15 extra for expansion chips
 
 ### OBD-II Interface
 - **ELM327 OBD-II to UART adapter**
   - Bluetooth or wired version
-  - 12V to 5V power regulation if needed
+  - 5V compatible version preferred
 
-### Stepper Motors
-- **3x Stepper Motors** (Adafruit 2424 or similar)
-  - 200 steps per revolution
-  - With encoder feedback (optional but recommended)
-  - Driver boards (A4988 or similar)
+### X27 Stepper Motors
+- **X27 Gauge Cluster Stepper Motors**
+  - 940 steps per revolution (typical)
+  - 315° rotation range
+  - 5V operation
+  - Low current draw (~50-100mA per coil)
+  - 4-wire bipolar configuration
+  - **NO EXTERNAL DRIVERS NEEDED**
 
 ### Additional Components
 - **Jumper wires** (male-to-male, male-to-female)
 - **Breadboard** or **PCB**
-- **12V to 5V step-down converter**
-- **Capacitors** for power filtering
-- **Resistors** (pull-up/pull-down as needed)
+- **5V power supply** (sufficient current for multiple motors)
+- **Capacitors** for power filtering (100µF, 10µF recommended)
+
+## X27 Motor Specifications
+
+### Electrical Characteristics
+- **Operating Voltage**: 5V DC
+- **Current per Coil**: 50-100mA
+- **Resistance per Coil**: 50-100Ω
+- **Steps per Revolution**: 940 (typical)
+- **Maximum Rotation**: 315°
+- **Step Angle**: ~0.38° per step
+
+### Mechanical Characteristics
+- **Torque**: Low (suitable for gauge needles)
+- **Speed**: Variable (controlled by step delay)
+- **Backlash**: Minimal
+- **Needle attachment**: Standard gauge cluster needle mount
 
 ## Wiring Connections
 
@@ -54,17 +87,74 @@
            +------------------------------+
 ```
 
-### Pin Assignments
+### Pin Assignments for X27 Motors
 
-#### OBD-II Communication
+#### Arduino Mega 2560 (Recommended Layout)
+
+**OBD-II Communication:**
 - **Pin 2 (D2)**: OBD RX (connect to ELM327 TX)
 - **Pin 3 (D3)**: OBD TX (connect to ELM327 RX)
 
-#### Speedometer (Left Gauge)
-- **Pin 4 (D4)**: Stepper Driver STEP
-- **Pin 5 (D5)**: Stepper Driver DIR
+**Gauge 0 - Speedometer:**
+- **Pin 4**: Coil A1 (X27 wire 1)
+- **Pin 5**: Coil A2 (X27 wire 2) 
+- **Pin 6**: Coil B1 (X27 wire 3)
+- **Pin 7**: Coil B2 (X27 wire 4)
 
-#### Tachometer (Right Gauge)
+**Gauge 1 - Tachometer:**
+- **Pin 8**: Coil A1
+- **Pin 9**: Coil A2
+- **Pin 10**: Coil B1
+- **Pin 11**: Coil B2
+
+**Gauge 2 - Fuel Level:**
+- **Pin 12**: Coil A1
+- **Pin 13**: Coil A2
+- **Pin 22**: Coil B1
+- **Pin 23**: Coil B2
+
+**Gauge 3 - Coolant Temperature:**
+- **Pin 24**: Coil A1
+- **Pin 25**: Coil A2
+- **Pin 26**: Coil B1
+- **Pin 27**: Coil B2
+
+**Additional Gauges 4-11:**
+- Continue pattern using pins 28-53
+- Each gauge requires 4 consecutive pins
+- Total pins needed for 12 gauges: 48 pins
+
+#### Arduino Nano (Limited Layout - Max 4 Gauges)
+
+**OBD-II Communication:**
+- **Pin 2 (D2)**: OBD RX 
+- **Pin 3 (D3)**: OBD TX
+
+**Gauge 0 - Speedometer:**
+- **Pin 4**: Coil A1
+- **Pin 5**: Coil A2
+- **Pin 6**: Coil B1
+- **Pin 7**: Coil B2
+
+**Gauge 1 - Tachometer:**
+- **Pin 8**: Coil A1
+- **Pin 9**: Coil A2
+- **Pin 10**: Coil B1
+- **Pin 11**: Coil B2
+
+**Gauge 2 - Fuel (uses analog pins as digital):**
+- **Pin A0 (14)**: Coil A1
+- **Pin A1 (15)**: Coil A2
+- **Pin A2 (16)**: Coil B1
+- **Pin A3 (17)**: Coil B2
+
+**Gauge 3 (optional - uses I2C pins):**
+- **Pin A6**: Coil A1 (analog input only pin)
+- **Pin A7**: Coil A2 (analog input only pin)
+- **Pin 12**: Coil B1
+- **Pin 13**: Coil B2
+
+**Note**: For more than 4 gauges on Nano, use I2C expansion
 - **Pin 6 (D6)**: Stepper Driver STEP
 - **Pin 7 (D7)**: Stepper Driver DIR
 
@@ -77,44 +167,75 @@
 - **GND**: Common ground for all components
 - **Vin**: 12V input from vehicle (through step-down converter)
 
-## Stepper Motor Driver Wiring
+## X27 Stepper Motor Direct Wiring
 
-Each stepper motor should be connected through a driver board (A4988 recommended):
+X27 motors connect directly to Arduino pins - **NO EXTERNAL DRIVERS NEEDED**
 
-### Speedometer (A4988 Driver #1)
-```
-Arduino → A4988 Driver → Stepper Motor
-D4      → STEP          
-D5      → DIR           
-5V      → VDD           Coil A+ (Red)
-GND     → GND           Coil A- (Blue)
-12V     → VMOT          Coil B+ (Green)
-                        Coil B- (Black)
-```
+### X27 Motor Wire Identification
 
-### Tachometer (A4988 Driver #2)  
-```
-Arduino → A4988 Driver → Stepper Motor
-D6      → STEP
-D7      → DIR
-5V      → VDD           Coil A+ (Red)
-GND     → GND           Coil A- (Blue)
-12V     → VMOT          Coil B+ (Green)
-                        Coil B- (Black)
-```
+X27 motors typically have 4 wires for bipolar control:
+- **Wire 1**: Coil A1 (often Red or Brown)
+- **Wire 2**: Coil A2 (often White or Yellow)  
+- **Wire 3**: Coil B1 (often Black or Blue)
+- **Wire 4**: Coil B2 (often Green or Orange)
 
-### Fuel Gauge (A4988 Driver #3)
+**Important**: Wire colors may vary by manufacturer. Test with multimeter:
+- Coils A and B should each measure 50-100Ω resistance
+- No continuity between different coils
+
+### Speedometer (Gauge 0) - Direct Connection
 ```
-Arduino → A4988 Driver → Stepper Motor  
-D8      → STEP
-D9      → DIR
-5V      → VDD           Coil A+ (Red)
-GND     → GND           Coil A- (Blue)
-12V     → VMOT          Coil B+ (Green)
-                        Coil B- (Black)
+Arduino Mega → X27 Motor
+Pin 4       → Coil A1 (Wire 1)
+Pin 5       → Coil A2 (Wire 2)
+Pin 6       → Coil B1 (Wire 3)
+Pin 7       → Coil B2 (Wire 4)
+GND         → Motor Case/Shield (if present)
 ```
 
-**Note**: Each A4988 driver requires its own VMOT power connection and should have appropriate current limiting set via the potentiometer.
+### Tachometer (Gauge 1) - Direct Connection  
+```
+Arduino Mega → X27 Motor
+Pin 8       → Coil A1 (Wire 1)
+Pin 9       → Coil A2 (Wire 2)
+Pin 10      → Coil B1 (Wire 3)
+Pin 11      → Coil B2 (Wire 4)
+GND         → Motor Case/Shield (if present)
+```
+
+### Fuel Gauge (Gauge 2) - Direct Connection
+```
+Arduino Mega → X27 Motor  
+Pin 12      → Coil A1 (Wire 1)
+Pin 13      → Coil A2 (Wire 2)
+Pin 22      → Coil B1 (Wire 3)
+Pin 23      → Coil B2 (Wire 4)
+GND         → Motor Case/Shield (if present)
+```
+
+### Additional Gauges (3-11)
+Continue the same pattern using consecutive pins:
+- Gauge 3: Pins 24-27
+- Gauge 4: Pins 28-31
+- Gauge 5: Pins 32-35
+- Gauge 6: Pins 36-39
+- Gauge 7: Pins 40-43
+- Gauge 8: Pins 44-47
+- Gauge 9: Pins 48-51
+- Gauge 10: Pins 52, 53, A8, A9
+- Gauge 11: Pins A10-A13
+
+### Power Requirements
+- **X27 Current**: ~50-100mA per coil, ~200mA per motor max
+- **12 Motors Max**: ~2.4A total (well within Arduino Mega capability)
+- **Arduino Power**: Each pin can supply 40mA, total 200mA limit
+- **External 5V Supply**: Recommended for 8+ motors
+
+### Connection Notes
+- **No current limiting resistors needed** - X27 motors have built-in resistance
+- **No driver chips required** - Direct connection to Arduino pins
+- **Protection diodes optional** - X27 motors have low inductance
+- **Power supply filtering recommended** - 100µF + 10µF capacitors
 
 ## Vehicle Integration
 
@@ -139,25 +260,52 @@ Pin 16: Battery Power (12V)
 ## Gauge Integration
 
 ### Mechanical Considerations
-- **Gauge Face**: 270° sweep recommended
+- **Gauge Face**: 315° sweep (X27 motor capability)
 - **Pointer Assembly**: Lightweight for accurate stepper control
-- **Mounting**: Secure stepper motors to prevent movement
+- **Mounting**: Secure X27 motors to prevent movement
 - **Calibration**: Use self-test routine to establish zero position
+- **Needle attachment**: Standard automotive gauge cluster mount
 
-### Visual Layout
+### X27 Motor Advantages
+- **Direct Drive**: No external drivers needed
+- **Low Power**: ~50-100mA per motor
+- **Smooth Operation**: 940 steps per revolution for fine resolution
+- **Automotive Grade**: Designed for gauge cluster environments
+- **Compact Size**: Fits standard gauge cluster layouts
+
+### Visual Layout (12 Gauge Example)
 ```
-+------------------+
-|  [TACH]  [SPEED] |
-|     |      |     |
-|   6000    150    |
-|     0      0     |
-|                  |
-|     [FUEL]       |
-|       |          |
-|       F          |
-|       E          |
-+------------------+
++----------------------------------+
+|  [TACH]  [SPEED]  [COOLANT] [OIL]|
+|     |      |        |       |   |
+|   6000    150      220     150   |
+|     0      0        0       0    |
+|                                  |
+| [FUEL] [INTAKE] [MAP] [THROTTLE] |
+|    |      |      |       |      |
+|    F     150    250     100      |
+|    E      0      0       0       |
+|                                  |
+| [LOAD] [EGR]  [ACCEL] [VOLTAGE]  |
+|    |     |       |       |      |
+|   100   100     100     15       |
+|    0     0       0       0       |
++----------------------------------+
 ```
+
+### Standard Gauge Assignments
+1. **Speedometer** (0-150 MPH) - Essential
+2. **Tachometer** (0-6000 RPM) - Essential  
+3. **Fuel Level** (E-F) - Essential
+4. **Coolant Temperature** (-40-215°C) - Important
+5. **Intake Air Temperature** (-40-215°C) - Performance
+6. **Manifold Absolute Pressure** (0-255 kPa) - Performance
+7. **Throttle Position** (0-100%) - Performance
+8. **Engine Load** (0-100%) - Performance
+9. **EGR Command** (0-100%) - Emissions
+10. **Accelerator Position** (0-100%) - Performance
+11. **Engine Oil Temperature** (-40-210°C) - Important
+12. **Battery Voltage** (0-16V) - System monitoring
 
 ## Testing and Calibration
 

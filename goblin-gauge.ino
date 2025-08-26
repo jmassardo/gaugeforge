@@ -2,21 +2,22 @@
  * Goblin Gauge - Arduino-based gauge cluster for DF Goblin
  * 
  * This project interfaces with the vehicle's OBD-II port to read PIDs
- * and controls stepper motors via A4988 drivers to display gauge values.
+ * and controls X27 stepper motors directly for gauge cluster displays.
  * 
- * Target Hardware: Arduino Nano
+ * Target Hardware: Arduino Mega 2560 (recommended for 12 gauges)
+ *                  Arduino Nano (with I2C expansion for 12 gauges)
  * Target Vehicle: GM vehicles (Chevrolet Cobalt 2006-2010)
- * Motors: Stepper motors with A4988 driver boards
+ * Motors: X27 automotive stepper motors (direct drive, no external drivers)
  * 
  * Features:
  * - OBD-II PID reading
  * - Configurable pin-to-PID associations
- * - Stepper motor gauge control with 270° arc display
+ * - X27 stepper motor gauge control with 315° arc display
+ * - Support for up to 12 gauges
  * - YAML-based configuration system (JSON backward compatible)
  */
 
 #include <SoftwareSerial.h>
-#include <AccelStepper.h>
 #include <EEPROM.h>
 
 // OBD-II Communication
@@ -24,24 +25,37 @@
 #define OBD_TX_PIN 3
 SoftwareSerial obdSerial(OBD_RX_PIN, OBD_TX_PIN);
 
-// Stepper Motor Configuration
-#define STEPS_PER_REVOLUTION 200
-#define MAX_GAUGE_ANGLE 270
-#define MICROSTEPPING 4
-#define STEPS_PER_DEGREE ((STEPS_PER_REVOLUTION * MICROSTEPPING) / 360.0)
+// X27 Stepper Motor Configuration
+#define X27_STEPS_PER_REVOLUTION 940  // Standard for automotive X27 motors
+#define X27_MAX_ANGLE 315             // Degrees of rotation for gauge display
+#define X27_STEPS_PER_DEGREE (X27_STEPS_PER_REVOLUTION / 360.0)
 
-// Stepper driver configuration (using AccelStepper with DRIVER interface)
-struct StepperConfig {
-  int stepPin, dirPin;
-  int currentPosition;
-  int targetPosition;
-  AccelStepper* motor;
+// X27 Step sequence for bipolar control (optimized for direct drive)
+const uint8_t X27_STEP_SEQUENCE[4][4] = {
+  {1, 0, 0, 1},  // A1=1, A2=0, B1=0, B2=1
+  {1, 0, 1, 0},  // A1=1, A2=0, B1=1, B2=0  
+  {0, 1, 1, 0},  // A1=0, A2=1, B1=1, B2=0
+  {0, 1, 0, 1}   // A1=0, A2=1, B1=0, B2=1
 };
 
-// Updated gauge configurations for 2-pin driver control
-StepperConfig speedometer = {4, 5, 0, 0, nullptr};  // STEP=D4, DIR=D5
-StepperConfig tachometer = {6, 7, 0, 0, nullptr};   // STEP=D6, DIR=D7
-StepperConfig fuelGauge = {8, 9, 0, 0, nullptr};    // STEP=D8, DIR=D9
+// Maximum number of gauges supported
+#define MAX_GAUGES 12
+
+// X27 Stepper motor configuration (direct 4-pin control)
+struct X27StepperConfig {
+  uint8_t pinA1, pinA2, pinB1, pinB2;  // 4 pins for bipolar control
+  uint16_t currentPosition;
+  uint16_t targetPosition;
+  uint8_t stepIndex;
+  unsigned long lastStepTime;
+  bool moving;
+  uint16_t stepDelay;  // Microseconds between steps
+  bool enabled;        // Whether this gauge is active
+};
+
+// Configurable gauge array (supports up to MAX_GAUGES)
+X27StepperConfig gauges[MAX_GAUGES];
+uint8_t activeGauges = 3;  // Current number of active gauges
 
 // PID Definitions for GM vehicles (Chevrolet Cobalt)
 struct PIDConfig {
@@ -50,26 +64,105 @@ struct PIDConfig {
   float minValue;
   float maxValue;
   int responseBytes;
-  StepperConfig* associatedGauge;
+  uint8_t associatedGaugeIndex;  // Index into gauges array
 };
 
-// Common GM PIDs
+// Common GM PIDs (mapped to first 3 gauges by default)
 PIDConfig pidConfigs[] = {
-  {"010D", "Vehicle Speed", 0, 150, 1, &speedometer},      // MPH
-  {"010C", "Engine RPM", 0, 6000, 2, &tachometer},        // RPM
-  {"012F", "Fuel Level", 0, 100, 1, &fuelGauge},          // Percentage
+  {"010D", "Vehicle Speed", 0, 150, 1, 0},      // MPH -> Gauge 0 (Speedometer)
+  {"010C", "Engine RPM", 0, 6000, 2, 1},       // RPM -> Gauge 1 (Tachometer)
+  {"012F", "Fuel Level", 0, 100, 1, 2},        // Percentage -> Gauge 2 (Fuel)
+  // Additional PIDs for expanded gauge support
+  {"0105", "Coolant Temp", -40, 215, 1, 3},    // °C -> Gauge 3 (Coolant)
+  {"010F", "Intake Air Temp", -40, 215, 1, 4}, // °C -> Gauge 4 (Intake)
+  {"0143", "Absolute Load", 0, 25700, 2, 5},   // % -> Gauge 5 (Load)
+  {"0104", "Calculated Load", 0, 100, 1, 6},   // % -> Gauge 6 (Load %)
+  {"010B", "Intake MAP", 0, 255, 1, 7},        // kPa -> Gauge 7 (MAP)
+  {"0111", "Throttle Position", 0, 100, 1, 8}, // % -> Gauge 8 (TPS)
+  {"012C", "EGR Command", 0, 100, 1, 9},       // % -> Gauge 9 (EGR)
+  {"0149", "Accelerator Pos", 0, 100, 1, 10},  // % -> Gauge 10 (Accel)
+  {"015C", "Engine Oil Temp", -40, 210, 1, 11} // °C -> Gauge 11 (Oil)
 };
 
 const int NUM_PIDS = sizeof(pidConfigs) / sizeof(pidConfigs[0]);
 
+// Initialize default gauge pin assignments (Arduino Mega pin layout)
+void initializeDefaultGauges() {
+  // Gauge 0: Speedometer  
+  gauges[0] = {4, 5, 6, 7, 0, 0, 0, 0, false, 2000, true};      // Pins 4-7
+  // Gauge 1: Tachometer
+  gauges[1] = {8, 9, 10, 11, 0, 0, 0, 0, false, 2000, true};    // Pins 8-11  
+  // Gauge 2: Fuel Gauge
+  gauges[2] = {12, 13, 22, 23, 0, 0, 0, 0, false, 2000, true};  // Pins 12-13, 22-23
+  
+  // Initialize remaining gauges as disabled
+  for (uint8_t i = 3; i < MAX_GAUGES; i++) {
+    gauges[i].enabled = false;
+  }
+}
+
+// X27 Motor Control Functions
+void x27WriteStep(uint8_t gaugeIndex, uint8_t stepIndex) {
+  if (gaugeIndex >= MAX_GAUGES || !gauges[gaugeIndex].enabled) return;
+  
+  X27StepperConfig& gauge = gauges[gaugeIndex];
+  
+  digitalWrite(gauge.pinA1, X27_STEP_SEQUENCE[stepIndex][0]);
+  digitalWrite(gauge.pinA2, X27_STEP_SEQUENCE[stepIndex][1]);
+  digitalWrite(gauge.pinB1, X27_STEP_SEQUENCE[stepIndex][2]);
+  digitalWrite(gauge.pinB2, X27_STEP_SEQUENCE[stepIndex][3]);
+}
+
+void x27MoveTo(uint8_t gaugeIndex, float angle) {
+  if (gaugeIndex >= MAX_GAUGES || !gauges[gaugeIndex].enabled) return;
+  
+  // Constrain angle to valid range
+  angle = constrain(angle, 0, X27_MAX_ANGLE);
+  
+  uint16_t targetSteps = (uint16_t)(angle * X27_STEPS_PER_DEGREE);
+  gauges[gaugeIndex].targetPosition = targetSteps;
+  gauges[gaugeIndex].moving = (gauges[gaugeIndex].currentPosition != targetSteps);
+}
+
+bool x27Run(uint8_t gaugeIndex) {
+  if (gaugeIndex >= MAX_GAUGES || !gauges[gaugeIndex].enabled) return false;
+  
+  X27StepperConfig& gauge = gauges[gaugeIndex];
+  
+  if (!gauge.moving) return false;
+  
+  unsigned long currentTime = micros();
+  if (currentTime - gauge.lastStepTime < gauge.stepDelay) return true;
+  
+  if (gauge.currentPosition < gauge.targetPosition) {
+    gauge.currentPosition++;
+    gauge.stepIndex = (gauge.stepIndex + 1) % 4;
+  } else if (gauge.currentPosition > gauge.targetPosition) {
+    gauge.currentPosition--;
+    gauge.stepIndex = (gauge.stepIndex + 3) % 4;  // Step backward
+  }
+  
+  x27WriteStep(gaugeIndex, gauge.stepIndex);
+  gauge.lastStepTime = currentTime;
+  
+  if (gauge.currentPosition == gauge.targetPosition) {
+    gauge.moving = false;
+  }
+  
+  return gauge.moving;
+}
+
 void setup() {
   Serial.begin(9600);
-  Serial.println("Goblin Gauge Cluster - Initializing...");
+  Serial.println("Goblin Gauge Cluster - X27 Motor Control Initializing...");
+  
+  // Initialize default gauge configurations
+  initializeDefaultGauges();
   
   // Initialize OBD-II communication
   obdSerial.begin(9600);
   
-  // Initialize stepper motors
+  // Initialize X27 stepper motors
   initializeSteppers();
   
   // Perform self-test
@@ -90,67 +183,88 @@ void loop() {
     lastUpdate = millis();
   }
   
-  // Run stepper motors to their target positions
-  speedometer.motor->run();
-  tachometer.motor->run();
-  fuelGauge.motor->run();
+  // Run all active X27 stepper motors to their target positions
+  for (uint8_t i = 0; i < activeGauges; i++) {
+    x27Run(i);
+  }
   
   // Handle any serial commands for configuration
   handleSerialCommands();
 }
 
 void initializeSteppers() {
-  Serial.println("Initializing stepper motors with A4988 drivers...");
+  Serial.println("Initializing X27 stepper motors (direct drive)...");
   
-  // Initialize speedometer with AccelStepper DRIVER interface
-  speedometer.motor = new AccelStepper(AccelStepper::DRIVER, speedometer.stepPin, speedometer.dirPin);
-  speedometer.motor->setMaxSpeed(1000);
-  speedometer.motor->setAcceleration(500);
-  
-  // Initialize tachometer
-  tachometer.motor = new AccelStepper(AccelStepper::DRIVER, tachometer.stepPin, tachometer.dirPin);
-  tachometer.motor->setMaxSpeed(1000);
-  tachometer.motor->setAcceleration(500);
-  
-  // Initialize fuel gauge (slower for smoother movement)
-  fuelGauge.motor = new AccelStepper(AccelStepper::DRIVER, fuelGauge.stepPin, fuelGauge.dirPin);
-  fuelGauge.motor->setMaxSpeed(800);
-  fuelGauge.motor->setAcceleration(400);
+  for (uint8_t i = 0; i < activeGauges; i++) {
+    if (gauges[i].enabled) {
+      // Set pins as outputs
+      pinMode(gauges[i].pinA1, OUTPUT);
+      pinMode(gauges[i].pinA2, OUTPUT);
+      pinMode(gauges[i].pinB1, OUTPUT);
+      pinMode(gauges[i].pinB2, OUTPUT);
+      
+      // Initialize to step 0 position
+      x27WriteStep(i, 0);
+      
+      Serial.print("Initialized gauge ");
+      Serial.print(i);
+      Serial.print(" on pins ");
+      Serial.print(gauges[i].pinA1);
+      Serial.print(",");
+      Serial.print(gauges[i].pinA2);
+      Serial.print(",");
+      Serial.print(gauges[i].pinB1);
+      Serial.print(",");
+      Serial.println(gauges[i].pinB2);
+    }
+  }
 }
 
-void sweepGauge(StepperConfig* gauge, int targetAngle) {
-  int targetSteps = (int)(targetAngle * STEPS_PER_DEGREE);
-  gauge->targetPosition = targetSteps;
-  gauge->motor->moveTo(targetSteps);
+void sweepGauge(uint8_t gaugeIndex, float targetAngle) {
+  x27MoveTo(gaugeIndex, targetAngle);
 }
 
 void performSelfTest() {
-  Serial.println("Performing self-test...");
+  Serial.println("Performing X27 gauge self-test...");
   
-  // Move all gauges to maximum position
-  sweepGauge(&speedometer, MAX_GAUGE_ANGLE);
-  sweepGauge(&tachometer, MAX_GAUGE_ANGLE);
-  sweepGauge(&fuelGauge, MAX_GAUGE_ANGLE);
+  // Move all active gauges to maximum position
+  for (uint8_t i = 0; i < activeGauges; i++) {
+    if (gauges[i].enabled) {
+      sweepGauge(i, X27_MAX_ANGLE);
+    }
+  }
   
   // Wait for gauges to reach position
-  while(speedometer.motor->isRunning() || tachometer.motor->isRunning() || fuelGauge.motor->isRunning()) {
-    speedometer.motor->run();
-    tachometer.motor->run();
-    fuelGauge.motor->run();
+  bool anyMoving = true;
+  while (anyMoving) {
+    anyMoving = false;
+    for (uint8_t i = 0; i < activeGauges; i++) {
+      if (x27Run(i)) {
+        anyMoving = true;
+      }
+    }
+    delay(1); // Small delay to prevent tight loop
   }
   
   delay(1000);
   
   // Return all to zero
-  sweepGauge(&speedometer, 0);
-  sweepGauge(&tachometer, 0);
-  sweepGauge(&fuelGauge, 0);
+  for (uint8_t i = 0; i < activeGauges; i++) {
+    if (gauges[i].enabled) {
+      sweepGauge(i, 0);
+    }
+  }
   
   // Wait for return to zero
-  while(speedometer.motor->isRunning() || tachometer.motor->isRunning() || fuelGauge.motor->isRunning()) {
-    speedometer.motor->run();
-    tachometer.motor->run();
-    fuelGauge.motor->run();
+  anyMoving = true;
+  while (anyMoving) {
+    anyMoving = false;
+    for (uint8_t i = 0; i < activeGauges; i++) {
+      if (x27Run(i)) {
+        anyMoving = true;
+      }
+    }
+    delay(1);
   }
   
   Serial.println("Self-test complete");
@@ -222,14 +336,17 @@ float parseOBDResponse(String command, String response) {
 }
 
 void updateGaugePosition(PIDConfig* pidConfig, float value) {
-  // Map the PID value to gauge angle (0-270 degrees)
+  // Map the PID value to gauge angle (0-315 degrees for X27)
   float percentage = (value - pidConfig->minValue) / (pidConfig->maxValue - pidConfig->minValue);
   percentage = constrain(percentage, 0.0, 1.0);
   
-  int targetAngle = percentage * MAX_GAUGE_ANGLE;
+  float targetAngle = percentage * X27_MAX_ANGLE;
   
-  // Smooth movement to target position
-  sweepGauge(pidConfig->associatedGauge, targetAngle);
+  // Update the associated gauge
+  uint8_t gaugeIndex = pidConfig->associatedGaugeIndex;
+  if (gaugeIndex < MAX_GAUGES && gauges[gaugeIndex].enabled) {
+    sweepGauge(gaugeIndex, targetAngle);
+  }
 }
 
 String sendOBDCommand(String command) {
@@ -278,16 +395,54 @@ void handleSerialCommands() {
 }
 
 void printStatus() {
-  Serial.println("=== Goblin Gauge Status ===");
-  Serial.print("Speedometer: "); Serial.print(speedometer.motor->currentPosition() / STEPS_PER_DEGREE); Serial.println("°");
-  Serial.print("Tachometer: "); Serial.print(tachometer.motor->currentPosition() / STEPS_PER_DEGREE); Serial.println("°");
-  Serial.print("Fuel Gauge: "); Serial.print(fuelGauge.motor->currentPosition() / STEPS_PER_DEGREE); Serial.println("°");
-  Serial.println("Driver Type: A4988 (2-pin STEP/DIR)");
-  Serial.println("==========================");
+  Serial.println("=== Goblin Gauge X27 Status ===");
+  Serial.print("Active Gauges: "); Serial.println(activeGauges);
+  Serial.println("Motor Type: X27 Automotive Stepper (4-pin direct drive)");
+  Serial.print("Max Angle: "); Serial.print(X27_MAX_ANGLE); Serial.println("°");
+  Serial.print("Steps per Revolution: "); Serial.println(X27_STEPS_PER_REVOLUTION);
+  
+  for (uint8_t i = 0; i < activeGauges; i++) {
+    if (gauges[i].enabled) {
+      Serial.print("Gauge "); Serial.print(i); Serial.print(": ");
+      Serial.print(gauges[i].currentPosition / X27_STEPS_PER_DEGREE); Serial.print("° ");
+      Serial.print("(Pins "); Serial.print(gauges[i].pinA1); Serial.print(",");
+      Serial.print(gauges[i].pinA2); Serial.print(",");
+      Serial.print(gauges[i].pinB1); Serial.print(",");
+      Serial.print(gauges[i].pinB2); Serial.print(")");
+      Serial.print(gauges[i].moving ? " [MOVING]" : " [STOPPED]");
+      Serial.println();
+    }
+  }
+  Serial.println("===============================");
 }
 
 void handleConfigCommand(String command) {
-  Serial.println("Configuration commands not yet implemented");
-  Serial.println("Future: YAML-based configuration via serial interface");
-  Serial.println("Configuration files: config.yaml, pids.yaml");
+  if (command.startsWith("CONFIG SET GAUGES ")) {
+    String numStr = command.substring(18);
+    uint8_t newCount = numStr.toInt();
+    
+    if (newCount > 0 && newCount <= MAX_GAUGES) {
+      Serial.print("Setting active gauges to: ");
+      Serial.println(newCount);
+      activeGauges = newCount;
+      
+      // Enable/disable gauges as needed
+      for (uint8_t i = 0; i < MAX_GAUGES; i++) {
+        gauges[i].enabled = (i < activeGauges);
+      }
+      
+      Serial.println("Reinitialize the system to apply changes");
+    } else {
+      Serial.print("Invalid gauge count. Range: 1-");
+      Serial.println(MAX_GAUGES);
+    }
+  } else if (command == "CONFIG LIST") {
+    Serial.println("Available Configuration Commands:");
+    Serial.println("  CONFIG SET GAUGES <1-12> - Set number of active gauges");
+    Serial.println("  CONFIG LIST - Show this help");
+    Serial.println("  STATUS - Show current system status");
+    Serial.println("  TEST - Perform gauge self-test");
+  } else {
+    Serial.println("Unknown config command. Use 'CONFIG LIST' for help");
+  }
 }

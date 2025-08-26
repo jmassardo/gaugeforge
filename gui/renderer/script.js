@@ -5,7 +5,12 @@ class GoblinGaugeConfig {
     constructor() {
         this.currentConfig = null;
         this.currentFilePath = null;
-        this.availablePins = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 'A0', 'A1', 'A2', 'A3', 'A4', 'A5'];
+        // Extended pin list for Arduino Mega support
+        this.availablePins = [
+            2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31,
+            32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53,
+            'A0', 'A1', 'A2', 'A3', 'A4', 'A5', 'A6', 'A7', 'A8', 'A9', 'A10', 'A11', 'A12', 'A13', 'A14', 'A15'
+        ];
         this.pidDatabase = null;
         
         this.init();
@@ -82,8 +87,17 @@ class GoblinGaugeConfig {
 
     loadDefaultConfig() {
         this.currentConfig = {
-            version: '1.0',
-            description: 'Goblin Gauge Configuration',
+            version: '1.1',
+            description: 'Goblin Gauge Configuration - X27 Motor Support',
+            hardware: {
+                platform: 'Arduino Mega 2560',
+                alternatives: [
+                    {
+                        platform: 'Arduino Nano',
+                        limitation: 'Max 4 gauges without I2C expansion'
+                    }
+                ]
+            },
             vehicle: {
                 make: 'Chevrolet',
                 model: 'Cobalt',
@@ -97,7 +111,7 @@ class GoblinGaugeConfig {
                     unit: 'mph',
                     minValue: 0,
                     maxValue: 150,
-                    pins: { step: 4, dir: 5 },
+                    pins: { a1: 4, a2: 5, b1: 6, b2: 7 },
                     position: 'left'
                 },
                 tachometer: {
@@ -106,7 +120,7 @@ class GoblinGaugeConfig {
                     unit: 'rpm',
                     minValue: 0,
                     maxValue: 6000,
-                    pins: { step: 6, dir: 7 },
+                    pins: { a1: 8, a2: 9, b1: 10, b2: 11 },
                     position: 'right'
                 },
                 fuelGauge: {
@@ -115,7 +129,7 @@ class GoblinGaugeConfig {
                     unit: '%',
                     minValue: 0,
                     maxValue: 100,
-                    pins: { step: 8, dir: 9 },
+                    pins: { a1: 12, a2: 13, b1: 22, b2: 23 },
                     position: 'center'
                 }
             },
@@ -126,16 +140,17 @@ class GoblinGaugeConfig {
                 timeout: 3000
             },
             stepper: {
-                stepsPerRevolution: 200,
-                maxAngle: 270,
-                speed: 60,
-                microstepping: 4,
-                driver: 'A4988'
+                type: 'X27',
+                stepsPerRevolution: 940,
+                maxAngle: 315,
+                stepDelay: 2000,
+                controlMethod: 'direct'
             },
             display: {
                 updateInterval: 100,
                 smoothMovement: true,
-                selfTestOnStartup: true
+                selfTestOnStartup: true,
+                maxGauges: 12
             }
         };
         
@@ -319,17 +334,31 @@ class GoblinGaugeConfig {
                 </div>
 
                 <div class="pin-assignment">
-                    <h4>Pin Assignment</h4>
+                    <h4>X27 Motor Pin Assignment</h4>
                     <div class="pin-row">
                         <div class="form-group">
-                            <label>STEP Pin:</label>
-                            <select class="step-pin" data-field="pins.step">
+                            <label>Coil A1 Pin:</label>
+                            <select class="a1-pin" data-field="pins.a1">
                                 ${pinOptions}
                             </select>
                         </div>
                         <div class="form-group">
-                            <label>DIR Pin:</label>
-                            <select class="dir-pin" data-field="pins.dir">
+                            <label>Coil A2 Pin:</label>
+                            <select class="a2-pin" data-field="pins.a2">
+                                ${pinOptions}
+                            </select>
+                        </div>
+                    </div>
+                    <div class="pin-row">
+                        <div class="form-group">
+                            <label>Coil B1 Pin:</label>
+                            <select class="b1-pin" data-field="pins.b1">
+                                ${pinOptions}
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label>Coil B2 Pin:</label>
+                            <select class="b2-pin" data-field="pins.b2">
                                 ${pinOptions}
                             </select>
                         </div>
@@ -373,15 +402,20 @@ class GoblinGaugeConfig {
             </div>
         `;
 
-        // Set current pin values
-        const stepPin = card.querySelector('.step-pin');
-        const dirPin = card.querySelector('.dir-pin');
-        stepPin.value = gaugeConfig.pins?.step || '';
-        dirPin.value = gaugeConfig.pins?.dir || '';
+        // Set current pin values for X27 4-pin configuration
+        const a1Pin = card.querySelector('.a1-pin');
+        const a2Pin = card.querySelector('.a2-pin');
+        const b1Pin = card.querySelector('.b1-pin');
+        const b2Pin = card.querySelector('.b2-pin');
+        
+        a1Pin.value = gaugeConfig.pins?.a1 || '';
+        a2Pin.value = gaugeConfig.pins?.a2 || '';
+        b1Pin.value = gaugeConfig.pins?.b1 || '';
+        b2Pin.value = gaugeConfig.pins?.b2 || '';
 
         // Add event listeners
         card.addEventListener('change', (e) => {
-            if (e.target.matches('.gauge-name, .gauge-position, .gauge-pid, .gauge-unit, .gauge-min, .gauge-max, .step-pin, .dir-pin')) {
+            if (e.target.matches('.gauge-name, .gauge-position, .gauge-pid, .gauge-unit, .gauge-min, .gauge-max, .a1-pin, .a2-pin, .b1-pin, .b2-pin')) {
                 this.updateGaugeConfig(gaugeId, e.target);
             }
         });
@@ -429,7 +463,7 @@ class GoblinGaugeConfig {
             unit: '',
             minValue: 0,
             maxValue: 100,
-            pins: { step: '', dir: '' },
+            pins: { a1: '', a2: '', b1: '', b2: '' },
             position: 'left'
         };
 
