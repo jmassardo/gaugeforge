@@ -161,8 +161,54 @@ jobs:
         path: gui/dist/
         retention-days: 1
 
+  publish-packages:
+    needs: [test-arduino, test-gui]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    
+    steps:
+    - name: Checkout
+      uses: actions/checkout@v4
+      
+    - name: Setup Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: '18'
+        registry-url: 'https://npm.pkg.github.com'
+        scope: '@jmassardo'
+        
+    - name: Install dependencies
+      working-directory: gui
+      run: npm ci
+      
+    - name: Get version for package
+      id: get_version
+      run: |
+        if [ "${{ github.event_name }}" == "workflow_dispatch" ]; then
+          VERSION="${{ github.event.inputs.version }}"
+        else
+          VERSION="${GITHUB_REF#refs/tags/}"
+        fi
+        # Clean version for npm (remove 'v' prefix)
+        CLEAN_VERSION=${VERSION#v}
+        echo "version=$CLEAN_VERSION" >> $GITHUB_OUTPUT
+        echo "tag_version=$VERSION" >> $GITHUB_OUTPUT
+        
+    - name: Update package version
+      working-directory: gui
+      run: |
+        npm version ${{ steps.get_version.outputs.version }} --no-git-tag-version
+        
+    - name: Publish to GitHub Package Registry
+      working-directory: gui
+      run: npm run publish-npm
+      env:
+        NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
   create-release:
-    needs: [build-arduino, build-gui]
+    needs: [build-arduino, build-gui, publish-packages]
     runs-on: ubuntu-latest
     outputs:
       upload_url: ${{ steps.create_release.outputs.upload_url }}
@@ -301,6 +347,11 @@ jobs:
         - **Windows**: \`.exe\` installer and portable versions
         - **macOS**: \`.dmg\` and \`.app\` packages
         - **Linux**: \`.AppImage\` and \`.deb\` packages
+        
+        ### 📦 GitHub Packages
+        - **NPM Package**: [\`@jmassardo/goblin-gauge-config\`](https://github.com/jmassardo/goblin-gauge/packages) (v${VERSION#v})
+        - **Install with npm**: \`npm install @jmassardo/goblin-gauge-config\`
+        - **Package Registry**: Available in GitHub Package Registry for programmatic access
         
         ### ⚙️ Supported Hardware
         - Arduino Nano (ATmega328P) - **Recommended**

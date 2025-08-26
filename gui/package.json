@@ -1,11 +1,18 @@
 {
-  "name": "goblin-gauge-config",
+  "name": "@jmassardo/goblin-gauge-config",
   "version": "1.0.0",
   "description": "Cross-platform configuration GUI for Goblin Gauge",
   "main": "main.js",
   "author": "Jenna Massardo <9603391+jmassardo@users.noreply.github.com>",
   "license": "MIT",
   "homepage": "https://github.com/jmassardo/goblin-gauge",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jmassardo/goblin-gauge.git"
+  },
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com"
+  },
   "scripts": {
     "start": "electron .",
     "dev": "electron . --dev",
@@ -15,6 +22,7 @@
     "build:linux": "electron-builder --linux",
     "pack": "electron-builder --dir",
     "dist": "npm run build",
+    "publish-npm": "npm publish",
     "postinstall": "electron-builder install-app-deps"
   },
   "devDependencies": {
