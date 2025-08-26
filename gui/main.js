@@ -60,7 +60,7 @@ function createMenu() {
           submenu: [
             {
               label: 'Default Configuration',
-              click: () => loadExample('config.yaml')
+              click: () => loadExample('examples/config-default.yaml')
             },
             {
               label: 'Alternative Configuration',
@@ -159,7 +159,9 @@ async function saveConfigurationAs() {
 
 function loadExample(examplePath) {
   try {
-    const fullPath = path.join(__dirname, '..', examplePath);
+    const fullPath = path.join(__dirname, examplePath);
+    console.log(`Loading example from: ${fullPath}`);
+    
     const configData = fs.readFileSync(fullPath, 'utf8');
     const config = yaml.load(configData);
     
@@ -168,7 +170,10 @@ function loadExample(examplePath) {
       filePath: null, // No file path for examples
       isExample: true
     });
+    
+    console.log(`Successfully loaded example: ${examplePath}`);
   } catch (error) {
+    console.error(`Failed to load example ${examplePath}:`, error);
     dialog.showErrorBox('Error', `Failed to load example: ${error.message}`);
   }
 }
