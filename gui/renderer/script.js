@@ -530,6 +530,8 @@ class GoblinGaugeConfig {
     }
 
     updateGaugeConfig(gaugeId, element) {
+        if (!this.currentConfig || !this.currentConfig.gauges) return;
+        
         const field = element.dataset.field;
         let value = element.type === 'number' ? parseFloat(element.value) : element.value;
 
@@ -547,6 +549,8 @@ class GoblinGaugeConfig {
     }
 
     addGauge() {
+        if (!this.currentConfig || !this.currentConfig.gauges) return;
+        
         const newId = `gauge${Object.keys(this.currentConfig.gauges).length + 1}`;
         this.currentConfig.gauges[newId] = {
             name: `New Gauge`,
@@ -563,6 +567,8 @@ class GoblinGaugeConfig {
     }
 
     removeGauge(gaugeId) {
+        if (!this.currentConfig || !this.currentConfig.gauges) return;
+        
         if (confirm(`Are you sure you want to remove the ${this.currentConfig.gauges[gaugeId]?.name || gaugeId} gauge?`)) {
             delete this.currentConfig.gauges[gaugeId];
             this.renderGauges();
@@ -571,6 +577,8 @@ class GoblinGaugeConfig {
     }
 
     removeSelectedGauge() {
+        if (!this.currentConfig || !this.currentConfig.gauges) return;
+        
         // For simplicity, remove the last gauge
         const gaugeIds = Object.keys(this.currentConfig.gauges);
         if (gaugeIds.length > 0) {
