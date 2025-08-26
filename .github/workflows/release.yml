@@ -33,7 +33,7 @@ jobs:
         
     - name: Test compile Arduino sketch
       run: |
-        arduino-cli compile --fqbn arduino:avr:nano:cpu=atmega328 .
+        arduino-cli compile --fqbn arduino:avr:mega:cpu=atmega2560 .
         
     - name: Validate configuration files
       run: |
@@ -101,10 +101,10 @@ jobs:
         arduino-cli core install arduino:avr
         arduino-cli lib install "AccelStepper"
         
-    - name: Build for Arduino Nano
+    - name: Build for Arduino Mega
       run: |
         mkdir -p release/
-        arduino-cli compile --fqbn arduino:avr:nano:cpu=atmega328 --output-dir release/nano/ .
+        arduino-cli compile --fqbn arduino:avr:mega:cpu=atmega2560 --output-dir release/mega/ .
         
     - name: Build for Arduino Uno (compatibility)
       run: |
@@ -237,7 +237,7 @@ jobs:
         mkdir -p goblin-gauge-release/gui/
         
         # Copy compiled firmware
-        cp artifacts/arduino-firmware/nano/goblin-gauge.ino.hex goblin-gauge-release/firmware/goblin-gauge-nano.hex
+        cp artifacts/arduino-firmware/mega/goblin-gauge.ino.hex goblin-gauge-release/firmware/goblin-gauge-mega.hex
         cp artifacts/arduino-firmware/uno/goblin-gauge.ino.hex goblin-gauge-release/firmware/goblin-gauge-uno.hex
         
         # Copy GUI builds
@@ -270,13 +270,13 @@ jobs:
         
         ### Option 1: Use Pre-compiled Firmware (Easiest)
         1. Install Arduino IDE or Arduino CLI
-        2. Upload `firmware/goblin-gauge-nano.hex` to your Arduino Nano
+        2. Upload `firmware/goblin-gauge-mega.hex` to your Arduino Mega 2560
         3. Use the GUI configuration tool to customize settings
         
         ### Option 2: Build from Source
         1. Open `goblin-gauge.ino` in Arduino IDE
         2. Install required libraries: AccelStepper
-        3. Select board: Arduino Nano (ATmega328P)
+        3. Select board: Arduino Mega 2560 (ATmega2560)
         4. Upload to device
         
         ## Configuration GUI
@@ -331,7 +331,7 @@ jobs:
         Complete Arduino-based gauge cluster for DF Goblin with OBD-II integration and cross-platform configuration GUI.
         
         ### 📦 What's Included
-        - **Arduino Firmware**: Compiled for Nano and Uno (in \`firmware/\` folder)
+        - **Arduino Firmware**: Compiled for Mega and Uno (in \`firmware/\` folder)
         - **Configuration GUI**: Desktop applications for Windows, macOS, and Linux (in \`gui/\` folder)
         - **Source Code**: Complete Arduino sketch with libraries
         - **Configuration Files**: YAML-based configuration with examples
@@ -354,7 +354,7 @@ jobs:
         - **Package Registry**: Available in GitHub Package Registry for programmatic access
         
         ### ⚙️ Supported Hardware
-        - Arduino Nano (ATmega328P) - **Recommended**
+        - Arduino Mega 2560 (ATmega2560) - **Recommended**
         - Arduino Uno (ATmega328P) - Compatibility mode
         - ELM327 OBD-II interface modules
         - A4988 stepper motor drivers
@@ -368,7 +368,7 @@ jobs:
         ### 📋 Installation Methods
         
         **Method 1 - Pre-compiled (Easiest)**:
-        - Upload \`firmware/goblin-gauge-nano.hex\` using Arduino IDE or CLI
+        - Upload \`firmware/goblin-gauge-mega.hex\` using Arduino IDE or CLI
         
         **Method 2 - From Source**:
         - Open \`goblin-gauge.ino\` in Arduino IDE

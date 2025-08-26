@@ -131,7 +131,7 @@ jobs:
         
     - name: Test compile Arduino sketch
       run: |
-        arduino-cli compile --fqbn arduino:avr:nano:cpu=atmega328 .
+        arduino-cli compile --fqbn arduino:avr:mega:cpu=atmega2560 .
         
     - name: Validate configuration files
       run: |
