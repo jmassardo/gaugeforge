@@ -385,7 +385,7 @@ void updateGauges() {
     // Access PID config directly (no PROGMEM on Mega)
     PIDConfig* pidConfig = &pidConfigs[i];
     
-    float value = readPID(pidConfig->command);
+    float value = readPID(pidConfig->command.c_str());
     
     if (value >= 0) { // Valid reading
       updateGaugePosition(pidConfig, value);
