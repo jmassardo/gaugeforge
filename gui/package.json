@@ -1,20 +1,28 @@
 {
-  "name": "goblin-gauge-config",
+  "name": "@jmassardo/goblin-gauge-config",
   "version": "1.0.0",
   "description": "Cross-platform configuration GUI for Goblin Gauge",
   "main": "main.js",
   "author": "Jenna Massardo <9603391+jmassardo@users.noreply.github.com>",
   "license": "MIT",
   "homepage": "https://github.com/jmassardo/goblin-gauge",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jmassardo/goblin-gauge.git"
+  },
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com"
+  },
   "scripts": {
     "start": "electron .",
     "dev": "electron . --dev",
     "build": "electron-builder",
     "build:win": "electron-builder --win",
-    "build:mac": "electron-builder --mac", 
+    "build:mac": "electron-builder --mac",
     "build:linux": "electron-builder --linux",
     "pack": "electron-builder --dir",
     "dist": "npm run build",
+    "publish-npm": "npm publish",
     "postinstall": "electron-builder install-app-deps"
   },
   "devDependencies": {
@@ -42,11 +50,17 @@
       "target": [
         {
           "target": "dmg",
-          "arch": ["x64", "arm64"]
+          "arch": [
+            "x64",
+            "arm64"
+          ]
         },
         {
           "target": "zip",
-          "arch": ["x64", "arm64"]
+          "arch": [
+            "x64",
+            "arm64"
+          ]
         }
       ]
     },
@@ -54,23 +68,34 @@
       "target": [
         {
           "target": "nsis",
-          "arch": ["x64", "ia32"]
+          "arch": [
+            "x64",
+            "ia32"
+          ]
         },
         {
           "target": "portable",
-          "arch": ["x64"]
+          "arch": [
+            "x64"
+          ]
         }
       ]
     },
     "linux": {
+      "executableName": "goblin-gauge-config",
+      "artifactName": "goblin-gauge-config_${version}_${arch}.${ext}",
       "target": [
         {
           "target": "AppImage",
-          "arch": ["x64"]
+          "arch": [
+            "x64"
+          ]
         },
         {
           "target": "deb",
-          "arch": ["x64"]
+          "arch": [
+            "x64"
+          ]
         }
       ]
     },

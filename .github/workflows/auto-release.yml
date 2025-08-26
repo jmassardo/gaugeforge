@@ -218,5 +218,6 @@ jobs:
         echo "- **Triggered by**: ${{ github.event_name }}" >> $GITHUB_STEP_SUMMARY
         echo "- **Tests passed**: ✅ Arduino CI, ✅ GUI Build" >> $GITHUB_STEP_SUMMARY
         echo "- **Release URL**: Will be available at [Releases](https://github.com/${{ github.repository }}/releases)" >> $GITHUB_STEP_SUMMARY
+        echo "- **Package Registry**: GUI will be published to [GitHub Packages](https://github.com/${{ github.repository }}/packages)" >> $GITHUB_STEP_SUMMARY
         echo "" >> $GITHUB_STEP_SUMMARY
-        echo "The release workflow is now building all artifacts and will publish the complete release package." >> $GITHUB_STEP_SUMMARY
+        echo "The release workflow is now building all artifacts and will publish the complete release package including GUI to GitHub Package Registry." >> $GITHUB_STEP_SUMMARY
