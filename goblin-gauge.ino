@@ -4,8 +4,8 @@
  * This project interfaces with the vehicle's OBD-II port to read PIDs
  * and controls X27 stepper motors directly for gauge cluster displays.
  * 
- * Target Hardware: Arduino Mega 2560 (recommended for 12 gauges)
- *                  Arduino Nano (with I2C expansion for 12 gauges)
+ * Target Hardware: Arduino Mega 2560 (12 gauges)
+ *                  Arduino Nano (limited support, 3 gauges max)
  * Target Vehicle: GM vehicles (Chevrolet Cobalt 2006-2010)
  * Motors: X27 automotive stepper motors (direct drive, no external drivers)
  * 
@@ -20,16 +20,16 @@
 #include <SoftwareSerial.h>
 #include <EEPROM.h>
 
-// OBD-II Communication (Arduino Nano compatible)
+// OBD-II Communication (Arduino Mega compatible)
 #define OBD_RX_PIN 2
-#define OBD_TX_PIN 4  // Changed from 3 to avoid conflict with RGB_RED_PIN
+#define OBD_TX_PIN 3  // Using pin 3 for OBD TX (RGB will use different pins on Mega)
 SoftwareSerial obdSerial(OBD_RX_PIN, OBD_TX_PIN);
 
-// Illumination Control (Arduino Nano compatible pins)
+// Illumination Control (Arduino Mega pins with more flexibility)
 #define ILLUMINATOR_PIN A0    // Analog pin to read 12V illuminator signal from ECU
-#define RGB_RED_PIN 3         // PWM pin for red LED (Nano compatible)
-#define RGB_GREEN_PIN 5       // PWM pin for green LED (Nano compatible)
-#define RGB_BLUE_PIN 6        // PWM pin for blue LED (Nano compatible)
+#define RGB_RED_PIN 44        // PWM pin for red LED (Mega pin)
+#define RGB_GREEN_PIN 45      // PWM pin for green LED (Mega pin)
+#define RGB_BLUE_PIN 46       // PWM pin for blue LED (Mega pin)
 
 // Illumination Configuration
 struct IlluminationConfig {
@@ -56,7 +56,8 @@ const uint8_t X27_STEP_SEQUENCE[4][4] = {
 };
 
 // Maximum number of gauges supported (reduced for Nano memory constraints)
-#define MAX_GAUGES 3
+// Maximum number of gauges supported
+#define MAX_GAUGES 12
 
 // X27 Stepper motor configuration (direct 4-pin control) - Optimized for memory
 struct X27StepperConfig {
@@ -64,43 +65,58 @@ struct X27StepperConfig {
   uint16_t currentPosition;
   uint16_t targetPosition;
   uint8_t stepIndex;
-  uint16_t lastStepTime;  // Changed from unsigned long to uint16_t to save memory
+  unsigned long lastStepTime;  // Using unsigned long on Mega for precise timing
   bool moving;
   uint16_t stepDelay;  // Microseconds between steps
   bool enabled;        // Whether this gauge is active
 };
 
-// Configurable gauge array (reduced for Nano memory constraints)
+// Configurable gauge array (supports up to MAX_GAUGES)
 X27StepperConfig gauges[MAX_GAUGES];
 uint8_t activeGauges = 3;  // Current number of active gauges
 
 // PID Definitions for GM vehicles (Chevrolet Cobalt)
 struct PIDConfig {
-  const char* command;    // Changed from String to const char* to save memory
-  const char* description;
+  String command;         // Using String for easier manipulation on Mega
+  String description;
   float minValue;
   float maxValue;
   int responseBytes;
   uint8_t associatedGaugeIndex;  // Index into gauges array
 };
 
-// Common GM PIDs (mapped to first 3 gauges by default) - Reduced for Nano memory constraints
-const PIDConfig pidConfigs[] PROGMEM = {
+// Common GM PIDs (full set for 12 gauge support)
+PIDConfig pidConfigs[] = {
   {"010D", "Vehicle Speed", 0, 150, 1, 0},      // MPH -> Gauge 0 (Speedometer)
   {"010C", "Engine RPM", 0, 6000, 2, 1},       // RPM -> Gauge 1 (Tachometer)
-  {"012F", "Fuel Level", 0, 100, 1, 2}         // Percentage -> Gauge 2 (Fuel)
+  {"012F", "Fuel Level", 0, 100, 1, 2},        // Percentage -> Gauge 2 (Fuel)
+  // Additional PIDs for expanded gauge support
+  {"0105", "Coolant Temp", -40, 419, 1, 3},    // °F -> Gauge 3 (Coolant)
+  {"010F", "Intake Air Temp", -40, 419, 1, 4}, // °F -> Gauge 4 (Intake)
+  {"0143", "Absolute Load", 0, 25700, 2, 5},   // % -> Gauge 5 (Load)
+  {"0104", "Calculated Load", 0, 100, 1, 6},   // % -> Gauge 6 (Load %)
+  {"010B", "Intake MAP", 0, 255, 1, 7},        // kPa -> Gauge 7 (MAP)
+  {"0111", "Throttle Position", 0, 100, 1, 8}, // % -> Gauge 8 (TPS)
+  {"012C", "EGR Command", 0, 100, 1, 9},       // % -> Gauge 9 (EGR)
+  {"0149", "Accelerator Pos", 0, 100, 1, 10},  // % -> Gauge 10 (Accel)
+  {"015C", "Engine Oil Temp", -40, 374, 1, 11} // °F -> Gauge 11 (Oil)
 };
 
-const int NUM_PIDS = 3;  // Fixed to match reduced PID array size
+const int NUM_PIDS = sizeof(pidConfigs) / sizeof(pidConfigs[0]);
 
-// Initialize default gauge pin assignments (Arduino Nano pin layout)
+// Initialize default gauge pin assignments (Arduino Mega pin layout)
 void initializeDefaultGauges() {
-  // Gauge 0: Speedometer (avoid pins 2,3,4,5,6 used for OBD and RGB)
-  gauges[0] = {7, 8, 9, 10, 0, 0, 0, 0, false, 2000, true};     // Pins 7-10
+  // Gauge 0: Speedometer  
+  gauges[0] = {4, 5, 6, 7, 0, 0, 0, 0, false, 2000, true};      // Pins 4-7
   // Gauge 1: Tachometer
-  gauges[1] = {11, 12, 13, A1, 0, 0, 0, 0, false, 2000, true};  // Pins 11-13, A1  
+  gauges[1] = {8, 9, 10, 11, 0, 0, 0, 0, false, 2000, true};    // Pins 8-11  
   // Gauge 2: Fuel Gauge
-  gauges[2] = {A2, A3, A4, A5, 0, 0, 0, 0, false, 2000, true};  // Pins A2-A5
+  gauges[2] = {12, 13, 22, 23, 0, 0, 0, 0, false, 2000, true};  // Pins 12-13, 22-23
+  
+  // Initialize remaining gauges as disabled
+  for (uint8_t i = 3; i < MAX_GAUGES; i++) {
+    gauges[i].enabled = false;
+  }
 }
 
 // X27 Motor Control Functions
@@ -366,14 +382,13 @@ void initializeOBD() {
 
 void updateGauges() {
   for (int i = 0; i < NUM_PIDS; i++) {
-    // Read PID config from PROGMEM
-    PIDConfig pidConfig;
-    memcpy_P(&pidConfig, &pidConfigs[i], sizeof(PIDConfig));
+    // Access PID config directly (no PROGMEM on Mega)
+    PIDConfig* pidConfig = &pidConfigs[i];
     
-    float value = readPID(pidConfig.command);
+    float value = readPID(pidConfig->command);
     
     if (value >= 0) { // Valid reading
-      updateGaugePosition(&pidConfig, value);
+      updateGaugePosition(pidConfig, value);
     }
   }
 }

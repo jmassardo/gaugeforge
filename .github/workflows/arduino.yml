@@ -15,7 +15,7 @@ jobs:
         arduino-platform: ["arduino:avr"]
         include:
           - arduino-platform: "arduino:avr"
-            fqbn: "arduino:avr:nano:cpu=atmega328"
+            fqbn: "arduino:avr:mega:cpu=atmega2560"
     
     steps:
     - name: Checkout
