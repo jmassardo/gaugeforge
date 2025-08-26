@@ -17,7 +17,7 @@ The Goblin Gauge project now includes a fully automated release system that crea
 ## What's Included in Releases
 
 ### Arduino Firmware
-- `goblin-gauge-nano.hex` - Compiled for Arduino Nano (recommended)  
+- `goblin-gauge-mega.hex` - Compiled for Arduino Mega 2560 (recommended)  
 - `goblin-gauge-uno.hex` - Compiled for Arduino Uno (compatibility)
 - `goblin-gauge.ino` - Source code for custom builds
 
@@ -54,7 +54,7 @@ The Goblin Gauge project now includes a fully automated release system that crea
 
 ### Testing Before Release
 All releases require these tests to pass:
-- Arduino sketch compilation (Nano + Uno targets)
+- Arduino sketch compilation (Mega + Uno targets)
 - YAML configuration validation  
 - GUI build test on Linux
 - Multi-platform GUI builds (Windows, macOS, Linux)
