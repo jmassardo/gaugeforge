@@ -104,11 +104,13 @@ jobs:
             assert 'version' in config
             assert 'gauges' in config
             assert 'obd' in config
-            # Check that all gauges have step and dir pins
+            # Check that all gauges have X27 4-pin configuration (a1, a2, b1, b2)
             for gauge_name, gauge_config in config['gauges'].items():
                 assert 'pins' in gauge_config
-                assert 'step' in gauge_config['pins']
-                assert 'dir' in gauge_config['pins']
+                assert 'a1' in gauge_config['pins']
+                assert 'a2' in gauge_config['pins']
+                assert 'b1' in gauge_config['pins']
+                assert 'b2' in gauge_config['pins']
             print('✓ config.yaml is valid')
         "
         
