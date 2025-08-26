@@ -55,7 +55,7 @@ const uint8_t X27_STEP_SEQUENCE[4][4] = {
   {0, 1, 0, 1}   // A1=0, A2=1, B1=0, B2=1
 };
 
-// Maximum number of gauges supported (reduced for Nano memory constraints)
+// Maximum number of gauges supported (Arduino Mega 2560 supports up to 12 gauges)
 // Maximum number of gauges supported
 #define MAX_GAUGES 12
 
