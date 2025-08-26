@@ -83,6 +83,83 @@ class GoblinGaugeConfig {
         ipcRenderer.on('request-save-as', () => {
             this.saveConfigurationAs();
         });
+
+        // RGB color controls
+        this.setupRGBControls();
+    }
+
+    setupRGBControls() {
+        const redSlider = document.getElementById('rgb-red');
+        const greenSlider = document.getElementById('rgb-green');
+        const blueSlider = document.getElementById('rgb-blue');
+        const redValue = document.getElementById('rgb-red-value');
+        const greenValue = document.getElementById('rgb-green-value');
+        const blueValue = document.getElementById('rgb-blue-value');
+        const colorPreview = document.getElementById('color-preview');
+
+        // Sync sliders with number inputs
+        redSlider.addEventListener('input', (e) => {
+            redValue.value = e.target.value;
+            this.updateColorPreview();
+            this.updateConfigFromForm();
+        });
+
+        greenSlider.addEventListener('input', (e) => {
+            greenValue.value = e.target.value;
+            this.updateColorPreview();
+            this.updateConfigFromForm();
+        });
+
+        blueSlider.addEventListener('input', (e) => {
+            blueValue.value = e.target.value;
+            this.updateColorPreview();
+            this.updateConfigFromForm();
+        });
+
+        redValue.addEventListener('input', (e) => {
+            redSlider.value = e.target.value;
+            this.updateColorPreview();
+        });
+
+        greenValue.addEventListener('input', (e) => {
+            greenSlider.value = e.target.value;
+            this.updateColorPreview();
+        });
+
+        blueValue.addEventListener('input', (e) => {
+            blueSlider.value = e.target.value;
+            this.updateColorPreview();
+        });
+
+        // Color preset buttons
+        document.querySelectorAll('.preset-buttons .btn').forEach(button => {
+            button.addEventListener('click', (e) => {
+                const color = e.target.dataset.color.split(',');
+                redSlider.value = redValue.value = color[0];
+                greenSlider.value = greenValue.value = color[1];
+                blueSlider.value = blueValue.value = color[2];
+                this.updateColorPreview();
+                this.updateConfigFromForm();
+            });
+        });
+
+        // Initial color preview
+        this.updateColorPreview();
+    }
+
+    updateColorPreview() {
+        const red = document.getElementById('rgb-red').value;
+        const green = document.getElementById('rgb-green').value;
+        const blue = document.getElementById('rgb-blue').value;
+        
+        const colorPreview = document.getElementById('color-preview');
+        const color = `rgb(${red}, ${green}, ${blue})`;
+        colorPreview.style.backgroundColor = color;
+        
+        // Update text color for better contrast
+        const brightness = (parseInt(red) * 299 + parseInt(green) * 587 + parseInt(blue) * 114) / 1000;
+        colorPreview.style.color = brightness > 128 ? '#000' : '#fff';
+        colorPreview.textContent = `RGB(${red}, ${green}, ${blue})`;
     }
 
     loadDefaultConfig() {
@@ -151,6 +228,20 @@ class GoblinGaugeConfig {
                 smoothMovement: true,
                 selfTestOnStartup: true,
                 maxGauges: 12
+            },
+            illumination: {
+                enabled: true,
+                illuminatorPin: 'A0',
+                rgbPins: {
+                    red: 44,
+                    green: 45,
+                    blue: 46
+                },
+                defaultColor: {
+                    red: 255,
+                    green: 255,
+                    blue: 255
+                }
             }
         };
         

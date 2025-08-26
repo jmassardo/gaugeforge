@@ -25,6 +25,23 @@
 #define OBD_TX_PIN 3
 SoftwareSerial obdSerial(OBD_RX_PIN, OBD_TX_PIN);
 
+// Illumination Control
+#define ILLUMINATOR_PIN A0    // Analog pin to read 12V illuminator signal from ECU
+#define RGB_RED_PIN 44        // PWM pin for red LED
+#define RGB_GREEN_PIN 45      // PWM pin for green LED  
+#define RGB_BLUE_PIN 46       // PWM pin for blue LED
+
+// Illumination Configuration
+struct IlluminationConfig {
+  uint8_t redValue;       // 0-255 RGB red component
+  uint8_t greenValue;     // 0-255 RGB green component
+  uint8_t blueValue;      // 0-255 RGB blue component
+  uint8_t brightness;     // 0-255 current brightness level
+  bool enabled;           // Whether illumination is enabled
+};
+
+IlluminationConfig illumination = {255, 255, 255, 0, true}; // Default: white, off, enabled
+
 // X27 Stepper Motor Configuration
 #define X27_STEPS_PER_REVOLUTION 940  // Standard for automotive X27 motors
 #define X27_MAX_ANGLE 315             // Degrees of rotation for gauge display
@@ -73,15 +90,15 @@ PIDConfig pidConfigs[] = {
   {"010C", "Engine RPM", 0, 6000, 2, 1},       // RPM -> Gauge 1 (Tachometer)
   {"012F", "Fuel Level", 0, 100, 1, 2},        // Percentage -> Gauge 2 (Fuel)
   // Additional PIDs for expanded gauge support
-  {"0105", "Coolant Temp", -40, 215, 1, 3},    // °C -> Gauge 3 (Coolant)
-  {"010F", "Intake Air Temp", -40, 215, 1, 4}, // °C -> Gauge 4 (Intake)
+  {"0105", "Coolant Temp", -40, 419, 1, 3},    // °F -> Gauge 3 (Coolant)
+  {"010F", "Intake Air Temp", -40, 419, 1, 4}, // °F -> Gauge 4 (Intake)
   {"0143", "Absolute Load", 0, 25700, 2, 5},   // % -> Gauge 5 (Load)
   {"0104", "Calculated Load", 0, 100, 1, 6},   // % -> Gauge 6 (Load %)
   {"010B", "Intake MAP", 0, 255, 1, 7},        // kPa -> Gauge 7 (MAP)
   {"0111", "Throttle Position", 0, 100, 1, 8}, // % -> Gauge 8 (TPS)
   {"012C", "EGR Command", 0, 100, 1, 9},       // % -> Gauge 9 (EGR)
   {"0149", "Accelerator Pos", 0, 100, 1, 10},  // % -> Gauge 10 (Accel)
-  {"015C", "Engine Oil Temp", -40, 210, 1, 11} // °C -> Gauge 11 (Oil)
+  {"015C", "Engine Oil Temp", -40, 374, 1, 11} // °F -> Gauge 11 (Oil)
 };
 
 const int NUM_PIDS = sizeof(pidConfigs) / sizeof(pidConfigs[0]);
@@ -152,6 +169,73 @@ bool x27Run(uint8_t gaugeIndex) {
   return gauge.moving;
 }
 
+void homeGauges() {
+  Serial.println("Homing all gauges to lowest position...");
+  
+  for (uint8_t i = 0; i < activeGauges; i++) {
+    if (gauges[i].enabled) {
+      // Move gauge 100 steps towards lowest position (counter-clockwise)
+      for (int step = 0; step < 100; step++) {
+        gauges[i].currentPosition = (gauges[i].currentPosition > 0) ? gauges[i].currentPosition - 1 : 0;
+        gauges[i].stepIndex = (gauges[i].stepIndex + 3) % 4;  // Step backward
+        x27WriteStep(i, gauges[i].stepIndex);
+        delay(2); // Small delay between steps
+      }
+    }
+  }
+  
+  Serial.println("Gauge homing complete");
+}
+
+// Illumination Control Functions
+void initializeIllumination() {
+  Serial.println("Initializing RGB illumination...");
+  
+  // Set RGB pins as outputs
+  pinMode(RGB_RED_PIN, OUTPUT);
+  pinMode(RGB_GREEN_PIN, OUTPUT);
+  pinMode(RGB_BLUE_PIN, OUTPUT);
+  
+  // Set illuminator pin as input for reading ECU signal
+  pinMode(ILLUMINATOR_PIN, INPUT);
+  
+  // Initialize LEDs to off state
+  analogWrite(RGB_RED_PIN, 0);
+  analogWrite(RGB_GREEN_PIN, 0);
+  analogWrite(RGB_BLUE_PIN, 0);
+  
+  Serial.println("RGB illumination initialized");
+}
+
+void updateIllumination() {
+  if (!illumination.enabled) return;
+  
+  // Read illuminator signal from ECU (0-1023 from analog pin)
+  int rawValue = analogRead(ILLUMINATOR_PIN);
+  
+  // Convert to brightness level (0-255)
+  // Assuming 12V signal scales with analog reference voltage
+  illumination.brightness = map(rawValue, 0, 1023, 0, 255);
+  
+  // Apply brightness to RGB LEDs
+  uint8_t red = (illumination.redValue * illumination.brightness) / 255;
+  uint8_t green = (illumination.greenValue * illumination.brightness) / 255;
+  uint8_t blue = (illumination.blueValue * illumination.brightness) / 255;
+  
+  analogWrite(RGB_RED_PIN, red);
+  analogWrite(RGB_GREEN_PIN, green);
+  analogWrite(RGB_BLUE_PIN, blue);
+}
+
+void setIlluminationColor(uint8_t red, uint8_t green, uint8_t blue) {
+  illumination.redValue = red;
+  illumination.greenValue = green;
+  illumination.blueValue = blue;
+  
+  // Update LEDs immediately
+  updateIllumination();
+}
+
 void setup() {
   Serial.begin(9600);
   Serial.println("Goblin Gauge Cluster - X27 Motor Control Initializing...");
@@ -162,8 +246,14 @@ void setup() {
   // Initialize OBD-II communication
   obdSerial.begin(9600);
   
+  // Initialize RGB illumination
+  initializeIllumination();
+  
   // Initialize X27 stepper motors
   initializeSteppers();
+  
+  // Home all gauges to lowest position for 100 steps
+  homeGauges();
   
   // Perform self-test
   performSelfTest();
@@ -180,6 +270,7 @@ void loop() {
   
   if (millis() - lastUpdate >= UPDATE_INTERVAL) {
     updateGauges();
+    updateIllumination(); // Update RGB LEDs based on illuminator signal
     lastUpdate = millis();
   }
   
@@ -330,6 +421,18 @@ float parseOBDResponse(String command, String response) {
       int hexValue = strtol(response.substring(4, 6).c_str(), NULL, 16);
       return (hexValue * 100.0) / 255.0; // Percentage
     }
+  } else if (command == "0105" || command == "010F") { // Temperature PIDs (Coolant, Intake Air)
+    if (response.length() >= 6) {
+      int hexValue = strtol(response.substring(4, 6).c_str(), NULL, 16);
+      float celsius = (float)(hexValue - 40); // Convert raw value to Celsius
+      return (celsius * 9.0 / 5.0) + 32.0; // Convert Celsius to Fahrenheit
+    }
+  } else if (command == "015C") { // Engine Oil Temperature
+    if (response.length() >= 6) {
+      int hexValue = strtol(response.substring(4, 6).c_str(), NULL, 16);
+      float celsius = (float)(hexValue - 40); // Convert raw value to Celsius
+      return (celsius * 9.0 / 5.0) + 32.0; // Convert Celsius to Fahrenheit
+    }
   }
   
   return -1; // Parse error
@@ -388,8 +491,10 @@ void handleSerialCommands() {
       performSelfTest();
     } else if (command.startsWith("CONFIG")) {
       handleConfigCommand(command);
+    } else if (command.startsWith("RGB")) {
+      handleRGBCommand(command);
     } else {
-      Serial.println("Available commands: STATUS, TEST, CONFIG");
+      Serial.println("Available commands: STATUS, TEST, CONFIG, RGB");
     }
   }
 }
@@ -444,5 +549,70 @@ void handleConfigCommand(String command) {
     Serial.println("  TEST - Perform gauge self-test");
   } else {
     Serial.println("Unknown config command. Use 'CONFIG LIST' for help");
+  }
+}
+
+void handleRGBCommand(String command) {
+  if (command.startsWith("RGB SET ")) {
+    // Expected format: "RGB SET 255 128 64" (red green blue)
+    String values = command.substring(8);
+    int firstSpace = values.indexOf(' ');
+    int secondSpace = values.indexOf(' ', firstSpace + 1);
+    
+    if (firstSpace > 0 && secondSpace > firstSpace) {
+      uint8_t red = values.substring(0, firstSpace).toInt();
+      uint8_t green = values.substring(firstSpace + 1, secondSpace).toInt();
+      uint8_t blue = values.substring(secondSpace + 1).toInt();
+      
+      // Constrain values to valid range
+      red = constrain(red, 0, 255);
+      green = constrain(green, 0, 255);
+      blue = constrain(blue, 0, 255);
+      
+      setIlluminationColor(red, green, blue);
+      
+      Serial.print("RGB color set to: R=");
+      Serial.print(red);
+      Serial.print(" G=");
+      Serial.print(green);
+      Serial.print(" B=");
+      Serial.println(blue);
+    } else {
+      Serial.println("Invalid RGB format. Use: RGB SET <red> <green> <blue>");
+    }
+  } else if (command == "RGB STATUS") {
+    Serial.println("=== RGB Illumination Status ===");
+    Serial.print("Enabled: "); Serial.println(illumination.enabled ? "Yes" : "No");
+    Serial.print("Color (R,G,B): ");
+    Serial.print(illumination.redValue);
+    Serial.print(",");
+    Serial.print(illumination.greenValue);  
+    Serial.print(",");
+    Serial.println(illumination.blueValue);
+    Serial.print("Current Brightness: ");
+    Serial.print(illumination.brightness);
+    Serial.println("/255");
+    Serial.print("Illuminator Signal: ");
+    Serial.print(analogRead(ILLUMINATOR_PIN));
+    Serial.println("/1023");
+  } else if (command == "RGB ENABLE") {
+    illumination.enabled = true;
+    Serial.println("RGB illumination enabled");
+  } else if (command == "RGB DISABLE") {
+    illumination.enabled = false;
+    // Turn off LEDs
+    analogWrite(RGB_RED_PIN, 0);
+    analogWrite(RGB_GREEN_PIN, 0);
+    analogWrite(RGB_BLUE_PIN, 0);
+    Serial.println("RGB illumination disabled");
+  } else if (command == "RGB LIST") {
+    Serial.println("Available RGB Commands:");
+    Serial.println("  RGB SET <r> <g> <b> - Set RGB color (0-255 each)");
+    Serial.println("  RGB STATUS - Show current RGB settings");
+    Serial.println("  RGB ENABLE - Enable RGB illumination");
+    Serial.println("  RGB DISABLE - Disable RGB illumination");
+    Serial.println("  RGB LIST - Show this help");
+  } else {
+    Serial.println("Unknown RGB command. Use 'RGB LIST' for help");
   }
 }

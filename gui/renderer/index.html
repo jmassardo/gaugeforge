@@ -26,6 +26,7 @@
                             <li><a href="#gauges" class="nav-link" data-section="gauges">Gauges</a></li>
                             <li><a href="#obd" class="nav-link" data-section="obd">OBD Settings</a></li>
                             <li><a href="#stepper" class="nav-link" data-section="stepper">Stepper Motors</a></li>
+                            <li><a href="#illumination" class="nav-link" data-section="illumination">RGB Illumination</a></li>
                             <li><a href="#validation" class="nav-link" data-section="validation">Validation</a></li>
                         </ul>
                     </div>
@@ -158,6 +159,110 @@
                         <label>
                             <input type="checkbox" id="self-test"> Self-test on Startup
                         </label>
+                    </div>
+                </section>
+
+                <!-- RGB Illumination Section -->
+                <section id="illumination" class="config-section">
+                    <h2>RGB Illumination Settings</h2>
+                    <div class="form-group">
+                        <label>
+                            <input type="checkbox" id="illumination-enabled" checked> Enable RGB Illumination
+                        </label>
+                    </div>
+                    <div class="form-group">
+                        <label for="illuminator-pin">Illuminator Signal Pin:</label>
+                        <select id="illuminator-pin">
+                            <option value="A0" selected>A0</option>
+                            <option value="A1">A1</option>
+                            <option value="A2">A2</option>
+                            <option value="A3">A3</option>
+                            <option value="A4">A4</option>
+                            <option value="A5">A5</option>
+                        </select>
+                        <small>Analog pin to read 12V illuminator signal from ECU</small>
+                    </div>
+                    <div class="form-group">
+                        <label for="rgb-red-pin">Red LED Pin:</label>
+                        <select id="rgb-red-pin">
+                            <option value="44" selected>44</option>
+                            <option value="45">45</option>
+                            <option value="46">46</option>
+                            <option value="5">5</option>
+                            <option value="6">6</option>
+                            <option value="9">9</option>
+                            <option value="10">10</option>
+                            <option value="11">11</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="rgb-green-pin">Green LED Pin:</label>
+                        <select id="rgb-green-pin">
+                            <option value="45" selected>45</option>
+                            <option value="44">44</option>
+                            <option value="46">46</option>
+                            <option value="5">5</option>
+                            <option value="6">6</option>
+                            <option value="9">9</option>
+                            <option value="10">10</option>
+                            <option value="11">11</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="rgb-blue-pin">Blue LED Pin:</label>
+                        <select id="rgb-blue-pin">
+                            <option value="46" selected>46</option>
+                            <option value="44">44</option>
+                            <option value="45">45</option>
+                            <option value="5">5</option>
+                            <option value="6">6</option>
+                            <option value="9">9</option>
+                            <option value="10">10</option>
+                            <option value="11">11</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <h3>Default RGB Color</h3>
+                        <div class="color-controls">
+                            <div class="color-input-group">
+                                <label for="rgb-red">Red (0-255):</label>
+                                <input type="range" id="rgb-red" min="0" max="255" value="255">
+                                <input type="number" id="rgb-red-value" min="0" max="255" value="255">
+                            </div>
+                            <div class="color-input-group">
+                                <label for="rgb-green">Green (0-255):</label>
+                                <input type="range" id="rgb-green" min="0" max="255" value="255">
+                                <input type="number" id="rgb-green-value" min="0" max="255" value="255">
+                            </div>
+                            <div class="color-input-group">
+                                <label for="rgb-blue">Blue (0-255):</label>
+                                <input type="range" id="rgb-blue" min="0" max="255" value="255">
+                                <input type="number" id="rgb-blue-value" min="0" max="255" value="255">
+                            </div>
+                            <div class="color-preview" id="color-preview"></div>
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label for="color-presets">Color Presets:</label>
+                        <div class="preset-buttons">
+                            <button type="button" class="btn btn-small" data-color="255,255,255">White</button>
+                            <button type="button" class="btn btn-small" data-color="255,0,0">Red</button>
+                            <button type="button" class="btn btn-small" data-color="0,255,0">Green</button>
+                            <button type="button" class="btn btn-small" data-color="0,0,255">Blue</button>
+                            <button type="button" class="btn btn-small" data-color="255,255,0">Yellow</button>
+                            <button type="button" class="btn btn-small" data-color="255,0,255">Magenta</button>
+                            <button type="button" class="btn btn-small" data-color="0,255,255">Cyan</button>
+                            <button type="button" class="btn btn-small" data-color="255,128,0">Orange</button>
+                        </div>
+                    </div>
+                    <div class="info-box">
+                        <h4>How RGB Illumination Works:</h4>
+                        <ul>
+                            <li>The Arduino reads a variable 12V signal from the ECU's illuminator output</li>
+                            <li>As the signal voltage increases/decreases, the RGB LEDs brighten/dim accordingly</li>
+                            <li>This allows gauges to match the vehicle's interior lighting system</li>
+                            <li>You can customize the RGB color while maintaining automatic brightness control</li>
+                        </ul>
                     </div>
                 </section>
 
