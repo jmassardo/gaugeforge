@@ -82,6 +82,8 @@
       ]
     },
     "linux": {
+      "executableName": "goblin-gauge-config",
+      "artifactName": "goblin-gauge-config_${version}_${arch}.${ext}",
       "target": [
         {
           "target": "AppImage",
