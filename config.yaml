@@ -61,9 +61,9 @@ gauges:
   coolantTemp:
     name: 'Coolant Temperature'
     pid: '0105'
-    unit: '°C'
+    unit: '°F'
     minValue: -40
-    maxValue: 215
+    maxValue: 419
     pins:
       a1: 24
       a2: 25
@@ -75,9 +75,9 @@ gauges:
   intakeTemp:
     name: 'Intake Air Temperature'
     pid: '010F'
-    unit: '°C'
+    unit: '°F'
     minValue: -40
-    maxValue: 215
+    maxValue: 419
     pins:
       a1: 28
       a2: 29
@@ -104,3 +104,20 @@ display:
   smoothMovement: true
   selfTestOnStartup: true
   maxGauges: 12
+
+# RGB Illumination Configuration
+illumination:
+  enabled: true
+  illuminatorPin: A0        # Analog pin to read 12V ECU signal
+  rgbPins:
+    red: 44                 # PWM pin for red LED
+    green: 45               # PWM pin for green LED
+    blue: 46                # PWM pin for blue LED
+  defaultColor:
+    red: 255                # Default red value (0-255)
+    green: 255              # Default green value (0-255)
+    blue: 255               # Default blue value (0-255)
+  notes:
+    - 'Illumination brightness controlled by ECU 12V signal'
+    - 'RGB LEDs dim/brighten based on vehicle lighting'
+    - 'Use RGB commands to customize gauge colors'
