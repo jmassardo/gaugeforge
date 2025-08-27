@@ -52,7 +52,6 @@ stepper:
   maxAngle: 270
   speed: 45
   microstepping: 4
-  driver: 'A4988'  # Driver type for reference
 
 display:
   updateInterval: 200

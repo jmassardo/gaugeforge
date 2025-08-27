@@ -75,7 +75,6 @@ Download the appropriate package for your operating system from the [releases pa
 
 #### Stepper Motor Settings
 - Motor specifications (steps per revolution, microstepping)
-- Driver type and parameters
 - Movement settings (speed, smoothness)
 - Update intervals and behavior
 
@@ -136,7 +135,6 @@ stepper:
   maxAngle: 270
   speed: 60
   microstepping: 4
-  driver: 'A4988'
 
 display:
   updateInterval: 100

@@ -332,7 +332,6 @@ class GoblinGaugeConfig {
             document.getElementById('max-angle').value = this.currentConfig.stepper.maxAngle || 270;
             document.getElementById('motor-speed').value = this.currentConfig.stepper.speed || 60;
             document.getElementById('microstepping').value = this.currentConfig.stepper.microstepping || 4;
-            document.getElementById('driver-type').value = this.currentConfig.stepper.driver || 'A4988';
         }
 
         // Display settings
@@ -367,7 +366,6 @@ class GoblinGaugeConfig {
         this.currentConfig.stepper.maxAngle = parseInt(document.getElementById('max-angle').value);
         this.currentConfig.stepper.speed = parseInt(document.getElementById('motor-speed').value);
         this.currentConfig.stepper.microstepping = parseInt(document.getElementById('microstepping').value);
-        this.currentConfig.stepper.driver = document.getElementById('driver-type').value;
 
         // Display settings
         if (!this.currentConfig.display) this.currentConfig.display = {};

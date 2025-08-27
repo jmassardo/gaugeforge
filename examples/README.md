@@ -21,8 +21,8 @@ Alternative pin layout with temperature gauge instead of fuel gauge:
 ## Customization Tips
 
 ### Pin Assignments
-- Ensure no pin conflicts between STEP/DIR pairs
-- Reserve pairs of digital pins for A4988 stepper drivers
+- Ensure no pin conflicts between X27 motor connections
+- Use 4-pin assignments for X27 stepper motors (A1, A2, B1, B2)
 - Keep OBD communication pins separate from stepper control
 - Use analog pins for OBD if digital pins are limited
 
@@ -32,8 +32,8 @@ Alternative pin layout with temperature gauge instead of fuel gauge:
 - Test actual PID values before setting final ranges
 - Account for unit conversions (km/h to mph, °C to °F)
 
-### Stepper Driver Settings
-- Match microstepping settings to your A4988 configuration
+### X27 Motor Settings
+- Match microstepping settings to your X27 motor requirements
 - Adjust speed and acceleration for smooth movement
 - Consider power supply capacity when setting parameters
 - Test self-calibration routine after changes
