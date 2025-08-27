@@ -204,10 +204,8 @@ jobs:
         # Create compressed versions for additional space savings
         if [ "${{ matrix.platform }}" == "linux" ]; then
           cd dist/
-          for file in *.AppImage *.deb; do
-            if [ -f "$file" ]; then
-              gzip -9 -c "$file" > "${file}.gz"
-            fi
+          find . -maxdepth 1 \( -name "*.AppImage" -o -name "*.deb" \) -type f | while read -r file; do
+            gzip -9 -c "$file" > "${file}.gz"
           done
         fi
         
