@@ -20,6 +20,10 @@
     "build:win": "electron-builder --win",
     "build:mac": "electron-builder --mac",
     "build:linux": "electron-builder --linux",
+    "build:production": "electron-builder --publish never",
+    "build:win:production": "electron-builder --win --publish never",
+    "build:mac:production": "electron-builder --mac --publish never",
+    "build:linux:production": "electron-builder --linux --publish never",
     "pack": "electron-builder --dir",
     "dist": "npm run build",
     "publish-npm": "npm publish",
@@ -47,6 +51,9 @@
       "examples/**/*",
       "node_modules/**/*"
     ],
+    "compression": "maximum",
+    "asar": true,
+    "asarUnpack": [],
     "mac": {
       "category": "public.app-category.developer-tools",
       "target": [
@@ -103,7 +110,9 @@
     },
     "nsis": {
       "oneClick": false,
-      "allowToChangeInstallationDirectory": true
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": false,
+      "createStartMenuShortcut": true
     }
   }
 }

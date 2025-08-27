@@ -176,7 +176,8 @@ jobs:
         # Test basic functionality
         node -c main.js
         node -c renderer/script.js
-        npm run pack
+        # Test production build
+        npm run build:linux:production
 
   # Create release if all tests pass
   create-auto-release:
