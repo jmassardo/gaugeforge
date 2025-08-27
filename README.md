@@ -42,7 +42,7 @@ Arduino-based gauge cluster for DF Goblin sports cars. This project interfaces w
 
 ### Key Advantages of X27 Motors
 - **No external drivers needed** (connects directly to Arduino pins)
-- **Lower power consumption** (~50-100mA vs 500mA+ for A4988 setup)
+- **Lower power consumption** (~50-100mA vs 500mA+ for external driver setups)
 - **Automotive grade** (designed for gauge cluster environments)
 - **Cost effective** (saves $2-3 per gauge eliminating driver boards)
 - **Smooth operation** (940 steps per revolution)
@@ -107,9 +107,9 @@ See [RELEASES.md](RELEASES.md) for details on the automated release system.
 
 ### config.yaml
 Main configuration file containing:
-- Gauge assignments and 2-pin driver mappings (STEP/DIR)
+- Gauge assignments and 4-pin X27 motor mappings (A1/A2/B1/B2)
 - OBD-II communication settings  
-- Stepper motor and A4988 driver parameters
+- Stepper motor parameters
 - Display preferences
 
 ### pids.yaml
@@ -182,8 +182,8 @@ goblin-gauge/
 ### Customizing Gauges
 
 1. Modify gauge ranges in `config.yaml`
-2. Adjust stepper motor and A4988 driver parameters
-3. Update STEP/DIR pin assignments for your hardware
+2. Adjust stepper motor parameters
+3. Update X27 pin assignments for your hardware
 4. Test with self-test routine
 
 ## Contributing

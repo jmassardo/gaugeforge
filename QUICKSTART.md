@@ -71,7 +71,7 @@ X27 Wire 4 (B2) → Arduino Pin N+3
 - **Can't read OBD**: Check ELM327 connection, vehicle compatibility
 - **Not enough pins**: Consider Arduino Mega upgrade
 
-## Cost Savings vs A4988
+## Cost Savings vs External Drivers
 - **3 gauges**: Save ~$9-24 (no driver boards)
 - **12 gauges**: Save ~$36-96 (no 12x drivers)
 - **Simplified wiring**: 4 wires vs 6+ per gauge
