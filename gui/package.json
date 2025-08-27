@@ -53,9 +53,7 @@
     ],
     "compression": "maximum",
     "asar": true,
-    "asarUnpack": [
-      "**/node_modules/**"
-    ],
+    "asarUnpack": [],
     "mac": {
       "category": "public.app-category.developer-tools",
       "target": [
