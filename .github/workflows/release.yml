@@ -192,7 +192,7 @@ jobs:
       run: |
         # Strip debug symbols from binaries to reduce size
         if [ "${{ matrix.platform }}" == "linux" ]; then
-          find dist/ -name "*.so" -o -name "goblin-gauge-config" | xargs strip --strip-debug 2>/dev/null || true
+          find dist/ \( -name "*.so" -o -name "goblin-gauge-config" \) -print0 | xargs -0 strip --strip-debug 2>/dev/null || true
         elif [ "${{ matrix.platform }}" == "windows" ]; then
           # For Windows, electron-builder already optimizes
           echo "Windows binaries optimized by electron-builder"
