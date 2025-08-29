@@ -1,0 +1,64 @@
+version: '1.0'
+description: Minimal GaugeForge Configuration - Basic Setup
+vehicle:
+  make: Generic
+  model: OBD-II Vehicle
+  years: 2006+
+  protocol: Generic
+hardware:
+  platform: Arduino Nano
+  alternatives:
+    - platform: Arduino Mega 2560
+      note: Use for more than 4 gauges
+    - platform: ESP32
+      note: Good alternative with ~30 GPIO pins
+gauges:
+  speedometer:
+    name: Speedometer
+    pid: 010D
+    unit: mph
+    minValue: 0
+    maxValue: 100
+    pins:
+      a1: 8
+      a2: 9
+      b1: 10
+      b2: 11
+    position:
+      x: 25
+      y: 25
+  tachometer:
+    name: Tachometer
+    pid: 010C
+    unit: rpm
+    minValue: 0
+    maxValue: 6000
+    pins:
+      a1: 4
+      a2: 5
+      b1: 6
+      b2: 7
+    position:
+      x: 250
+      y: 25
+obd:
+  rxPin: 2
+  txPin: 3
+  baudRate: 9600
+  timeout: 3000
+stepper:
+  type: X27
+  stepsPerRevolution: 940
+  maxAngle: 315
+  stepDelay: 2000
+  controlMethod: direct
+display:
+  updateInterval: 200
+  smoothMovement: true
+  selfTestOnStartup: true
+  maxGauges: 4
+illumination:
+  enabled: false
+  notes:
+    - Illumination disabled for minimal setup
+    - Enable if desired and connect appropriate pins

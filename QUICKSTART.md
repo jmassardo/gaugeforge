@@ -48,7 +48,7 @@ X27 Wire 4 (B2) → Arduino Pin N+3
 ```
 
 ## Software Setup
-1. **Upload Arduino code**: `goblin-gauge.ino`
+1. **Upload Arduino code**: `gaugeforge.ino`
 2. **Install libraries**: Only built-in libraries needed (no AccelStepper)
 3. **Configure gauges**: Edit `config.yaml` or use GUI tool
 4. **Test**: Use serial commands `STATUS`, `TEST`

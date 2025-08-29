@@ -50,7 +50,7 @@ release/
 dist/
 *.zip
 artifacts/
-goblin-gauge-release/
+gaugeforge-release/
 checksums.txt
 release_notes.md
 builder-debug.yml

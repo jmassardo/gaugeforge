@@ -1,4 +1,4 @@
-# Goblin Gauge
+# GaugeForge
 
 Arduino-based gauge cluster for DF Goblin sports cars. This project interfaces with the vehicle's OBD-II port to read engine parameters and displays them on analog gauges controlled by X27 stepper motors.
 
@@ -157,8 +157,8 @@ Alternative pin layout configuration for different hardware setups.
 
 ### Project Structure
 ```
-goblin-gauge/
-├── goblin-gauge.ino           # Main Arduino sketch
+gaugeforge/
+├── gaugeforge.ino           # Main Arduino sketch
 ├── config.yaml               # System configuration
 ├── pids.yaml                 # PID database
 ├── gui/                      # Cross-platform configuration GUI

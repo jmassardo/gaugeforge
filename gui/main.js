@@ -2,8 +2,31 @@ const { app, BrowserWindow, Menu, dialog, ipcMain } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const yaml = require('js-yaml');
+const os = require('os');
 
 let mainWindow;
+
+// Settings management
+const settingsPath = path.join(os.homedir(), '.gaugeforge-settings.json');
+
+function loadSettings() {
+  try {
+    if (fs.existsSync(settingsPath)) {
+      return JSON.parse(fs.readFileSync(settingsPath, 'utf8'));
+    }
+  } catch (error) {
+    console.warn('Failed to load settings:', error.message);
+  }
+  return { lastConfigPath: null };
+}
+
+function saveSettings(settings) {
+  try {
+    fs.writeFileSync(settingsPath, JSON.stringify(settings, null, 2), 'utf8');
+  } catch (error) {
+    console.warn('Failed to save settings:', error.message);
+  }
+}
 
 function createWindow() {
   mainWindow = new BrowserWindow({
@@ -15,7 +38,7 @@ function createWindow() {
       nodeIntegration: true,
       contextIsolation: false
     },
-    icon: path.join(__dirname, 'assets', 'icon.png'),
+    icon: path.join(__dirname, 'assets', 'favicon.ico'),
     show: false
   });
 
@@ -24,6 +47,11 @@ function createWindow() {
   // Show window when ready
   mainWindow.once('ready-to-show', () => {
     mainWindow.show();
+    
+    // Load last configuration or default after a short delay to ensure renderer is ready
+    setTimeout(() => {
+      loadLastConfigOrDefault();
+    }, 500);
   });
 
   mainWindow.on('closed', () => {
@@ -137,10 +165,17 @@ async function openConfiguration() {
       const configData = fs.readFileSync(configPath, 'utf8');
       const config = yaml.load(configData);
       
+      // Save as last opened file
+      const settings = loadSettings();
+      settings.lastConfigPath = configPath;
+      saveSettings(settings);
+      
       mainWindow.webContents.send('load-configuration', {
         config,
         filePath: configPath
       });
+      
+      console.log(`Configuration loaded and saved as last opened: ${configPath}`);
     } catch (error) {
       dialog.showErrorBox('Error', `Failed to load configuration: ${error.message}`);
     }
@@ -178,12 +213,40 @@ function loadExample(examplePath) {
   }
 }
 
+function loadLastConfigOrDefault() {
+  const settings = loadSettings();
+  
+  // Try to load last opened configuration
+  if (settings.lastConfigPath && fs.existsSync(settings.lastConfigPath)) {
+    try {
+      console.log(`Loading last configuration: ${settings.lastConfigPath}`);
+      const configData = fs.readFileSync(settings.lastConfigPath, 'utf8');
+      const config = yaml.load(configData);
+      
+      mainWindow.webContents.send('load-configuration', {
+        config,
+        filePath: settings.lastConfigPath,
+        isExample: false
+      });
+      
+      console.log('Successfully loaded last configuration');
+      return;
+    } catch (error) {
+      console.warn(`Failed to load last configuration: ${error.message}`);
+    }
+  }
+  
+  // Fallback to default example
+  console.log('Loading default configuration');
+  loadExample('examples/config-default.yaml');
+}
+
 function showAbout() {
   dialog.showMessageBox(mainWindow, {
     type: 'info',
-    title: 'About Goblin Gauge Config',
-    message: 'Goblin Gauge Configuration Tool',
-    detail: 'Cross-platform GUI for configuring Goblin Gauge pin-to-PID associations.\n\nVersion 1.0.0\n\nFor hardware setup and documentation, see the Help menu.'
+    title: 'About GaugeForge Config',
+    message: 'GaugeForge Configuration Tool',
+    detail: 'Cross-platform GUI for configuring GaugeForge pin-to-PID associations.\n\nVersion 1.0.0\n\nFor hardware setup and documentation, see the Help menu.'
   });
 }
 
@@ -200,6 +263,12 @@ function showHardwareGuide() {
 ipcMain.handle('save-config', async (event, { config, filePath }) => {
   let targetPath = filePath;
   
+  console.log('💾 save-config handler called with:', {
+    targetPath,
+    configKeys: Object.keys(config || {}),
+    gaugeKeys: Object.keys(config?.gauges || {})
+  });
+  
   if (!targetPath) {
     const result = await dialog.showSaveDialog(mainWindow, {
       title: 'Save Configuration',
@@ -215,15 +284,34 @@ ipcMain.handle('save-config', async (event, { config, filePath }) => {
   }
   
   try {
+    console.log('💾 About to dump YAML for config:', JSON.stringify(config, null, 2));
+    
     const yamlData = yaml.dump(config, { 
       lineWidth: -1, 
       noRefs: true,
-      sortKeys: false
+      sortKeys: false,
+      quotingType: '"',
+      forceQuotes: false
     });
     
+    console.log('💾 Generated YAML data:', yamlData);
+    console.log('💾 Writing to file:', targetPath);
+    
     fs.writeFileSync(targetPath, yamlData, 'utf8');
+    
+    console.log('💾 File written successfully, verifying...');
+    const verifyData = fs.readFileSync(targetPath, 'utf8');
+    console.log('💾 Verification - file contains:', verifyData.substring(0, 200) + '...');
+    
+    // Save as last opened file
+    const settings = loadSettings();
+    settings.lastConfigPath = targetPath;
+    saveSettings(settings);
+    
+    console.log(`Configuration saved and set as last opened: ${targetPath}`);
     return { success: true, filePath: targetPath };
   } catch (error) {
+    console.error('💾 Error in save-config:', error);
     return { success: false, error: error.message };
   }
 });
@@ -307,6 +395,143 @@ ipcMain.handle('validate-config', async (event, config) => {
   } catch (error) {
     return { valid: false, errors: [error.message], warnings: [] };
   }
+});
+
+// Handle PID database loading
+ipcMain.handle('load-pids', async (event) => {
+  const pidPath = path.resolve(__dirname, '..', 'pids.yaml');
+  
+  try {
+    if (!fs.existsSync(pidPath)) {
+      return { success: false, error: 'pids.yaml file not found' };
+    }
+    
+    const yamlContent = fs.readFileSync(pidPath, 'utf8');
+    const data = yaml.load(yamlContent);
+    return { success: true, data };
+  } catch (error) {
+    console.error('Error loading PIDs:', error);
+    return { success: false, error: error.message };
+  }
+});
+
+// Handle PID database import
+ipcMain.handle('import-pids', async (event) => {
+  const result = await dialog.showOpenDialog(mainWindow, {
+    title: 'Import PID Database',
+    filters: [
+      { name: 'YAML Files', extensions: ['yaml', 'yml'] },
+      { name: 'All Files', extensions: ['*'] }
+    ],
+    properties: ['openFile']
+  });
+
+  if (result.canceled) {
+    return { success: false, cancelled: true };
+  }
+
+  try {
+    const filePath = result.filePaths[0];
+    const yamlContent = fs.readFileSync(filePath, 'utf8');
+    const data = yaml.load(yamlContent);
+    
+    // Validate that it's a PID database
+    if (!data.pids || typeof data.pids !== 'object') {
+      return { success: false, error: 'Invalid PID database format' };
+    }
+
+    return { success: true, data };
+  } catch (error) {
+    console.error('Error importing PIDs:', error);
+    return { success: false, error: error.message };
+  }
+});
+
+// Handle PID database export
+ipcMain.handle('export-pids', async (event, pidData) => {
+  const result = await dialog.showSaveDialog(mainWindow, {
+    title: 'Export PID Database',
+    defaultPath: 'pids-export.yaml',
+    filters: [
+      { name: 'YAML Files', extensions: ['yaml', 'yml'] },
+      { name: 'All Files', extensions: ['*'] }
+    ]
+  });
+
+  if (result.canceled) {
+    return { success: false, cancelled: true };
+  }
+
+  try {
+    const yamlData = yaml.dump(pidData, { 
+      lineWidth: -1, 
+      noRefs: true,
+      sortKeys: false
+    });
+    
+    fs.writeFileSync(result.filePath, yamlData, 'utf8');
+    return { success: true, filePath: result.filePath };
+  } catch (error) {
+    console.error('Error exporting PIDs:', error);
+    return { success: false, error: error.message };
+  }
+});
+
+// Handle PID database saving
+ipcMain.handle('save-pids', async (event, { data, filePath }) => {
+  let targetPath = filePath;
+  
+  if (!path.isAbsolute(targetPath)) {
+    // Resolve relative paths from the project root
+    targetPath = path.resolve(__dirname, '..', targetPath);
+  }
+  
+  try {
+    const yamlData = yaml.dump(data, { 
+      lineWidth: -1, 
+      noRefs: true,
+      sortKeys: false
+    });
+    
+    fs.writeFileSync(targetPath, yamlData, 'utf8');
+    return { success: true, filePath: targetPath };
+  } catch (error) {
+    console.error('Error saving PIDs:', error);
+    return { success: false, error: error.message };
+  }
+});
+
+// Toolbar button handlers
+ipcMain.handle('open-configuration', async (event) => {
+  return await openConfiguration();
+});
+
+ipcMain.handle('load-example', async (event, examplePath) => {
+  return loadExample(examplePath);
+});
+
+ipcMain.handle('reload-current-config', async (event) => {
+  const settings = loadSettings();
+  if (settings.lastConfigPath && fs.existsSync(settings.lastConfigPath)) {
+    try {
+      const configData = fs.readFileSync(settings.lastConfigPath, 'utf8');
+      const config = yaml.load(configData);
+      
+      mainWindow.webContents.send('load-configuration', {
+        config,
+        filePath: settings.lastConfigPath,
+        isExample: false
+      });
+      
+      return { success: true };
+    } catch (error) {
+      return { success: false, error: error.message };
+    }
+  }
+  
+  // Fallback to default
+  loadExample('examples/config-default.yaml');
+  return { success: true };
 });
 
 app.whenReady().then(createWindow);

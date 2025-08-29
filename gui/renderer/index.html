@@ -3,16 +3,42 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Goblin Gauge Configuration</title>
+    <title>GaugeForge Configuration</title>
     <link rel="stylesheet" href="styles.css">
 </head>
 <body>
     <div id="app">
         <header>
-            <h1>Goblin Gauge Configuration</h1>
-            <div class="status-bar">
-                <span id="file-status">No file loaded</span>
-                <span id="validation-status"></span>
+            <div class="header-content">
+                <img src="../assets/Goblin-Logo-scaled.jpg" alt="Goblin Logo" class="goblin-logo">
+                <div class="header-text">
+                    <h1>GaugeForge Configuration</h1>
+                </div>
+                <div class="toolbar">
+                    <button id="open-config-btn" class="toolbar-btn" title="Open Configuration">
+                        📂 Open
+                    </button>
+                    <button id="save-config-btn" class="toolbar-btn" title="Save Configuration">
+                        💾 Save
+                    </button>
+                    <button id="save-as-config-btn" class="toolbar-btn" title="Save As...">
+                        📄 Save As
+                    </button>
+                    <button id="load-defaults-btn" class="toolbar-btn" title="Load Default Configuration">
+                        🔄 Load Defaults
+                    </button>
+                    <div class="separator"></div>
+                    <button id="discard-changes-btn" class="toolbar-btn warning" title="Discard Changes">
+                        ❌ Discard
+                    </button>
+                    <div id="unsaved-indicator" class="unsaved-indicator hidden" title="You have unsaved changes">
+                        ● Unsaved Changes
+                    </div>
+                </div>
+            </div>
+            <div class="current-file">
+                <span class="current-file-label">Current File:</span>
+                <span id="current-file-name">No file loaded</span>
             </div>
         </header>
 
@@ -24,6 +50,7 @@
                         <ul>
                             <li><a href="#general" class="nav-link active" data-section="general">General</a></li>
                             <li><a href="#gauges" class="nav-link" data-section="gauges">Gauges</a></li>
+                            <li><a href="#pids" class="nav-link" data-section="pids">PID Database</a></li>
                             <li><a href="#obd" class="nav-link" data-section="obd">OBD Settings</a></li>
                             <li><a href="#stepper" class="nav-link" data-section="stepper">Stepper Motors</a></li>
                             <li><a href="#illumination" class="nav-link" data-section="illumination">RGB Illumination</a></li>
@@ -61,13 +88,48 @@
 
                 <!-- Gauges Section -->
                 <section id="gauges" class="config-section">
-                    <h2>Gauge Configuration</h2>
-                    <div class="gauge-controls">
+                    <h2>Dashboard Layout</h2>
+                    <div class="dashboard-controls">
                         <button id="add-gauge" class="btn btn-primary">Add Gauge</button>
-                        <button id="remove-gauge" class="btn btn-secondary">Remove Selected</button>
+                        <button id="clear-dashboard" class="btn btn-secondary">Clear Dashboard</button>
+                        <div class="dashboard-info">
+                            <span>Drag gauges to reposition them on your dashboard</span>
+                        </div>
                     </div>
-                    <div id="gauges-container">
-                        <!-- Gauge configurations will be dynamically added here -->
+                    <div id="dashboard-container" class="dashboard">
+                        <!-- Visual gauge dashboard will be rendered here -->
+                    </div>
+                </section>
+
+                <!-- PID Database Section -->
+                <section id="pids" class="config-section">
+                    <h2>PID Database Management</h2>
+                    <div class="pid-controls">
+                        <button id="add-pid" class="btn btn-primary">Add New PID</button>
+                        <button id="import-pids" class="btn btn-secondary">Import PIDs</button>
+                        <button id="export-pids" class="btn btn-secondary">Export PIDs</button>
+                        <div class="search-filter">
+                            <input type="text" id="pid-search" placeholder="Search PIDs by code or name..." class="search-input">
+                        </div>
+                    </div>
+                    <div class="table-container">
+                        <table id="pid-table" class="data-table">
+                            <thead>
+                                <tr>
+                                    <th>PID Code</th>
+                                    <th>Name</th>
+                                    <th>Description</th>
+                                    <th>Unit</th>
+                                    <th>Min Value</th>
+                                    <th>Max Value</th>
+                                    <th>Update Rate</th>
+                                    <th>Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody id="pid-table-body">
+                                <!-- PID rows will be dynamically generated -->
+                            </tbody>
+                        </table>
                     </div>
                 </section>
 
@@ -277,6 +339,171 @@
             </div>
         </main>
     </div>
+
+    <!-- Gauge Layout Selection Modal -->
+    <div id="layout-modal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3>Select Gauge Layout</h3>
+                <span class="close">&times;</span>
+            </div>
+            <div class="modal-body">
+                <div class="layout-options">
+                    <div class="layout-option" data-layout="single">
+                        <div class="layout-preview single">
+                            <div class="gauge-placeholder"></div>
+                        </div>
+                        <h4>Single Gauge</h4>
+                        <p>One large gauge</p>
+                    </div>
+                    <div class="layout-option" data-layout="double-horizontal">
+                        <div class="layout-preview double-horizontal">
+                            <div class="gauge-placeholder"></div>
+                            <div class="gauge-placeholder"></div>
+                        </div>
+                        <h4>Double Horizontal</h4>
+                        <p>Two gauges side by side</p>
+                    </div>
+                    <div class="layout-option" data-layout="double-vertical">
+                        <div class="layout-preview double-vertical">
+                            <div class="gauge-placeholder"></div>
+                            <div class="gauge-placeholder"></div>
+                        </div>
+                        <h4>Double Vertical</h4>
+                        <p>Two gauges stacked</p>
+                    </div>
+                    <div class="layout-option" data-layout="quad">
+                        <div class="layout-preview quad">
+                            <div class="gauge-placeholder"></div>
+                            <div class="gauge-placeholder"></div>
+                            <div class="gauge-placeholder"></div>
+                            <div class="gauge-placeholder"></div>
+                        </div>
+                        <h4>Quad Layout</h4>
+                        <p>Four gauges in a grid</p>
+                    </div>
+                </div>
+                <div class="size-options">
+                    <h4>Gauge Size</h4>
+                    <label>
+                        <input type="radio" name="gauge-size" value="5" checked> 5" Gauges
+                    </label>
+                    <label>
+                        <input type="radio" name="gauge-size" value="3.25"> 3.25" Gauges
+                    </label>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button id="layout-confirm" class="btn btn-primary">Continue</button>
+                <button id="layout-cancel" class="btn btn-secondary">Cancel</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Gauge Configuration Modal -->
+    <div id="config-modal" class="modal">
+        <div class="modal-content large">
+            <div class="modal-header">
+                <h3>Configure Gauge</h3>
+                <span class="close">&times;</span>
+            </div>
+            <div class="modal-body">
+                <div id="gauge-config-form">
+                    <!-- Configuration form will be dynamically populated -->
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button id="config-save" class="btn btn-primary">Save</button>
+                <button id="config-cancel" class="btn btn-secondary">Cancel</button>
+                <button id="config-delete" class="btn btn-danger">Delete Gauge</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- PID Edit Modal -->
+    <div id="pid-modal" class="modal">
+        <div class="modal-content large">
+            <div class="modal-header">
+                <h3 id="pid-modal-title">Add New PID</h3>
+                <span class="close">&times;</span>
+            </div>
+            <div class="modal-body">
+                <form id="pid-form">
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label for="pid-code">PID Code:</label>
+                            <input type="text" id="pid-code" placeholder="e.g., 010C" pattern="[0-9A-Fa-f]{4}" required>
+                            <small>4-character hexadecimal code</small>
+                        </div>
+                        <div class="form-group">
+                            <label for="pid-name">Name:</label>
+                            <input type="text" id="pid-name" placeholder="e.g., Engine RPM" required>
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label for="pid-description">Description:</label>
+                        <input type="text" id="pid-description" placeholder="Detailed description of the PID">
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label for="pid-unit">Unit:</label>
+                            <input type="text" id="pid-unit" placeholder="e.g., rpm, km/h, %" required>
+                        </div>
+                        <div class="form-group">
+                            <label for="pid-formula">Formula:</label>
+                            <input type="text" id="pid-formula" placeholder="e.g., ((A*256)+B)/4" required>
+                            <small>Use A, B, C, D for response bytes</small>
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label for="pid-min-value">Min Value:</label>
+                            <input type="number" id="pid-min-value" placeholder="0" required>
+                        </div>
+                        <div class="form-group">
+                            <label for="pid-max-value">Max Value:</label>
+                            <input type="number" id="pid-max-value" placeholder="100" required>
+                        </div>
+                        <div class="form-group">
+                            <label for="pid-response-bytes">Response Bytes:</label>
+                            <select id="pid-response-bytes" required>
+                                <option value="1">1 byte</option>
+                                <option value="2">2 bytes</option>
+                                <option value="3">3 bytes</option>
+                                <option value="4">4 bytes</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label for="pid-update-rate">Update Rate:</label>
+                            <select id="pid-update-rate" required>
+                                <option value="slow">Slow (1-2 Hz)</option>
+                                <option value="medium">Medium (5-10 Hz)</option>
+                                <option value="fast">Fast (20+ Hz)</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label for="pid-notes">Notes (optional):</label>
+                        <textarea id="pid-notes" placeholder="Additional notes or conversion information"></textarea>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button id="pid-save" class="btn btn-primary">Save PID</button>
+                <button id="pid-cancel" class="btn btn-secondary">Cancel</button>
+                <button id="pid-delete" class="btn btn-danger" style="display: none;">Delete PID</button>
+            </div>
+        </div>
+    </div>
+
+    <footer class="status-footer">
+        <div class="status-bar">
+            <span id="status-message">Ready</span>
+            <span id="validation-status"></span>
+        </div>
+    </footer>
 
     <script src="script.js"></script>
 </body>

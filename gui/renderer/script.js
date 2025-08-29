@@ -1,10 +1,14 @@
 const { ipcRenderer } = require('electron');
 const yaml = require('js-yaml');
 
-class GoblinGaugeConfig {
+// Global variables
+let currentDashboardLayout = 'dual-split';
+
+class GaugeForgeConfig {
     constructor() {
         this.currentConfig = null;
         this.currentFilePath = null;
+        this.hasUnsavedChanges = false; // Track unsaved changes
         // Extended pin list for Arduino Mega support
         this.availablePins = [
             2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31,
@@ -19,8 +23,12 @@ class GoblinGaugeConfig {
     async init() {
         this.setupNavigation();
         this.setupEventListeners();
-        this.loadDefaultConfig();
+        // Don't load default config here - main process will load last config or default
         await this.loadPidDatabase();
+        this.setupPidManagement();
+        
+        // Initialize file name display
+        this.updateCurrentFile();
     }
 
     setupNavigation() {
@@ -45,6 +53,62 @@ class GoblinGaugeConfig {
         });
     }
 
+    markUnsavedChanges() {
+        this.hasUnsavedChanges = true;
+        this.updateSaveStatus();
+    }
+
+    markChangesSaved() {
+        this.hasUnsavedChanges = false;
+        this.updateSaveStatus();
+    }
+
+    updateSaveStatus() {
+        const saveButton = document.getElementById('save-config-btn');
+        const discardButton = document.getElementById('discard-changes-btn');
+        const unsavedIndicator = document.getElementById('unsaved-indicator');
+        const statusElement = document.querySelector('.save-status');
+        
+        if (saveButton) {
+            if (this.hasUnsavedChanges) {
+                saveButton.style.fontWeight = 'bold';
+                saveButton.style.background = '#0066cc';
+            } else {
+                saveButton.style.fontWeight = 'normal';
+                saveButton.style.background = '#2d2d2d';
+            }
+        }
+        
+        if (discardButton) {
+            discardButton.style.display = this.hasUnsavedChanges ? 'block' : 'none';
+        }
+        
+        if (unsavedIndicator) {
+            if (this.hasUnsavedChanges) {
+                unsavedIndicator.classList.remove('hidden');
+            } else {
+                unsavedIndicator.classList.add('hidden');
+            }
+        }
+        
+        // Update window title to show unsaved changes
+        const title = this.hasUnsavedChanges ? 
+            'GaugeForge Configuration *' : 
+            'GaugeForge Configuration';
+        document.title = title;
+        
+        // Update status text
+        if (statusElement) {
+            if (this.hasUnsavedChanges) {
+                statusElement.textContent = 'Unsaved changes';
+                statusElement.className = 'save-status unsaved';
+            } else {
+                statusElement.textContent = 'All changes saved';
+                statusElement.className = 'save-status saved';
+            }
+        }
+    }
+
     setupEventListeners() {
         // Form change handlers
         document.addEventListener('change', (e) => {
@@ -53,14 +117,29 @@ class GoblinGaugeConfig {
             }
         });
 
-        // Gauge management
-        document.getElementById('add-gauge').addEventListener('click', () => {
-            this.addGauge();
+        // Toolbar button handlers
+        this.setupToolbarButtons();
+
+        // Gauge management - Dashboard style
+        const addGaugeButton = document.getElementById('add-gauge');
+        if (!addGaugeButton) {
+            console.error('Add Gauge button not found!');
+            return;
+        }
+        
+        addGaugeButton.addEventListener('click', () => {
+            this.showLayoutModal();
         });
 
-        document.getElementById('remove-gauge').addEventListener('click', () => {
-            this.removeSelectedGauge();
-        });
+        const clearDashboardButton = document.getElementById('clear-dashboard');
+        if (clearDashboardButton) {
+            clearDashboardButton.addEventListener('click', () => {
+                this.clearDashboard();
+            });
+        }
+
+        // Modal event listeners
+        this.setupModalEventListeners();
 
         // Validation
         document.getElementById('validate-config').addEventListener('click', () => {
@@ -162,10 +241,47 @@ class GoblinGaugeConfig {
         colorPreview.textContent = `RGB(${red}, ${green}, ${blue})`;
     }
 
+    setupToolbarButtons() {
+        // Open configuration button
+        document.getElementById('open-config-btn').addEventListener('click', () => {
+            ipcRenderer.invoke('open-configuration');
+        });
+
+        // Save configuration button
+        document.getElementById('save-config-btn').addEventListener('click', () => {
+            this.saveConfiguration();
+        });
+
+        // Save as configuration button
+        document.getElementById('save-as-config-btn').addEventListener('click', () => {
+            this.saveConfigurationAs();
+        });
+
+        // Load defaults button
+        document.getElementById('load-defaults-btn').addEventListener('click', () => {
+            if (confirm('This will replace your current configuration with the default. Continue?')) {
+                ipcRenderer.invoke('load-example', 'examples/config-default.yaml');
+            }
+        });
+
+        // Discard changes button
+        document.getElementById('discard-changes-btn').addEventListener('click', () => {
+            if (confirm('Discard all unsaved changes and reload the last saved configuration?')) {
+                if (this.currentFilePath) {
+                    // Reload from current file
+                    this.reloadConfiguration();
+                } else {
+                    // Load defaults
+                    this.loadDefaultConfiguration();
+                }
+            }
+        });
+    }
+
     loadDefaultConfig() {
         this.currentConfig = {
             version: '1.1',
-            description: 'Goblin Gauge Configuration - X27 Motor Support',
+            description: 'GaugeForge Configuration - X27 Motor Support',
             hardware: {
                 platform: 'Arduino Mega 2560',
                 alternatives: [
@@ -182,32 +298,88 @@ class GoblinGaugeConfig {
                 protocol: 'GM'
             },
             gauges: {
-                speedometer: {
-                    name: 'Speedometer',
-                    pid: '010D',
-                    unit: 'mph',
-                    minValue: 0,
-                    maxValue: 150,
-                    pins: { a1: 4, a2: 5, b1: 6, b2: 7 },
-                    position: 'left'
+                singleCluster: {
+                    layout: 'single',
+                    size: '5',
+                    position: { x: 50, y: 50 },
+                    gauge1: {
+                        name: 'Speedometer',
+                        pid: '010D',
+                        unit: 'mph',
+                        minValue: 0,
+                        maxValue: 150
+                    }
                 },
-                tachometer: {
-                    name: 'Tachometer',
-                    pid: '010C',
-                    unit: 'rpm',
-                    minValue: 0,
-                    maxValue: 6000,
-                    pins: { a1: 8, a2: 9, b1: 10, b2: 11 },
-                    position: 'right'
+                quadCluster: {
+                    layout: 'quad',
+                    size: '5',
+                    position: { x: 300, y: 50 },
+                    gauge1: {
+                        name: 'Boost',
+                        pid: '010B',
+                        unit: 'psi',
+                        minValue: 0,
+                        maxValue: 30
+                    },
+                    gauge2: {
+                        name: 'Fuel Level',
+                        pid: '012F',
+                        unit: '%',
+                        minValue: 0,
+                        maxValue: 100
+                    },
+                    gauge3: {
+                        name: 'Oil Temp',
+                        pid: '0105',
+                        unit: '°F',
+                        minValue: 160,
+                        maxValue: 260
+                    },
+                    gauge4: {
+                        name: 'Water Temp',
+                        pid: '0105',
+                        unit: '°F',
+                        minValue: 160,
+                        maxValue: 260
+                    }
                 },
-                fuelGauge: {
-                    name: 'Fuel Level',
-                    pid: '012F',
-                    unit: '%',
-                    minValue: 0,
-                    maxValue: 100,
-                    pins: { a1: 12, a2: 13, b1: 22, b2: 23 },
-                    position: 'center'
+                verticalSplitCluster: {
+                    layout: 'double-vertical',
+                    size: '5',
+                    position: { x: 50, y: 250 },
+                    gauge1: {
+                        name: 'Speedometer',
+                        pid: '010D',
+                        unit: 'mph',
+                        minValue: 0,
+                        maxValue: 150
+                    },
+                    gauge2: {
+                        name: 'Tachometer', 
+                        pid: '010C',
+                        unit: 'rpm',
+                        minValue: 0,
+                        maxValue: 6000
+                    }
+                },
+                horizontalSplitCluster: {
+                    layout: 'double-horizontal',
+                    size: '5',
+                    position: { x: 300, y: 250 },
+                    gauge1: {
+                        name: 'Speedometer',
+                        pid: '010D',
+                        unit: 'mph',
+                        minValue: 0,
+                        maxValue: 150
+                    },
+                    gauge2: {
+                        name: 'Tachometer',
+                        pid: '010C',
+                        unit: 'rpm',
+                        minValue: 0,
+                        maxValue: 6000
+                    }
                 }
             },
             obd: {
@@ -218,16 +390,13 @@ class GoblinGaugeConfig {
             },
             stepper: {
                 type: 'X27',
-                stepsPerRevolution: 940,
+                stepsPerRevolution: 945,
                 maxAngle: 315,
-                stepDelay: 2000,
-                controlMethod: 'direct'
+                speed: 100
             },
             display: {
-                updateInterval: 100,
                 smoothMovement: true,
-                selfTestOnStartup: true,
-                maxGauges: 12
+                selfTestOnStartup: true
             },
             illumination: {
                 enabled: true,
@@ -246,63 +415,613 @@ class GoblinGaugeConfig {
         };
         
         this.updateFormFromConfig();
-        this.renderGauges();
+        this.renderDashboard();
+        this.updateCurrentFile(); // Update the file name display
         this.updateStatus('Default configuration loaded', 'ok');
     }
 
     async loadPidDatabase() {
-        // In a real implementation, this would load from pids.yaml
-        // For now, we'll use a simplified version
-        this.pidDatabase = {
-            '010C': {
-                name: 'Engine RPM',
-                description: 'Engine speed in revolutions per minute',
-                unit: 'rpm',
-                minValue: 0,
-                maxValue: 6000
-            },
-            '010D': {
-                name: 'Vehicle Speed',
-                description: 'Vehicle speed sensor reading',
-                unit: 'km/h',
-                minValue: 0,
-                maxValue: 255
-            },
-            '0111': {
-                name: 'Throttle Position',
-                description: 'Absolute throttle position',
-                unit: '%',
-                minValue: 0,
-                maxValue: 100
-            },
-            '012F': {
-                name: 'Fuel Tank Level',
-                description: 'Fuel tank level input',
-                unit: '%',
-                minValue: 0,
-                maxValue: 100
-            },
-            '0105': {
-                name: 'Engine Coolant Temperature',
-                description: 'Engine coolant temperature',
-                unit: '°C',
-                minValue: -40,
-                maxValue: 215
+        try {
+            const result = await ipcRenderer.invoke('load-pids');
+            if (result.success) {
+                this.pidDatabase = result.data;
+                this.populatePidDropdowns();
+                console.log('PID database loaded successfully');
+            } else {
+                console.error('Failed to load PID database:', result.error);
+                this.updateStatus('Failed to load PID database', 'error');
+                // Fallback to empty database
+                this.pidDatabase = { version: '1.0', description: 'Empty PID Database', pids: {} };
             }
-        };
+        } catch (error) {
+            console.error('Error loading PID database:', error);
+            this.updateStatus('Error loading PID database', 'error');
+            // Fallback to empty database
+            this.pidDatabase = { version: '1.0', description: 'Empty PID Database', pids: {} };
+        }
     }
 
     loadConfiguration(config, filePath, isExample = false) {
         this.currentConfig = config;
         this.currentFilePath = isExample ? null : filePath;
         
+        this.markChangesSaved(); // Mark as saved since we just loaded from file
         this.updateFormFromConfig();
-        this.renderGauges();
+        this.renderDashboard();
+        this.updateCurrentFile(); // Update the file name display
         
-        const status = isExample ? 
-            'Example configuration loaded (not saved)' : 
-            `Configuration loaded: ${filePath}`;
-        this.updateStatus(status, 'ok');
+        // Better status display
+        let status;
+        if (isExample) {
+            status = '📄 Default Configuration (unsaved)';
+        } else if (filePath) {
+            const filename = filePath.split('/').pop() || filePath.split('\\').pop();
+            status = `📄 ${filename}`;
+        } else {
+            status = '📄 Untitled Configuration';
+        }
+        
+        // Force update after a short delay to ensure DOM is ready
+        setTimeout(() => {
+            this.updateStatus(status, 'ok');
+        }, 100);
+    }
+
+    async reloadConfiguration() {
+        if (this.currentFilePath) {
+            console.log('Reloading configuration from:', this.currentFilePath);
+            try {
+                const result = await ipcRenderer.invoke('reload-current-config');
+                if (result.success) {
+                    // The main process will send 'load-configuration' event automatically
+                    // so we don't need to manually call loadConfiguration here
+                    this.markChangesSaved();
+                    this.updateStatus('Configuration reloaded', 'ok');
+                } else if (result.error) {
+                    console.error('Error reloading configuration:', result.error);
+                    this.updateStatus(`Error reloading: ${result.error}`, 'error');
+                }
+            } catch (error) {
+                console.error('Error reloading configuration:', error);
+                this.updateStatus('Error reloading configuration', 'error');
+            }
+        } else {
+            // No file path, load defaults
+            this.loadDefaultConfiguration();
+        }
+    }
+
+    loadDefaultConfiguration() {
+        console.log('Loading default configuration');
+        // Create a basic default configuration
+        const defaultConfig = {
+            version: '1.0',
+            description: 'Default GaugeForge Configuration',
+            vehicle: {
+                make: 'Generic',
+                model: 'Vehicle',
+                years: '2000-2024'
+            },
+            obd: {
+                rxPin: 2,
+                txPin: 3,
+                baudRate: 9600,
+                timeout: 3000
+            },
+            stepper: {
+                stepsPerRevolution: 200,
+                maxAngle: 270,
+                speed: 60,
+                microstepping: 4
+            },
+            display: {
+                updateInterval: 100
+            },
+            gauges: {}
+        };
+        
+        this.loadConfiguration(defaultConfig, null, true);
+        this.updateStatus('Default configuration loaded', 'ok');
+    }
+
+    renderDashboard() {
+        const container = document.getElementById('dashboard-container');
+        if (!container) return;
+        
+        container.innerHTML = '';
+
+        if (!this.currentConfig || !this.currentConfig.gauges) {
+            container.innerHTML = '<div class="empty-dashboard">No gauges configured</div>';
+            return;
+        }
+
+        // Handle both old individual gauges and new gauge clusters
+        const gauges = this.currentConfig.gauges;
+        const enabledItems = Object.entries(gauges).filter(([id, item]) => item.enabled !== false);
+        
+        if (enabledItems.length === 0) {
+            container.innerHTML = '<div class="empty-dashboard">No gauges enabled</div>';
+            return;
+        }
+
+        // Add the has-gauges class if there are gauges
+        container.classList.add('has-gauges');
+
+        // Create elements for each gauge/cluster
+        enabledItems.forEach(([itemId, itemConfig]) => {
+            let gaugeElement;
+            
+            if (itemConfig.layout && itemConfig.gauges) {
+                // New cluster format
+                gaugeElement = this.createGaugeCluster(itemId, itemConfig);
+            } else {
+                // Legacy individual gauge format - convert to single gauge cluster
+                gaugeElement = this.createIndividualGauge(itemId, itemConfig);
+            }
+            
+            container.appendChild(gaugeElement);
+        });
+
+        this.setupDragAndDrop();
+    }
+
+    createIndividualGauge(gaugeId, gaugeConfig) {
+        console.log('Creating individual gauge:', gaugeId, gaugeConfig);
+        const gaugeElement = document.createElement('div');
+        gaugeElement.className = 'gauge-cluster individual-gauge';
+        gaugeElement.dataset.gaugeId = gaugeId;
+        
+        // Position the gauge (use saved position or default)
+        const position = gaugeConfig.position || {};
+        gaugeElement.style.left = (position.x || (100 + Math.random() * 200)) + 'px';
+        gaugeElement.style.top = (position.y || (100 + Math.random() * 100)) + 'px';
+        
+        const arrangement = document.createElement('div');
+        arrangement.className = 'gauge-arrangement individual-arrangement';
+        
+        // Create single gauge display
+        const gaugeDisplay = this.createSingleDisplay([gaugeId, gaugeConfig]);
+        arrangement.appendChild(gaugeDisplay);
+        
+        gaugeElement.appendChild(arrangement);
+        
+        // Add control buttons (same as createGaugeCluster)
+        const controls = document.createElement('div');
+        controls.className = 'gauge-controls';
+        controls.innerHTML = `
+            <button class="control-btn edit-btn" draggable="false" data-gauge-id="${gaugeId}" data-action="edit" title="Edit">⚙️</button>
+            <button class="control-btn delete-btn" draggable="false" data-gauge-id="${gaugeId}" data-action="delete" title="Delete">×</button>
+        `;
+        gaugeElement.appendChild(controls);
+
+        console.log('Created control buttons for individual gauge:', gaugeId);
+
+        // Add click event to open configuration modal (only when not clicking control buttons)
+        gaugeElement.addEventListener('click', (e) => {
+            if (!gaugeElement.classList.contains('dragging') && !e.target.classList.contains('control-btn')) {
+                this.showConfigModal(gaugeId);
+            }
+        });
+
+        return gaugeElement;
+    }
+
+    createSingleGaugeDisplay(gaugeConfig) {
+        const gaugeDiv = document.createElement('div');
+        gaugeDiv.className = 'gauge-display';
+        
+        // Create gauge visual (simplified circle for now)
+        const visual = document.createElement('div');
+        visual.className = 'gauge-visual';
+        
+        const circle = document.createElement('div');
+        circle.className = 'gauge-circle';
+        
+        const needle = document.createElement('div');
+        needle.className = 'gauge-needle';
+        
+        circle.appendChild(needle);
+        visual.appendChild(circle);
+        
+        // Add gauge label
+        const label = document.createElement('div');
+        label.className = 'gauge-label';
+        label.textContent = gaugeConfig?.name || 'Unnamed';
+        
+        gaugeDiv.appendChild(visual);
+        gaugeDiv.appendChild(label);
+        
+        return gaugeDiv;
+    }
+
+    createSimpleGaugeCluster(enabledGauges) {
+        const cluster = document.createElement('div');
+        cluster.className = 'gauge-cluster simple-cluster';
+        cluster.dataset.gaugeId = 'main-cluster'; // Add gauge ID for drag and drop
+        cluster.style.left = '100px';
+        cluster.style.top = '100px';
+        
+        const arrangement = document.createElement('div');
+        arrangement.className = 'gauge-arrangement simple-arrangement';
+        
+        // Determine layout based on number of gauges
+        let layout = 'single';
+        if (enabledGauges.length >= 4) layout = 'quad';
+        else if (enabledGauges.length >= 2) layout = 'double-horizontal';
+        
+        // Create visual representation based on layout
+        if (layout === 'quad') {
+            arrangement.appendChild(this.createQuadDisplay(enabledGauges.slice(0, 4)));
+        } else if (layout === 'double-horizontal') {
+            arrangement.appendChild(this.createDualDisplay(enabledGauges.slice(0, 2)));
+        } else {
+            arrangement.appendChild(this.createSingleDisplay(enabledGauges[0]));
+        }
+        
+        cluster.appendChild(arrangement);
+        
+        // Add configuration button
+        const configBtn = document.createElement('button');
+        configBtn.className = 'gauge-config-btn';
+        configBtn.textContent = '⚙️';
+        configBtn.title = 'Configure Gauges';
+        configBtn.onclick = () => this.showSimpleConfigModal(enabledGauges);
+        cluster.appendChild(configBtn);
+        
+        return cluster;
+    }
+
+    createSingleDisplay(gaugeEntry) {
+        const [gaugeId, gaugeConfig] = gaugeEntry;
+        const wrapper = document.createElement('div');
+        wrapper.className = 'individual-gauge single-gauge';
+        
+        const visual = document.createElement('div');
+        visual.className = 'gauge-visual size-5';
+        
+        const name = document.createElement('div');
+        name.className = 'gauge-name';
+        name.textContent = gaugeConfig.name || 'Unnamed';
+        
+        const pid = document.createElement('div');
+        pid.className = 'gauge-pid';
+        pid.textContent = gaugeConfig.pid ? `PID: ${gaugeConfig.pid}` : 'Not configured';
+        
+        wrapper.appendChild(visual);
+        wrapper.appendChild(name);
+        wrapper.appendChild(pid);
+        
+        return wrapper;
+    }
+
+    createDualDisplay(gaugeEntries) {
+        const wrapper = document.createElement('div');
+        wrapper.className = 'individual-gauge dual-gauge';
+        
+        const visual = document.createElement('div');
+        visual.className = 'gauge-visual dual-needle split-horizontal size-5';
+        
+        const labelsContainer = document.createElement('div');
+        labelsContainer.className = 'dual-labels';
+        
+        gaugeEntries.forEach(([gaugeId, gaugeConfig], index) => {
+            const label = document.createElement('div');
+            label.className = `gauge-label ${index === 0 ? 'primary-label' : 'secondary-label'}`;
+            label.textContent = `${gaugeConfig.name || 'Unnamed'} (${gaugeConfig.pid || 'No PID'})`;
+            label.style.color = index === 0 ? '#e74c3c' : '#3498db';
+            labelsContainer.appendChild(label);
+        });
+        
+        wrapper.appendChild(visual);
+        wrapper.appendChild(labelsContainer);
+        
+        return wrapper;
+    }
+
+    createQuadDisplay(gaugeEntries) {
+        const wrapper = document.createElement('div');
+        wrapper.className = 'individual-gauge quad-gauge';
+        
+        const visual = document.createElement('div');
+        visual.className = 'gauge-visual quad-needle size-5';
+        
+        const labelsContainer = document.createElement('div');
+        labelsContainer.className = 'quad-labels';
+        labelsContainer.style.display = 'grid';
+        labelsContainer.style.gridTemplateColumns = '1fr 1fr';
+        labelsContainer.style.gridTemplateRows = '1fr 1fr';
+        labelsContainer.style.gap = '2px';
+        
+        const colors = ['#e74c3c', '#3498db', '#e67e22', '#9b59b6'];
+        const positions = ['top-left', 'top-right', 'bottom-left', 'bottom-right'];
+        
+        gaugeEntries.forEach(([gaugeId, gaugeConfig], index) => {
+            const label = document.createElement('div');
+            label.className = `gauge-label ${positions[index]}`;
+            label.textContent = gaugeConfig.name ? gaugeConfig.name.substring(0, 6) : 'Unnamed';
+            label.style.color = colors[index];
+            label.style.fontSize = '0.7rem';
+            labelsContainer.appendChild(label);
+        });
+        
+        wrapper.appendChild(visual);
+        wrapper.appendChild(labelsContainer);
+        
+        return wrapper;
+    }
+
+    showSimpleConfigModal(enabledGauges) {
+        if (enabledGauges.length === 0) {
+            alert('No gauges to configure.');
+            return;
+        }
+
+        // For now, configure the first gauge
+        const [gaugeId, gaugeConfig] = enabledGauges[0];
+        this.showGaugeConfigModal(gaugeId, gaugeConfig);
+    }
+
+    showGaugeConfigModal(gaugeId, gaugeConfig) {
+        this.currentEditingGauge = gaugeId;
+        
+        const modal = document.getElementById('config-modal');
+        const form = document.getElementById('gauge-config-form');
+        
+        // Generate configuration form for individual gauge
+        form.innerHTML = `
+            <div class="form-group">
+                <label for="gauge-name">Gauge Name:</label>
+                <input type="text" id="gauge-name" value="${gaugeConfig.name || ''}" placeholder="e.g., Speedometer">
+            </div>
+            <div class="form-group">
+                <label for="gauge-pid">OBD-II PID:</label>
+                <input type="text" id="gauge-pid" value="${gaugeConfig.pid || ''}" placeholder="e.g., 010D" pattern="[0-9A-Fa-f]{4}">
+                <small>4-digit hexadecimal PID code</small>
+            </div>
+            <div class="form-group">
+                <label for="gauge-unit">Unit:</label>
+                <input type="text" id="gauge-unit" value="${gaugeConfig.unit || ''}" placeholder="e.g., mph, rpm, %">
+            </div>
+            <div class="form-row">
+                <div class="form-group">
+                    <label for="gauge-min">Min Value:</label>
+                    <input type="number" id="gauge-min" value="${gaugeConfig.minValue || 0}">
+                </div>
+                <div class="form-group">
+                    <label for="gauge-max">Max Value:</label>
+                    <input type="number" id="gauge-max" value="${gaugeConfig.maxValue || 100}">
+                </div>
+            </div>
+            <div class="form-group">
+                <h4>Stepper Motor Pins:</h4>
+                <div class="pin-group">
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label for="gauge-pin-a1">A1 Pin:</label>
+                            <select id="gauge-pin-a1">
+                                <option value="">Select pin</option>
+                                ${this.generatePinOptions(gaugeConfig.pins?.a1)}
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label for="gauge-pin-a2">A2 Pin:</label>
+                            <select id="gauge-pin-a2">
+                                <option value="">Select pin</option>
+                                ${this.generatePinOptions(gaugeConfig.pins?.a2)}
+                            </select>
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label for="gauge-pin-b1">B1 Pin:</label>
+                            <select id="gauge-pin-b1">
+                                <option value="">Select pin</option>
+                                ${this.generatePinOptions(gaugeConfig.pins?.b1)}
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label for="gauge-pin-b2">B2 Pin:</label>
+                            <select id="gauge-pin-b2">
+                                <option value="">Select pin</option>
+                                ${this.generatePinOptions(gaugeConfig.pins?.b2)}
+                            </select>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="form-group">
+                <label>
+                    <input type="checkbox" id="gauge-enabled" ${gaugeConfig.enabled !== false ? 'checked' : ''}>
+                    Enable this gauge
+                </label>
+            </div>
+        `;
+        
+        modal.style.display = 'block';
+    }
+
+    showMultiGaugeConfigModal(gaugeIds, layout) {
+        this.currentEditingGauges = gaugeIds;
+        this.currentEditingLayout = layout;
+        
+        const modal = document.getElementById('config-modal');
+        const form = document.getElementById('gauge-config-form');
+        
+        // Generate configuration forms for multiple gauges
+        let formHTML = `<div class="multi-gauge-config">`;
+        
+        gaugeIds.forEach((gaugeId, index) => {
+            const gaugeConfig = this.currentConfig.gauges[gaugeId];
+            const gaugeNumber = index + 1;
+            
+            formHTML += `
+                <div class="gauge-config-section">
+                    <h4>Gauge ${gaugeNumber} (${gaugeId})</h4>
+                    <div class="form-group">
+                        <label for="gauge-name-${index}">Gauge Name:</label>
+                        <input type="text" id="gauge-name-${index}" value="${gaugeConfig.name || ''}" placeholder="e.g., Speedometer">
+                    </div>
+                    <div class="form-group">
+                        <label for="gauge-pid-${index}">OBD-II PID:</label>
+                        <input type="text" id="gauge-pid-${index}" value="${gaugeConfig.pid || ''}" placeholder="e.g., 010D" pattern="[0-9A-Fa-f]{4}">
+                        <small>4-digit hexadecimal PID code</small>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label for="gauge-unit-${index}">Unit:</label>
+                            <input type="text" id="gauge-unit-${index}" value="${gaugeConfig.unit || ''}" placeholder="e.g., mph, rpm, %">
+                        </div>
+                        <div class="form-group">
+                            <label for="gauge-min-${index}">Min:</label>
+                            <input type="number" id="gauge-min-${index}" value="${gaugeConfig.minValue || 0}">
+                        </div>
+                        <div class="form-group">
+                            <label for="gauge-max-${index}">Max:</label>
+                            <input type="number" id="gauge-max-${index}" value="${gaugeConfig.maxValue || 100}">
+                        </div>
+                    </div>
+                    <div class="pin-group">
+                        <label>Stepper Motor Pins:</label>
+                        <div class="form-row">
+                            <div class="form-group">
+                                <label for="gauge-pin-a1-${index}">A1:</label>
+                                <select id="gauge-pin-a1-${index}">
+                                    <option value="">Select pin</option>
+                                    ${this.generatePinOptions(gaugeConfig.pins?.a1)}
+                                </select>
+                            </div>
+                            <div class="form-group">
+                                <label for="gauge-pin-a2-${index}">A2:</label>
+                                <select id="gauge-pin-a2-${index}">
+                                    <option value="">Select pin</option>
+                                    ${this.generatePinOptions(gaugeConfig.pins?.a2)}
+                                </select>
+                            </div>
+                            <div class="form-group">
+                                <label for="gauge-pin-b1-${index}">B1:</label>
+                                <select id="gauge-pin-b1-${index}">
+                                    <option value="">Select pin</option>
+                                    ${this.generatePinOptions(gaugeConfig.pins?.b1)}
+                                </select>
+                            </div>
+                            <div class="form-group">
+                                <label for="gauge-pin-b2-${index}">B2:</label>
+                                <select id="gauge-pin-b2-${index}">
+                                    <option value="">Select pin</option>
+                                    ${this.generatePinOptions(gaugeConfig.pins?.b2)}
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label>
+                            <input type="checkbox" id="gauge-enabled-${index}" ${gaugeConfig.enabled !== false ? 'checked' : ''}>
+                            Enable this gauge
+                        </label>
+                    </div>
+                </div>
+                ${index < gaugeIds.length - 1 ? '<hr>' : ''}
+            `;
+        });
+        
+        form.innerHTML = formHTML;
+        
+        modal.style.display = 'block';
+    }
+
+    showClusterConfigModal(clusterId, clusterConfig) {
+        this.currentEditingCluster = clusterId;
+        
+        const modal = document.getElementById('config-modal');
+        const form = document.getElementById('gauge-config-form');
+        
+        // Generate configuration forms for all gauges in the cluster
+        let formHTML = `<div class="cluster-config">`;
+        formHTML += `<div class="cluster-info">
+            <h4>Cluster: ${clusterConfig.name} (${clusterConfig.layout} layout)</h4>
+        </div>`;
+        
+        Object.entries(clusterConfig.gauges).forEach(([gaugeKey, gaugeConfig], index) => {
+            formHTML += `
+                <div class="gauge-config-section">
+                    <h4>${gaugeKey.toUpperCase()}: ${gaugeConfig.name}</h4>
+                    <div class="form-group">
+                        <label for="gauge-name-${index}">Gauge Name:</label>
+                        <input type="text" id="gauge-name-${index}" data-gauge-key="${gaugeKey}" value="${gaugeConfig.name || ''}" placeholder="e.g., Speedometer">
+                    </div>
+                    <div class="form-group">
+                        <label for="gauge-pid-${index}">OBD-II PID:</label>
+                        <input type="text" id="gauge-pid-${index}" data-gauge-key="${gaugeKey}" value="${gaugeConfig.pid || ''}" placeholder="e.g., 010D" pattern="[0-9A-Fa-f]{4}">
+                        <small>4-digit hexadecimal PID code</small>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label for="gauge-unit-${index}">Unit:</label>
+                            <input type="text" id="gauge-unit-${index}" data-gauge-key="${gaugeKey}" value="${gaugeConfig.unit || ''}" placeholder="e.g., mph, rpm, %">
+                        </div>
+                        <div class="form-group">
+                            <label for="gauge-min-${index}">Min:</label>
+                            <input type="number" id="gauge-min-${index}" data-gauge-key="${gaugeKey}" value="${gaugeConfig.minValue || 0}">
+                        </div>
+                        <div class="form-group">
+                            <label for="gauge-max-${index}">Max:</label>
+                            <input type="number" id="gauge-max-${index}" data-gauge-key="${gaugeKey}" value="${gaugeConfig.maxValue || 100}">
+                        </div>
+                    </div>
+                    <div class="pin-group">
+                        <label>Stepper Motor Pins:</label>
+                        <div class="form-row">
+                            <div class="form-group">
+                                <label for="gauge-pin-a1-${index}">A1:</label>
+                                <select id="gauge-pin-a1-${index}" data-gauge-key="${gaugeKey}">
+                                    <option value="">Select pin</option>
+                                    ${this.generatePinOptions(gaugeConfig.pins?.a1)}
+                                </select>
+                            </div>
+                            <div class="form-group">
+                                <label for="gauge-pin-a2-${index}">A2:</label>
+                                <select id="gauge-pin-a2-${index}" data-gauge-key="${gaugeKey}">
+                                    <option value="">Select pin</option>
+                                    ${this.generatePinOptions(gaugeConfig.pins?.a2)}
+                                </select>
+                            </div>
+                            <div class="form-group">
+                                <label for="gauge-pin-b1-${index}">B1:</label>
+                                <select id="gauge-pin-b1-${index}" data-gauge-key="${gaugeKey}">
+                                    <option value="">Select pin</option>
+                                    ${this.generatePinOptions(gaugeConfig.pins?.b1)}
+                                </select>
+                            </div>
+                            <div class="form-group">
+                                <label for="gauge-pin-b2-${index}">B2:</label>
+                                <select id="gauge-pin-b2-${index}" data-gauge-key="${gaugeKey}">
+                                    <option value="">Select pin</option>
+                                    ${this.generatePinOptions(gaugeConfig.pins?.b2)}
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label>
+                            <input type="checkbox" id="gauge-enabled-${index}" data-gauge-key="${gaugeKey}" ${gaugeConfig.enabled !== false ? 'checked' : ''}>
+                            Enable this gauge
+                        </label>
+                    </div>
+                </div>
+                ${index < Object.keys(clusterConfig.gauges).length - 1 ? '<hr>' : ''}
+            `;
+        });
+        
+        formHTML += `</div>`;
+        form.innerHTML = formHTML;
+        
+        modal.style.display = 'block';
+    }
+
+    generatePinOptions(selectedPin) {
+        return this.availablePins.map(pin => 
+            `<option value="${pin}" ${pin == selectedPin ? 'selected' : ''}>${pin}</option>`
+        ).join('');
     }
 
     updateFormFromConfig() {
@@ -320,10 +1039,15 @@ class GoblinGaugeConfig {
 
         // OBD settings
         if (this.currentConfig.obd) {
-            document.getElementById('obd-rx-pin').value = this.currentConfig.obd.rxPin || 2;
-            document.getElementById('obd-tx-pin').value = this.currentConfig.obd.txPin || 3;
-            document.getElementById('obd-baud-rate').value = this.currentConfig.obd.baudRate || 9600;
-            document.getElementById('obd-timeout').value = this.currentConfig.obd.timeout || 3000;
+            const rxSelect = document.getElementById('obd-rx-pin');
+            const txSelect = document.getElementById('obd-tx-pin');
+            const baudSelect = document.getElementById('obd-baud-rate');
+            const timeoutInput = document.getElementById('obd-timeout');
+            
+            if (rxSelect) rxSelect.value = this.currentConfig.obd.rxPin || '2';
+            if (txSelect) txSelect.value = this.currentConfig.obd.txPin || '3';
+            if (baudSelect) baudSelect.value = this.currentConfig.obd.baudRate || '9600';
+            if (timeoutInput) timeoutInput.value = this.currentConfig.obd.timeout || 3000;
         }
 
         // Stepper settings
@@ -340,6 +1064,33 @@ class GoblinGaugeConfig {
             document.getElementById('smooth-movement').checked = this.currentConfig.display.smoothMovement !== false;
             document.getElementById('self-test').checked = this.currentConfig.display.selfTestOnStartup !== false;
         }
+
+        // Update dashboard layout if configured
+        if (this.currentConfig.dashboard && this.currentConfig.dashboard.layout) {
+            currentDashboardLayout = this.currentConfig.dashboard.layout;
+        }
+
+        // RGB Illumination settings
+        if (this.currentConfig.rgb) {
+            document.getElementById('illumination-enabled').checked = this.currentConfig.rgb.enabled !== false;
+            document.getElementById('rgb-red-pin').value = this.currentConfig.rgb.redPin || '5';
+            document.getElementById('rgb-green-pin').value = this.currentConfig.rgb.greenPin || '6';
+            document.getElementById('rgb-blue-pin').value = this.currentConfig.rgb.bluePin || '7';
+            document.getElementById('rgb-brightness').value = this.currentConfig.rgb.brightness || 255;
+            
+            if (this.currentConfig.rgb.color) {
+                document.getElementById('rgb-red').value = this.currentConfig.rgb.color.red || 255;
+                document.getElementById('rgb-green').value = this.currentConfig.rgb.color.green || 255;
+                document.getElementById('rgb-blue').value = this.currentConfig.rgb.color.blue || 255;
+                document.getElementById('rgb-red-value').value = this.currentConfig.rgb.color.red || 255;
+                document.getElementById('rgb-green-value').value = this.currentConfig.rgb.color.green || 255;
+                document.getElementById('rgb-blue-value').value = this.currentConfig.rgb.color.blue || 255;
+                this.updateColorPreview();
+            }
+        }
+
+        // Render the dashboard with the loaded configuration
+        this.renderDashboard();
     }
 
     updateConfigFromForm() {
@@ -355,10 +1106,15 @@ class GoblinGaugeConfig {
 
         // OBD settings
         if (!this.currentConfig.obd) this.currentConfig.obd = {};
-        this.currentConfig.obd.rxPin = parseInt(document.getElementById('obd-rx-pin').value) || document.getElementById('obd-rx-pin').value;
-        this.currentConfig.obd.txPin = parseInt(document.getElementById('obd-tx-pin').value) || document.getElementById('obd-tx-pin').value;
-        this.currentConfig.obd.baudRate = parseInt(document.getElementById('obd-baud-rate').value);
-        this.currentConfig.obd.timeout = parseInt(document.getElementById('obd-timeout').value);
+        const rxSelect = document.getElementById('obd-rx-pin');
+        const txSelect = document.getElementById('obd-tx-pin');
+        const baudSelect = document.getElementById('obd-baud-rate');
+        const timeoutInput = document.getElementById('obd-timeout');
+        
+        this.currentConfig.obd.rxPin = rxSelect ? (parseInt(rxSelect.value) || rxSelect.value) : '2';
+        this.currentConfig.obd.txPin = txSelect ? (parseInt(txSelect.value) || txSelect.value) : '3';
+        this.currentConfig.obd.baudRate = baudSelect ? parseInt(baudSelect.value) : 9600;
+        this.currentConfig.obd.timeout = timeoutInput ? parseInt(timeoutInput.value) : 3000;
 
         // Stepper settings
         if (!this.currentConfig.stepper) this.currentConfig.stepper = {};
@@ -373,18 +1129,883 @@ class GoblinGaugeConfig {
         this.currentConfig.display.smoothMovement = document.getElementById('smooth-movement').checked;
         this.currentConfig.display.selfTestOnStartup = document.getElementById('self-test').checked;
 
-        this.updateStatus('Configuration modified', 'warning');
+        // Dashboard settings - save current layout and UI preferences
+        if (!this.currentConfig.dashboard) this.currentConfig.dashboard = {};
+        this.currentConfig.dashboard.layout = currentDashboardLayout || 'dual-split';
+        this.currentConfig.dashboard.theme = 'automotive';
+        this.currentConfig.dashboard.gaugeType = '180-degree';
+        if (!this.currentConfig.dashboard.position) this.currentConfig.dashboard.position = {};
+        this.currentConfig.dashboard.position.x = 100;
+        this.currentConfig.dashboard.position.y = 100;
+
+        // UI settings - preserve visual theme and preferences
+        if (!this.currentConfig.ui) this.currentConfig.ui = {};
+        this.currentConfig.ui.theme = 'dark';
+        this.currentConfig.ui.gaugeStyle = 'automotive';
+        this.currentConfig.ui.showValues = true;
+        this.currentConfig.ui.showUnits = true;
+        if (!this.currentConfig.ui.colorScheme) this.currentConfig.ui.colorScheme = {};
+        this.currentConfig.ui.colorScheme.background = '#1a1a1a';
+        this.currentConfig.ui.colorScheme.primary = '#00ff41';
+        this.currentConfig.ui.colorScheme.secondary = '#ff6b00';
+        this.currentConfig.ui.colorScheme.danger = '#ff0000';
+
+        // Application settings
+        if (!this.currentConfig.settings) this.currentConfig.settings = {};
+        this.currentConfig.settings.autoSave = true;
+        this.currentConfig.settings.validateOnSave = true;
+        this.currentConfig.settings.showTooltips = true;
+
+        // PID Database settings
+        if (!this.currentConfig.pidDatabase) this.currentConfig.pidDatabase = {};
+        this.currentConfig.pidDatabase.enabled = true;
+        if (!this.currentConfig.pidDatabase.customPIDs) {
+            this.currentConfig.pidDatabase.customPIDs = [];
+        }
+
+        // RGB Illumination settings
+        if (!this.currentConfig.rgb) this.currentConfig.rgb = {};
+        this.currentConfig.rgb.enabled = document.getElementById('illumination-enabled').checked;
+        this.currentConfig.rgb.redPin = document.getElementById('rgb-red-pin').value;
+        this.currentConfig.rgb.greenPin = document.getElementById('rgb-green-pin').value;
+        this.currentConfig.rgb.bluePin = document.getElementById('rgb-blue-pin').value;
+        this.currentConfig.rgb.brightness = parseInt(document.getElementById('rgb-brightness').value) || 255;
+        
+        if (!this.currentConfig.rgb.color) this.currentConfig.rgb.color = {};
+        this.currentConfig.rgb.color.red = parseInt(document.getElementById('rgb-red').value) || 255;
+        this.currentConfig.rgb.color.green = parseInt(document.getElementById('rgb-green').value) || 255;
+        this.currentConfig.rgb.color.blue = parseInt(document.getElementById('rgb-blue').value) || 255;
+
+        this.markUnsavedChanges();
+        this.updateStatus('Configuration modified (unsaved)', 'warning');
     }
 
-    renderGauges() {
-        const container = document.getElementById('gauges-container');
-        container.innerHTML = '';
+    createGaugeCluster(gaugeId, gaugeConfig) {
+        console.log('Creating gauge cluster:', gaugeId, gaugeConfig);
+        const cluster = document.createElement('div');
+        cluster.className = `gauge-cluster ${gaugeConfig.layout || 'single'} ${gaugeConfig.size ? 'size-' + gaugeConfig.size.replace('.', '-') : 'size-5'}`;
+        cluster.dataset.gaugeId = gaugeId;
+        
+        // Position the cluster using coordinate-based positioning
+        if (gaugeConfig.position && gaugeConfig.position.x !== undefined && gaugeConfig.position.y !== undefined) {
+            cluster.style.left = gaugeConfig.position.x + 'px';
+            cluster.style.top = gaugeConfig.position.y + 'px';
+        } else {
+            // Default positioning for new gauges
+            const existingGauges = document.querySelectorAll('.gauge-cluster').length;
+            cluster.style.left = (50 + existingGauges * 30) + 'px';
+            cluster.style.top = (50 + existingGauges * 30) + 'px';
+        }
 
-        if (!this.currentConfig || !this.currentConfig.gauges) return;
+        // Create the proper gauge arrangement based on your sketches
+        const layout = gaugeConfig.layout || 'single';
+        const gaugeContainer = this.createGaugeArrangement(layout, gaugeConfig);
+        
+        cluster.appendChild(gaugeContainer);
 
-        Object.entries(this.currentConfig.gauges).forEach(([gaugeId, gaugeConfig]) => {
-            const gaugeCard = this.createGaugeCard(gaugeId, gaugeConfig);
-            container.appendChild(gaugeCard);
+        // Add control buttons
+        const controls = document.createElement('div');
+        controls.className = 'gauge-controls';
+        controls.innerHTML = `
+            <button class="control-btn edit-btn" draggable="false" data-gauge-id="${gaugeId}" data-action="edit" title="Edit">⚙️</button>
+            <button class="control-btn delete-btn" draggable="false" data-gauge-id="${gaugeId}" data-action="delete" title="Delete">×</button>
+        `;
+        cluster.appendChild(controls);
+
+        console.log('Created control buttons for cluster gauge:', gaugeId);
+
+        // Add click event to open configuration modal (only when not clicking control buttons)
+        cluster.addEventListener('click', (e) => {
+            if (!cluster.classList.contains('dragging') && !e.target.classList.contains('control-btn')) {
+                this.showConfigModal(gaugeId);
+            }
+        });
+
+        return cluster;
+    }
+
+    createGaugeArrangement(layout, gaugeConfig) {
+        const container = document.createElement('div');
+        container.className = 'gauge-arrangement';
+        
+        switch (layout) {
+            case 'single':
+                // Single gauge - full circle, one needle
+                container.appendChild(this.createSingleGauge(gaugeConfig.gauge1, gaugeConfig.size));
+                break;
+                
+            case 'double-horizontal':
+                // Horizontal split - top/bottom like your bottom-right image
+                container.appendChild(this.createDualGauge(
+                    gaugeConfig.gauge1, 
+                    gaugeConfig.gauge2, 
+                    gaugeConfig.size, 
+                    'split-horizontal'
+                ));
+                break;
+                
+            case 'double-vertical':
+                // Vertical split - left/right like your bottom-left image  
+                container.appendChild(this.createDualGauge(
+                    gaugeConfig.gauge1, 
+                    gaugeConfig.gauge2, 
+                    gaugeConfig.size, 
+                    'split-vertical'
+                ));
+                break;
+                
+            case 'quad':
+                // Quad split - 4 quadrants like your top-right image
+                container.appendChild(this.createQuadGauge(
+                    gaugeConfig.gauge1,
+                    gaugeConfig.gauge2, 
+                    gaugeConfig.gauge3,
+                    gaugeConfig.gauge4,
+                    gaugeConfig.size
+                ));
+                break;
+        }
+        
+        return container;
+    }
+
+    createSingleGauge(gaugeConfig, size) {
+        const wrapper = document.createElement('div');
+        wrapper.className = 'individual-gauge';
+        
+        const visual = document.createElement('div');
+        visual.className = `gauge-visual ${size ? 'size-' + size.replace('.', '-') : 'size-5'}`;
+        
+        const label = document.createElement('div');
+        label.className = 'gauge-label';
+        label.textContent = gaugeConfig?.name || 'Unnamed';
+        
+        const details = document.createElement('div');
+        details.className = 'gauge-details';
+        const pid = gaugeConfig?.pid;
+        if (pid && this.pidDatabase && this.pidDatabase.pids && this.pidDatabase.pids[pid]) {
+            details.textContent = `${pid} - ${this.pidDatabase.pids[pid].unit || ''}`;
+        } else {
+            details.textContent = 'Not configured';
+        }
+        
+        wrapper.appendChild(visual);
+        wrapper.appendChild(label);
+        wrapper.appendChild(details);
+        
+        return wrapper;
+    }
+
+    createDualGauge(gauge1Config, gauge2Config, size, splitType) {
+        const wrapper = document.createElement('div');
+        wrapper.className = 'individual-gauge dual-gauge';
+        
+        // Add data attributes for CSS text overlays
+        const name1 = (gauge1Config?.name || 'GAUGE1').substr(0, 4).toUpperCase();
+        const name2 = (gauge2Config?.name || 'GAUGE2').substr(0, 4).toUpperCase();
+        
+        wrapper.setAttribute('data-gauge1-name', name1);
+        wrapper.setAttribute('data-gauge2-name', name2);
+        
+        const visual = document.createElement('div');
+        visual.className = `gauge-visual dual-needle ${splitType} ${size ? 'size-' + size.replace('.', '-') : 'size-5'}`;
+        
+        // Create dual labels for both measurements
+        const labelsContainer = document.createElement('div');
+        labelsContainer.className = 'dual-labels';
+        labelsContainer.setAttribute('data-gauge2-name', name2);
+        
+        let label1Text, label2Text;
+        if (splitType === 'split-horizontal') {
+            label1Text = `${gauge1Config?.name || 'Top Half'} (Top)`;
+            label2Text = `${gauge2Config?.name || 'Bottom Half'} (Bottom)`;
+        } else if (splitType === 'split-vertical') {
+            label1Text = `${gauge1Config?.name || 'Left Half'} (Left)`;
+            label2Text = `${gauge2Config?.name || 'Right Half'} (Right)`;
+        }
+        
+        const labelTop = document.createElement('div');
+        labelTop.className = 'gauge-label primary-label';
+        labelTop.textContent = label1Text;
+        labelTop.style.color = '#e74c3c'; // Match red needle
+        
+        const labelBottom = document.createElement('div');
+        labelBottom.className = 'gauge-label secondary-label';
+        labelBottom.textContent = label2Text;
+        labelBottom.style.color = '#3498db'; // Match blue needle
+        
+        labelsContainer.style.display = 'flex';
+        labelsContainer.style.flexDirection = 'column';
+        labelsContainer.style.alignItems = 'center';
+        labelsContainer.style.gap = '2px';
+        
+        labelsContainer.appendChild(labelTop);
+        labelsContainer.appendChild(labelBottom);
+        
+        const details = document.createElement('div');
+        details.className = 'gauge-details';
+        const pid1 = gauge1Config?.pid;
+        const pid2 = gauge2Config?.pid;
+        let detailsText = '';
+        
+        if (pid1 && this.pidDatabase && this.pidDatabase.pids && this.pidDatabase.pids[pid1]) {
+            detailsText += `${pid1}`;
+        }
+        if (pid2 && this.pidDatabase && this.pidDatabase.pids && this.pidDatabase.pids[pid2]) {
+            detailsText += detailsText ? ` / ${pid2}` : `${pid2}`;
+        }
+        if (!detailsText) {
+            detailsText = 'Not configured';
+        }
+        
+        details.textContent = detailsText;
+        
+        wrapper.appendChild(visual);
+        wrapper.appendChild(labelsContainer);
+        wrapper.appendChild(details);
+        
+        return wrapper;
+    }
+
+    createQuadGauge(gauge1Config, gauge2Config, gauge3Config, gauge4Config, size) {
+        const wrapper = document.createElement('div');
+        wrapper.className = 'individual-gauge quad-gauge';
+        
+        // Add data attributes for all 4 gauges
+        wrapper.setAttribute('data-gauge1-name', (gauge1Config?.name || 'BOOST').substr(0, 4).toUpperCase());
+        wrapper.setAttribute('data-gauge2-name', (gauge2Config?.name || 'FUEL').substr(0, 4).toUpperCase());
+        wrapper.setAttribute('data-gauge3-name', (gauge3Config?.name || 'OIL').substr(0, 4).toUpperCase());
+        wrapper.setAttribute('data-gauge4-name', (gauge4Config?.name || 'H2O').substr(0, 4).toUpperCase());
+        
+        const visual = document.createElement('div');
+        visual.className = `gauge-visual quad-needle ${size ? 'size-' + size.replace('.', '-') : 'size-5'}`;
+        
+        // Create quad labels
+        const labelsContainer = document.createElement('div');
+        labelsContainer.className = 'quad-labels';
+        
+        const quadrantLabels = [
+            { name: gauge1Config?.name || 'Boost', color: '#e74c3c', position: 'top-left' },
+            { name: gauge2Config?.name || 'Fuel Level', color: '#3498db', position: 'top-right' },
+            { name: gauge3Config?.name || 'Oil Temp', color: '#e67e22', position: 'bottom-left' },
+            { name: gauge4Config?.name || 'Water Temp', color: '#9b59b6', position: 'bottom-right' }
+        ];
+        
+        quadrantLabels.forEach(label => {
+            const labelDiv = document.createElement('div');
+            labelDiv.className = `gauge-label ${label.position}`;
+            labelDiv.textContent = label.name;
+            labelDiv.style.color = label.color;
+            labelsContainer.appendChild(labelDiv);
+        });
+        
+        labelsContainer.style.display = 'grid';
+        labelsContainer.style.gridTemplateColumns = '1fr 1fr';
+        labelsContainer.style.gridTemplateRows = '1fr 1fr';
+        labelsContainer.style.gap = '2px';
+        labelsContainer.style.fontSize = '0.7rem';
+        
+        const details = document.createElement('div');
+        details.className = 'gauge-details';
+        details.textContent = 'Quad gauge configuration';
+        
+        wrapper.appendChild(visual);
+        wrapper.appendChild(labelsContainer);
+        wrapper.appendChild(details);
+        
+        return wrapper;
+    }
+
+    getGaugeCountForLayout(layout) {
+        switch (layout) {
+            case 'single': return 1;
+            case 'double-horizontal':
+            case 'double-vertical': return 2;
+            case 'quad': return 4;
+            default: return 1;
+        }
+    }
+
+    async deleteGaugeCluster(gaugeId) {
+        // Remove from config
+        if (this.currentConfig.gauges[gaugeId]) {
+            delete this.currentConfig.gauges[gaugeId];
+            
+            // Mark as unsaved but don't auto-save
+            this.markUnsavedChanges();
+        } else {
+            console.error('No gauge config found to delete for:', gaugeId);
+            return; // Exit early if gauge not found
+        }
+        
+        // Remove from DOM
+        const cluster = document.querySelector(`[data-gauge-id="${gaugeId}"]`);
+        if (cluster) {
+            cluster.remove();
+        }
+        
+        // Refresh the dashboard to show changes immediately in UI
+        this.renderDashboard();
+        this.updateStatus('Gauge deleted (unsaved)', 'warning');
+    }
+
+    setupModalEventListeners() {
+        // Layout modal
+        const layoutModal = document.getElementById('layout-modal');
+        const layoutOptions = document.querySelectorAll('.layout-option');
+        const layoutConfirm = document.getElementById('layout-confirm');
+        const layoutCancel = document.getElementById('layout-cancel');
+
+        // Config modal
+        const configModal = document.getElementById('config-modal');
+        const configSave = document.getElementById('config-save');
+        const configCancel = document.getElementById('config-cancel');
+        const configDelete = document.getElementById('config-delete');
+
+        // Close buttons
+        document.querySelectorAll('.close').forEach(closeBtn => {
+            closeBtn.addEventListener('click', (e) => {
+                const modal = e.target.closest('.modal');
+                if (modal) modal.style.display = 'none';
+            });
+        });
+
+        // Layout option selection
+        layoutOptions.forEach(option => {
+            option.addEventListener('click', () => {
+                layoutOptions.forEach(opt => opt.classList.remove('selected'));
+                option.classList.add('selected');
+            });
+        });
+
+        // Layout confirm
+        layoutConfirm.addEventListener('click', () => {
+            const selectedLayout = document.querySelector('.layout-option.selected');
+            const selectedSize = document.querySelector('input[name="gauge-size"]:checked');
+            
+            if (selectedLayout) {
+                const layout = selectedLayout.dataset.layout;
+                const size = selectedSize ? selectedSize.value : '5';
+                this.createNewGaugeCluster(layout, size);
+                layoutModal.style.display = 'none';
+            }
+        });
+
+        // Modal cancel buttons
+        [layoutCancel, configCancel].forEach(btn => {
+            btn.addEventListener('click', () => {
+                layoutModal.style.display = 'none';
+                configModal.style.display = 'none';
+            });
+        });
+
+        // Config save
+        configSave.addEventListener('click', () => {
+            this.saveGaugeConfiguration();
+            configModal.style.display = 'none';
+        });
+
+        // Config delete
+        configDelete.addEventListener('click', async () => {
+            if (confirm('Are you sure you want to delete this gauge cluster?')) {
+                await this.deleteCurrentCluster();
+                configModal.style.display = 'none';
+            }
+        });
+    }
+
+    showLayoutModal() {
+        const modal = document.getElementById('layout-modal');
+        modal.style.display = 'block';
+        
+        // Reset selection
+        document.querySelectorAll('.layout-option').forEach(opt => opt.classList.remove('selected'));
+        document.querySelector('.layout-option[data-layout="single"]').classList.add('selected');
+        document.querySelector('input[name="gauge-size"][value="5"]').checked = true;
+    }
+
+    createNewGaugeCluster(layout, size) {
+        if (!this.currentConfig.gauges) {
+            this.currentConfig.gauges = {};
+        }
+
+        // Create a single gauge cluster with the specified layout
+        const clusterId = `cluster${Object.keys(this.currentConfig.gauges).length + 1}`;
+        const gaugeCount = this.getGaugeCountForLayout(layout);
+        
+        // Create the cluster configuration
+        const clusterConfig = {
+            name: `New ${layout.charAt(0).toUpperCase() + layout.slice(1)} Cluster`,
+            layout: layout,
+            size: size,
+            position: {
+                x: 150 + (Object.keys(this.currentConfig.gauges).length * 50),
+                y: 150 + (Object.keys(this.currentConfig.gauges).length * 50)
+            },
+            enabled: true,
+            gauges: {}
+        };
+        
+        // Create individual gauge configurations within the cluster
+        for (let i = 0; i < gaugeCount; i++) {
+            const gaugeKey = `gauge${i + 1}`;
+            const baseNames = ['speed', 'tach', 'fuel', 'temp', 'oil', 'boost', 'voltage', 'pressure'];
+            const gaugeName = baseNames[i] || `gauge${i + 1}`;
+            
+            clusterConfig.gauges[gaugeKey] = {
+                name: `New ${gaugeName.charAt(0).toUpperCase() + gaugeName.slice(1)}`,
+                pid: '',
+                unit: '',
+                minValue: 0,
+                maxValue: 100,
+                pins: {
+                    a1: null,
+                    a2: null,
+                    b1: null,
+                    b2: null
+                },
+                enabled: true
+            };
+        }
+
+        this.currentConfig.gauges[clusterId] = clusterConfig;
+        this.renderDashboard();
+        
+        // Show configuration modal for the cluster
+        this.showClusterConfigModal(clusterId, clusterConfig);
+        
+        this.updateStatus(`${layout} cluster added`, 'ok');
+    }
+
+    getNextGaugeName() {
+        const existingGauges = Object.keys(this.currentConfig.gauges || {});
+        const baseNames = ['speedometer', 'tachometer', 'fuel', 'temp', 'oil', 'boost', 'voltage', 'custom'];
+        
+        for (const baseName of baseNames) {
+            if (!existingGauges.includes(baseName)) {
+                return baseName;
+            }
+        }
+        
+        // If all base names are taken, create numbered custom gauges
+        let counter = 1;
+        while (existingGauges.includes(`custom${counter}`)) {
+            counter++;
+        }
+        return `custom${counter}`;
+    }
+
+    showConfigModal(gaugeId) {
+        console.log('🔧 showConfigModal called for gauge:', gaugeId);
+        console.log('🔧 Available gauge IDs in config:', Object.keys(this.currentConfig.gauges || {}));
+        console.log('🔧 Full current config:', this.currentConfig);
+        
+        this.currentEditingGauge = gaugeId;
+        const gaugeConfig = this.currentConfig.gauges[gaugeId];
+        
+        console.log('🔧 Found gauge config:', gaugeConfig);
+        
+        if (!gaugeConfig) {
+            console.error('No gauge config found for:', gaugeId);
+            console.log('Available gauges:', this.currentConfig.gauges);
+            return;
+        }
+
+        const modal = document.getElementById('config-modal');
+        const form = document.getElementById('gauge-config-form');
+        
+        console.log('🔧 Modal element:', modal, 'Form element:', form);
+        
+        // Generate configuration form based on layout
+        form.innerHTML = this.generateConfigForm(gaugeId, gaugeConfig);
+        
+        modal.style.display = 'block';
+        console.log('🔧 Modal should now be visible');
+    }
+
+    generateConfigForm(gaugeId, gaugeConfig) {
+        console.log('🔧 generateConfigForm called with:', gaugeId, gaugeConfig);
+        
+        // Check if this is a legacy individual gauge or new cluster format
+        const isLegacyFormat = !gaugeConfig.layout && !gaugeConfig.gauges && gaugeConfig.name;
+        
+        if (isLegacyFormat) {
+            console.log('🔧 Using legacy format for individual gauge');
+            // For legacy individual gauges, treat them as single layout
+            let formHTML = `
+                <div class="form-section">
+                    <h4>Individual Gauge Configuration</h4>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label>Layout:</label>
+                            <span class="layout-display">Single Gauge</span>
+                        </div>
+                        <div class="form-group">
+                            <label>Size:</label>
+                            <span class="size-display">${gaugeConfig.size || '5'}" gauge</span>
+                        </div>
+                    </div>
+                </div>
+            `;
+            
+            // Generate form for the single gauge using the legacy data directly
+            formHTML += this.generateSingleGaugeForm(1, gaugeConfig);
+            return formHTML;
+        } else {
+            console.log('🔧 Using new cluster format');
+            // New cluster format
+            const gaugeCount = this.getGaugeCountForLayout(gaugeConfig.layout || 'single');
+            let formHTML = `
+                <div class="form-section">
+                    <h4>Cluster Configuration</h4>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label>Layout:</label>
+                            <span class="layout-display">${this.getLayoutName(gaugeConfig.layout)}</span>
+                        </div>
+                        <div class="form-group">
+                            <label>Size:</label>
+                            <span class="size-display">${gaugeConfig.size || '5'}" gauges</span>
+                        </div>
+                    </div>
+                </div>
+            `;
+
+            for (let i = 0; i < gaugeCount; i++) {
+                const gaugeData = gaugeConfig[`gauge${i + 1}`] || {};
+                formHTML += this.generateSingleGaugeForm(i + 1, gaugeData);
+            }
+
+            return formHTML;
+        }
+    }
+
+    generatePinOptions(selectedPin = '') {
+        const pins = [
+            '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13',
+            'A0', 'A1', 'A2', 'A3', 'A4', 'A5'
+        ];
+        
+        return pins.map(pin => 
+            `<option value="${pin}" ${pin === selectedPin ? 'selected' : ''}>${pin}</option>`
+        ).join('');
+    }
+
+    generateSingleGaugeForm(gaugeNumber, gaugeData) {
+        let availablePids = '<option value="">Select PID...</option>';
+        if (this.pidDatabase && this.pidDatabase.pids) {
+            availablePids += Object.entries(this.pidDatabase.pids).map(([pid, info]) => 
+                `<option value="${pid}" ${gaugeData.pid === pid ? 'selected' : ''}>${pid} - ${info.name || 'Unknown'}</option>`
+            ).join('');
+        }
+
+        return `
+            <div class="form-section">
+                <h4>Gauge ${gaugeNumber}</h4>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label>Name:</label>
+                        <input type="text" data-field="gauge${gaugeNumber}.name" value="${gaugeData.name || ''}" placeholder="Gauge name">
+                    </div>
+                    <div class="form-group">
+                        <label>PID:</label>
+                        <select data-field="gauge${gaugeNumber}.pid">
+                            <option value="">Select PID...</option>
+                            ${availablePids}
+                        </select>
+                    </div>
+                </div>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label>Unit:</label>
+                        <input type="text" data-field="gauge${gaugeNumber}.unit" value="${gaugeData.unit || ''}" placeholder="Unit">
+                    </div>
+                    <div class="form-group">
+                        <label>Min Value:</label>
+                        <input type="number" data-field="gauge${gaugeNumber}.minValue" value="${gaugeData.minValue || 0}">
+                    </div>
+                </div>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label>Max Value:</label>
+                        <input type="number" data-field="gauge${gaugeNumber}.maxValue" value="${gaugeData.maxValue || 100}">
+                    </div>
+                    <div class="form-group">
+                        <!-- Spacer -->
+                    </div>
+                </div>
+                <div class="form-section">
+                    <h5>Pin Configuration (Direct Stepper Drive)</h5>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label>A1 Pin (Coil A):</label>
+                            <select data-field="gauge${gaugeNumber}.pins.a1" class="pin-select">
+                                <option value="">Select Pin...</option>
+                                ${this.generatePinOptions(gaugeData.pins?.a1)}
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label>A2 Pin (Coil A):</label>
+                            <select data-field="gauge${gaugeNumber}.pins.a2" class="pin-select">
+                                <option value="">Select Pin...</option>
+                                ${this.generatePinOptions(gaugeData.pins?.a2)}
+                            </select>
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label>B1 Pin (Coil B):</label>
+                            <select data-field="gauge${gaugeNumber}.pins.b1" class="pin-select">
+                                <option value="">Select Pin...</option>
+                                ${this.generatePinOptions(gaugeData.pins?.b1)}
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label>B2 Pin (Coil B):</label>
+                            <select data-field="gauge${gaugeNumber}.pins.b2" class="pin-select">
+                                <option value="">Select Pin...</option>
+                                ${this.generatePinOptions(gaugeData.pins?.b2)}
+                            </select>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        `;
+    }
+
+    getLayoutName(layout) {
+        const names = {
+            'single': 'Single Gauge',
+            'double-horizontal': 'Double Horizontal',
+            'double-vertical': 'Double Vertical',
+            'quad': 'Quad Layout'
+        };
+        return names[layout] || 'Single Gauge';
+    }
+
+    saveGaugeConfiguration() {
+        // Handle cluster configuration
+        if (this.currentEditingCluster) {
+            const clusterConfig = this.currentConfig.gauges[this.currentEditingCluster];
+            if (!clusterConfig) return;
+
+            // Update each gauge in the cluster
+            const form = document.getElementById('gauge-config-form');
+            const inputs = form.querySelectorAll('input, select');
+            
+            inputs.forEach(input => {
+                const gaugeKey = input.dataset.gaugeKey;
+                if (!gaugeKey) return;
+                
+                const gaugeConfig = clusterConfig.gauges[gaugeKey];
+                if (!gaugeConfig) return;
+                
+                // Update based on input ID pattern
+                const inputId = input.id;
+                if (inputId.includes('gauge-name')) {
+                    gaugeConfig.name = input.value;
+                } else if (inputId.includes('gauge-pid')) {
+                    gaugeConfig.pid = input.value;
+                } else if (inputId.includes('gauge-unit')) {
+                    gaugeConfig.unit = input.value;
+                } else if (inputId.includes('gauge-min')) {
+                    gaugeConfig.minValue = parseFloat(input.value) || 0;
+                } else if (inputId.includes('gauge-max')) {
+                    gaugeConfig.maxValue = parseFloat(input.value) || 100;
+                } else if (inputId.includes('gauge-enabled')) {
+                    gaugeConfig.enabled = input.checked;
+                } else if (inputId.includes('gauge-pin-a1')) {
+                    if (!gaugeConfig.pins) gaugeConfig.pins = {};
+                    gaugeConfig.pins.a1 = input.value || null;
+                } else if (inputId.includes('gauge-pin-a2')) {
+                    if (!gaugeConfig.pins) gaugeConfig.pins = {};
+                    gaugeConfig.pins.a2 = input.value || null;
+                } else if (inputId.includes('gauge-pin-b1')) {
+                    if (!gaugeConfig.pins) gaugeConfig.pins = {};
+                    gaugeConfig.pins.b1 = input.value || null;
+                } else if (inputId.includes('gauge-pin-b2')) {
+                    if (!gaugeConfig.pins) gaugeConfig.pins = {};
+                    gaugeConfig.pins.b2 = input.value || null;
+                }
+            });
+            
+            this.currentEditingCluster = null;
+        } else {
+            // Handle legacy individual gauge and multi-gauge configuration
+            if (this.currentEditingGauges && this.currentEditingGauges.length > 1) {
+                this.currentEditingGauges.forEach((gaugeId, index) => {
+                    const gaugeConfig = this.currentConfig.gauges[gaugeId];
+                    if (!gaugeConfig) return;
+
+                    // Get form values for this gauge
+                    const name = document.getElementById(`gauge-name-${index}`)?.value || '';
+                    const pid = document.getElementById(`gauge-pid-${index}`)?.value || '';
+                    const unit = document.getElementById(`gauge-unit-${index}`)?.value || '';
+                    const minValue = parseFloat(document.getElementById(`gauge-min-${index}`)?.value || 0);
+                    const maxValue = parseFloat(document.getElementById(`gauge-max-${index}`)?.value || 100);
+                    const enabled = document.getElementById(`gauge-enabled-${index}`)?.checked || false;
+
+                    // Get pin values
+                    const pinA1 = document.getElementById(`gauge-pin-a1-${index}`)?.value || null;
+                    const pinA2 = document.getElementById(`gauge-pin-a2-${index}`)?.value || null;
+                    const pinB1 = document.getElementById(`gauge-pin-b1-${index}`)?.value || null;
+                    const pinB2 = document.getElementById(`gauge-pin-b2-${index}`)?.value || null;
+
+                    // Update gauge configuration
+                    gaugeConfig.name = name;
+                    gaugeConfig.pid = pid;
+                    gaugeConfig.unit = unit;
+                    gaugeConfig.minValue = minValue;
+                    gaugeConfig.maxValue = maxValue;
+                    gaugeConfig.enabled = enabled;
+                    
+                    // Update pins
+                    if (!gaugeConfig.pins) gaugeConfig.pins = {};
+                    gaugeConfig.pins.a1 = pinA1;
+                    gaugeConfig.pins.a2 = pinA2;
+                    gaugeConfig.pins.b1 = pinB1;
+                    gaugeConfig.pins.b2 = pinB2;
+                });
+                
+                this.currentEditingGauges = null;
+                this.currentEditingLayout = null;
+            } else {
+                // Handle single gauge configuration
+                if (!this.currentEditingGauge) return;
+
+                const gaugeConfig = this.currentConfig.gauges[this.currentEditingGauge];
+                if (!gaugeConfig) return;
+
+                // Get form values
+                const name = document.getElementById('gauge-name')?.value || '';
+                const pid = document.getElementById('gauge-pid')?.value || '';
+                const unit = document.getElementById('gauge-unit')?.value || '';
+                const minValue = parseFloat(document.getElementById('gauge-min')?.value || 0);
+                const maxValue = parseFloat(document.getElementById('gauge-max')?.value || 100);
+                const enabled = document.getElementById('gauge-enabled')?.checked || false;
+
+                // Get pin values
+                const pinA1 = document.getElementById('gauge-pin-a1')?.value || null;
+                const pinA2 = document.getElementById('gauge-pin-a2')?.value || null;
+                const pinB1 = document.getElementById('gauge-pin-b1')?.value || null;
+                const pinB2 = document.getElementById('gauge-pin-b2')?.value || null;
+
+                // Update gauge configuration
+                gaugeConfig.name = name;
+                gaugeConfig.pid = pid;
+                gaugeConfig.unit = unit;
+                gaugeConfig.minValue = minValue;
+                gaugeConfig.maxValue = maxValue;
+                gaugeConfig.enabled = enabled;
+                
+                // Update pins
+                if (!gaugeConfig.pins) gaugeConfig.pins = {};
+                gaugeConfig.pins.a1 = pinA1;
+                gaugeConfig.pins.a2 = pinA2;
+                gaugeConfig.pins.b1 = pinB1;
+                gaugeConfig.pins.b2 = pinB2;
+            }
+        }
+
+        this.markUnsavedChanges();
+        this.renderDashboard();
+        this.updateStatus('Configuration updated (unsaved)', 'warning');
+    }
+
+    async deleteCurrentCluster() {
+        if (this.currentEditingCluster) {
+            // Delete cluster
+            delete this.currentConfig.gauges[this.currentEditingCluster];
+            this.currentEditingCluster = null;
+            this.markUnsavedChanges();
+            this.updateStatus('Cluster deleted (unsaved)', 'warning');
+        } else if (this.currentEditingGauge) {
+            // Delete individual gauge
+            delete this.currentConfig.gauges[this.currentEditingGauge];
+            this.currentEditingGauge = null;
+            this.markUnsavedChanges();
+            this.updateStatus('Gauge deleted (unsaved)', 'warning');
+        }
+        
+        // Don't auto-save - let user save explicitly
+        this.renderDashboard();
+    }
+
+    clearDashboard() {
+        if (confirm('Are you sure you want to clear all gauges from the dashboard?')) {
+            this.currentConfig.gauges = {};
+            this.markUnsavedChanges();
+            this.renderDashboard();
+            this.updateStatus('Dashboard cleared (unsaved)', 'warning');
+        }
+    }
+
+    setupDragAndDrop() {
+        // Remove existing event listeners to prevent duplicates
+        const dashboard = document.getElementById('dashboard-container');
+        const existingListeners = dashboard.cloneNode(true);
+        dashboard.parentNode.replaceChild(existingListeners, dashboard);
+        const newDashboard = document.getElementById('dashboard-container');
+        
+        const clusters = document.querySelectorAll('.gauge-cluster');
+        console.log('Setting up drag-and-drop for', clusters.length, 'clusters');
+        
+        clusters.forEach(cluster => {
+            cluster.draggable = true;
+            
+            cluster.addEventListener('dragstart', (e) => {
+                cluster.classList.add('dragging');
+                e.dataTransfer.setData('text/plain', cluster.dataset.gaugeId);
+                console.log('Drag started for gauge:', cluster.dataset.gaugeId);
+            });
+
+            cluster.addEventListener('dragend', (e) => {
+                cluster.classList.remove('dragging');
+                console.log('Drag ended for gauge:', cluster.dataset.gaugeId);
+            });
+        });
+
+        newDashboard.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            newDashboard.classList.add('drag-over');
+        });
+
+        newDashboard.addEventListener('dragleave', (e) => {
+            if (!newDashboard.contains(e.relatedTarget)) {
+                newDashboard.classList.remove('drag-over');
+            }
+        });
+
+        newDashboard.addEventListener('drop', (e) => {
+            e.preventDefault();
+            newDashboard.classList.remove('drag-over');
+            
+            const gaugeId = e.dataTransfer.getData('text/plain');
+            const cluster = document.querySelector(`[data-gauge-id="${gaugeId}"]`);
+            
+            console.log('Drop event for gauge:', gaugeId, 'cluster found:', !!cluster);
+            
+            if (cluster && this.currentConfig.gauges[gaugeId]) {
+                const rect = newDashboard.getBoundingClientRect();
+                const x = e.clientX - rect.left - cluster.offsetWidth / 2;
+                const y = e.clientY - rect.top - cluster.offsetHeight / 2;
+                
+                console.log('Updating position to:', { x, y });
+                
+                // Update position in config
+                if (!this.currentConfig.gauges[gaugeId].position) {
+                    this.currentConfig.gauges[gaugeId].position = {};
+                }
+                this.currentConfig.gauges[gaugeId].position.x = Math.max(0, x);
+                this.currentConfig.gauges[gaugeId].position.y = Math.max(0, y);
+                
+                // Update visual position
+                cluster.style.left = Math.max(0, x) + 'px';
+                cluster.style.top = Math.max(0, y) + 'px';
+                
+                this.markUnsavedChanges();
+                this.updateStatus('Gauge position updated (unsaved)', 'warning');
+            }
         });
     }
 
@@ -393,15 +2014,29 @@ class GoblinGaugeConfig {
         card.className = 'gauge-card';
         card.dataset.gaugeId = gaugeId;
 
-        const availablePids = Object.entries(this.pidDatabase).map(([pid, info]) => 
-            `<option value="${pid}" ${gaugeConfig.pid === pid ? 'selected' : ''}>${pid} - ${info.name}</option>`
-        ).join('');
+        try {
+            // Create PID options safely
+            let availablePids = '';
+            if (this.pidDatabase && this.pidDatabase.pids && typeof this.pidDatabase.pids === 'object') {
+                try {
+                    availablePids = Object.entries(this.pidDatabase.pids).map(([pid, info]) => {
+                        const selected = gaugeConfig.pid === pid ? 'selected' : '';
+                        const name = (info && info.name) ? info.name : 'Unknown';
+                        return `<option value="${pid}" ${selected}>${pid} - ${name}</option>`;
+                    }).join('');
+                } catch (pidError) {
+                    console.error('Error creating PID options:', pidError);
+                    availablePids = '<option value="">Error loading PIDs</option>';
+                }
+            } else {
+                availablePids = '<option value="">No PIDs loaded</option>';
+            }
 
-        const pinOptions = this.availablePins.map(pin => 
-            `<option value="${pin}">${pin}</option>`
-        ).join('');
+            const pinOptions = this.availablePins.map(pin => 
+                `<option value="${pin}">${pin}</option>`
+            ).join('');
 
-        card.innerHTML = `
+            card.innerHTML = `
             <div class="gauge-header">
                 <h3>${gaugeConfig.name || gaugeId}</h3>
                 <button class="btn btn-danger btn-sm remove-gauge" data-gauge-id="${gaugeId}">Remove</button>
@@ -413,12 +2048,12 @@ class GoblinGaugeConfig {
                         <input type="text" class="gauge-name" value="${gaugeConfig.name || ''}" data-field="name">
                     </div>
                     <div class="form-group">
-                        <label>Position:</label>
-                        <select class="gauge-position" data-field="position">
-                            <option value="left" ${gaugeConfig.position === 'left' ? 'selected' : ''}>Left</option>
-                            <option value="center" ${gaugeConfig.position === 'center' ? 'selected' : ''}>Center</option>
-                            <option value="right" ${gaugeConfig.position === 'right' ? 'selected' : ''}>Right</option>
-                        </select>
+                        <label>Position X:</label>
+                        <input type="number" class="gauge-position-x" value="${gaugeConfig.position?.x || 100}" data-field="position-x" min="0" step="10">
+                    </div>
+                    <div class="form-group">
+                        <label>Position Y:</label>
+                        <input type="number" class="gauge-position-y" value="${gaugeConfig.position?.y || 100}" data-field="position-y" min="0" step="10">
                     </div>
                 </div>
 
@@ -463,10 +2098,7 @@ class GoblinGaugeConfig {
                             ${availablePids}
                         </select>
                         <div class="pid-info">
-                            ${this.pidDatabase[gaugeConfig.pid] ? 
-                                `${this.pidDatabase[gaugeConfig.pid].description} (${this.pidDatabase[gaugeConfig.pid].unit})` : 
-                                'Select a PID to see description'
-                            }
+                            Select a PID to see description
                         </div>
                     </div>
                 </div>
@@ -490,6 +2122,10 @@ class GoblinGaugeConfig {
                 </div>
             </div>
         `;
+        } catch (error) {
+            console.error('Error setting card innerHTML:', error);
+            card.innerHTML = '<div class="error">Error creating gauge card</div>';
+        }
 
         // Set current pin values for X27 4-pin configuration
         const a1Pin = card.querySelector('.a1-pin');
@@ -497,34 +2133,58 @@ class GoblinGaugeConfig {
         const b1Pin = card.querySelector('.b1-pin');
         const b2Pin = card.querySelector('.b2-pin');
         
-        a1Pin.value = gaugeConfig.pins?.a1 || '';
-        a2Pin.value = gaugeConfig.pins?.a2 || '';
-        b1Pin.value = gaugeConfig.pins?.b1 || '';
-        b2Pin.value = gaugeConfig.pins?.b2 || '';
+        if (a1Pin) a1Pin.value = gaugeConfig.pins?.a1 || '';
+        if (a2Pin) a2Pin.value = gaugeConfig.pins?.a2 || '';
+        if (b1Pin) b1Pin.value = gaugeConfig.pins?.b1 || '';
+        if (b2Pin) b2Pin.value = gaugeConfig.pins?.b2 || '';
 
         // Add event listeners
         card.addEventListener('change', (e) => {
-            if (e.target.matches('.gauge-name, .gauge-position, .gauge-pid, .gauge-unit, .gauge-min, .gauge-max, .a1-pin, .a2-pin, .b1-pin, .b2-pin')) {
+            if (e.target.matches('.gauge-name, .gauge-position-x, .gauge-position-y, .gauge-pid, .gauge-unit, .gauge-min, .gauge-max, .a1-pin, .a2-pin, .b1-pin, .b2-pin')) {
                 this.updateGaugeConfig(gaugeId, e.target);
             }
         });
 
-        card.querySelector('.remove-gauge').addEventListener('click', () => {
-            this.removeGauge(gaugeId);
-        });
+        const removeButton = card.querySelector('.remove-gauge');
+        if (removeButton) {
+            removeButton.addEventListener('click', () => {
+                this.removeGauge(gaugeId);
+            });
+        }
 
         // PID change handler for info update
-        card.querySelector('.gauge-pid').addEventListener('change', (e) => {
-            const pidInfo = card.querySelector('.pid-info');
-            const pid = e.target.value;
-            if (pid && this.pidDatabase[pid]) {
-                pidInfo.textContent = `${this.pidDatabase[pid].description} (${this.pidDatabase[pid].unit})`;
-            } else {
-                pidInfo.textContent = 'Select a PID to see description';
+        const pidSelect = card.querySelector('.gauge-pid');
+        if (pidSelect) {
+            const updatePidInfo = () => {
+                const pidInfo = card.querySelector('.pid-info');
+                const pid = pidSelect.value;
+                if (pidInfo) {
+                    if (pid && this.pidDatabase && this.pidDatabase.pids && this.pidDatabase.pids[pid]) {
+                        const info = this.pidDatabase.pids[pid];
+                        pidInfo.textContent = `${info.description || 'No description'} (${info.unit || 'No unit'})`;
+                    } else {
+                        pidInfo.textContent = 'Select a PID to see description';
+                    }
+                }
+            };
+            
+            pidSelect.addEventListener('change', updatePidInfo);
+            
+            // Set initial PID info if there's a pre-selected PID
+            if (gaugeConfig.pid) {
+                pidSelect.value = gaugeConfig.pid;
+                updatePidInfo();
             }
-        });
+        }
 
         return card;
+    } catch (error) {
+        console.error(`Error in createGaugeCard for ${gaugeId}:`, error);
+        // Return a simple error card
+        const errorCard = document.createElement('div');
+        errorCard.className = 'gauge-card error';
+        errorCard.innerHTML = `<div class="error">Error creating gauge ${gaugeId}: ${error.message}</div>`;
+        return errorCard;
     }
 
     updateGaugeConfig(gaugeId, element) {
@@ -533,7 +2193,20 @@ class GoblinGaugeConfig {
         const field = element.dataset.field;
         let value = element.type === 'number' ? parseFloat(element.value) : element.value;
 
-        if (field.includes('.')) {
+        // Handle position coordinates specially
+        if (field === 'position-x' || field === 'position-y') {
+            if (!this.currentConfig.gauges[gaugeId].position) {
+                this.currentConfig.gauges[gaugeId].position = {};
+            }
+            const coordinate = field === 'position-x' ? 'x' : 'y';
+            this.currentConfig.gauges[gaugeId].position[coordinate] = value;
+            
+            // Update visual position immediately
+            const cluster = document.querySelector(`[data-gauge-id="${gaugeId}"]`);
+            if (cluster) {
+                cluster.style[field === 'position-x' ? 'left' : 'top'] = value + 'px';
+            }
+        } else if (field.includes('.')) {
             const [parent, child] = field.split('.');
             if (!this.currentConfig.gauges[gaugeId][parent]) {
                 this.currentConfig.gauges[gaugeId][parent] = {};
@@ -543,7 +2216,8 @@ class GoblinGaugeConfig {
             this.currentConfig.gauges[gaugeId][field] = value;
         }
 
-        this.updateStatus('Configuration modified', 'warning');
+        this.markUnsavedChanges();
+        this.updateStatus('Configuration modified (unsaved)', 'warning');
     }
 
     addGauge() {
@@ -557,20 +2231,25 @@ class GoblinGaugeConfig {
             minValue: 0,
             maxValue: 100,
             pins: { a1: '', a2: '', b1: '', b2: '' },
-            position: 'left'
+            position: { x: 100, y: 100 }
         };
 
-        this.renderGauges();
-        this.updateStatus('Gauge added', 'ok');
+        this.markUnsavedChanges();
+        this.renderDashboard();
+        this.updateStatus('Gauge added (unsaved)', 'warning');
     }
 
-    removeGauge(gaugeId) {
+    async removeGauge(gaugeId) {
         if (!this.currentConfig || !this.currentConfig.gauges) return;
         
         if (confirm(`Are you sure you want to remove the ${this.currentConfig.gauges[gaugeId]?.name || gaugeId} gauge?`)) {
             delete this.currentConfig.gauges[gaugeId];
-            this.renderGauges();
-            this.updateStatus('Gauge removed', 'ok');
+            
+            // Mark as unsaved but don't auto-save
+            this.markUnsavedChanges();
+            
+            this.renderDashboard();
+            this.updateStatus('Gauge removed (unsaved)', 'warning');
         }
     }
 
@@ -640,16 +2319,28 @@ class GoblinGaugeConfig {
     }
 
     async saveConfiguration() {
+        console.log('💾 saveConfiguration called with:', {
+            currentConfig: this.currentConfig,
+            currentFilePath: this.currentFilePath
+        });
+        
         const result = await ipcRenderer.invoke('save-config', {
             config: this.currentConfig,
             filePath: this.currentFilePath
         });
 
+        console.log('💾 Save result:', result);
+        
         if (result.success) {
             this.currentFilePath = result.filePath;
+            this.markChangesSaved(); // Mark as saved
+            this.updateCurrentFile(); // Update the file name display
             this.updateStatus(`Configuration saved: ${result.filePath}`, 'ok');
+            console.log('💾 ✅ Configuration saved successfully');
         } else {
             this.updateStatus(`Save failed: ${result.error}`, 'error');
+            console.error('Save failed:', result.error);
+            throw new Error(`Save failed: ${result.error}`);
         }
     }
 
@@ -661,19 +2352,338 @@ class GoblinGaugeConfig {
 
         if (result.success) {
             this.currentFilePath = result.filePath;
+            this.updateCurrentFile(); // Update the file name display
             this.updateStatus(`Configuration saved as: ${result.filePath}`, 'ok');
         } else {
             this.updateStatus(`Save failed: ${result.error}`, 'error');
         }
     }
 
+    populatePidDropdowns() {
+        // Update any existing PID dropdowns in the gauge modals
+        const pidSelects = document.querySelectorAll('select[class*="gauge-pid"], select[data-field="pid"]');
+        console.log('Found PID dropdowns:', pidSelects.length);
+        
+        pidSelects.forEach(select => {
+            const currentValue = select.value;
+            let options = '<option value="">Select PID</option>';
+            
+            if (this.pidDatabase && this.pidDatabase.pids) {
+                options += Object.entries(this.pidDatabase.pids).map(([pid, info]) => {
+                    const selected = pid === currentValue ? 'selected' : '';
+                    const name = info.name || 'Unknown';
+                    return `<option value="${pid}" ${selected}>${pid} - ${name}</option>`;
+                }).join('');
+            }
+            
+            select.innerHTML = options;
+        });
+        
+        // Also regenerate any currently visible gauge cards
+        this.renderDashboard();
+    }
+
+    // PID Database Management Methods
+    setupPidManagement() {
+        // PID control button handlers
+        document.getElementById('add-pid').addEventListener('click', () => this.showPidModal());
+        document.getElementById('import-pids').addEventListener('click', () => this.importPids());
+        document.getElementById('export-pids').addEventListener('click', () => this.exportPids());
+        document.getElementById('pid-search').addEventListener('input', (e) => this.filterPidTable(e.target.value));
+        
+        // PID modal handlers
+        const pidModal = document.getElementById('pid-modal');
+        const pidForm = document.getElementById('pid-form');
+        
+        pidModal.querySelector('.close').addEventListener('click', () => this.hidePidModal());
+        document.getElementById('pid-cancel').addEventListener('click', () => this.hidePidModal());
+        document.getElementById('pid-save').addEventListener('click', () => this.savePid());
+        document.getElementById('pid-delete').addEventListener('click', () => this.deletePid());
+        
+        // Initial PID table population
+        this.refreshPidTable();
+    }
+
+    showPidModal(pidCode = null) {
+        const modal = document.getElementById('pid-modal');
+        const title = document.getElementById('pid-modal-title');
+        const deleteBtn = document.getElementById('pid-delete');
+        const form = document.getElementById('pid-form');
+        
+        // Reset form
+        form.reset();
+        
+        if (pidCode) {
+            // Edit mode
+            title.textContent = 'Edit PID';
+            deleteBtn.style.display = 'inline-block';
+            const pid = this.pidDatabase.pids[pidCode];
+            if (pid) {
+                document.getElementById('pid-code').value = pidCode;
+                document.getElementById('pid-name').value = pid.name || '';
+                document.getElementById('pid-description').value = pid.description || '';
+                document.getElementById('pid-unit').value = pid.unit || '';
+                document.getElementById('pid-formula').value = pid.formula || '';
+                document.getElementById('pid-min-value').value = pid.minValue || 0;
+                document.getElementById('pid-max-value').value = pid.maxValue || 100;
+                document.getElementById('pid-response-bytes').value = pid.responseBytes || 1;
+                document.getElementById('pid-update-rate').value = pid.updateRate || 'medium';
+                document.getElementById('pid-notes').value = pid.notes || '';
+            }
+            this.currentEditingPid = pidCode;
+        } else {
+            // Add mode
+            title.textContent = 'Add New PID';
+            deleteBtn.style.display = 'none';
+            this.currentEditingPid = null;
+        }
+        
+        modal.style.display = 'flex';
+    }
+
+    hidePidModal() {
+        document.getElementById('pid-modal').style.display = 'none';
+        this.currentEditingPid = null;
+    }
+
+    async savePid() {
+        const form = document.getElementById('pid-form');
+        if (!form.checkValidity()) {
+            form.reportValidity();
+            return;
+        }
+
+        const pidCode = document.getElementById('pid-code').value.toUpperCase();
+        const pidData = {
+            name: document.getElementById('pid-name').value,
+            description: document.getElementById('pid-description').value,
+            unit: document.getElementById('pid-unit').value,
+            formula: document.getElementById('pid-formula').value,
+            minValue: parseInt(document.getElementById('pid-min-value').value),
+            maxValue: parseInt(document.getElementById('pid-max-value').value),
+            responseBytes: parseInt(document.getElementById('pid-response-bytes').value),
+            updateRate: document.getElementById('pid-update-rate').value
+        };
+
+        const notes = document.getElementById('pid-notes').value;
+        if (notes) {
+            pidData.notes = notes;
+        }
+
+        // Update the PID database
+        if (!this.pidDatabase.pids) {
+            this.pidDatabase.pids = {};
+        }
+
+        this.pidDatabase.pids[pidCode] = pidData;
+
+        // Save to file
+        try {
+            const result = await ipcRenderer.invoke('save-pids', {
+                data: this.pidDatabase,
+                filePath: 'pids.yaml' // Always save to the main pids.yaml file
+            });
+
+            if (result.success) {
+                this.updateStatus('PID saved successfully', 'ok');
+                this.refreshPidTable();
+                this.hidePidModal();
+                this.populatePidDropdowns(); // Update gauge creation dropdowns
+            } else {
+                this.updateStatus(`Failed to save PID: ${result.error}`, 'error');
+            }
+        } catch (error) {
+            console.error('Error saving PID:', error);
+            this.updateStatus(`Error saving PID: ${error.message}`, 'error');
+        }
+    }
+
+    async deletePid() {
+        if (!this.currentEditingPid) return;
+
+        const confirmed = confirm(`Are you sure you want to delete PID ${this.currentEditingPid}?`);
+        if (!confirmed) return;
+
+        delete this.pidDatabase.pids[this.currentEditingPid];
+
+        try {
+            const result = await ipcRenderer.invoke('save-pids', {
+                data: this.pidDatabase,
+                filePath: 'pids.yaml'
+            });
+
+            if (result.success) {
+                this.updateStatus('PID deleted successfully', 'ok');
+                this.refreshPidTable();
+                this.hidePidModal();
+                this.populatePidDropdowns();
+            } else {
+                this.updateStatus(`Failed to delete PID: ${result.error}`, 'error');
+            }
+        } catch (error) {
+            console.error('Error deleting PID:', error);
+            this.updateStatus(`Error deleting PID: ${error.message}`, 'error');
+        }
+    }
+
+    refreshPidTable(filter = '') {
+        const tableBody = document.getElementById('pid-table-body');
+        
+        if (!this.pidDatabase || !this.pidDatabase.pids) {
+            tableBody.innerHTML = '<tr><td colspan="8" class="empty-state"><h3>No PIDs Available</h3><p>Click "Add New PID" to get started.</p></td></tr>';
+            return;
+        }
+
+        const pids = this.pidDatabase.pids;
+        const pidCodes = Object.keys(pids).sort();
+        
+        let filteredPids = pidCodes;
+        if (filter) {
+            const lowerFilter = filter.toLowerCase();
+            filteredPids = pidCodes.filter(code => {
+                const pid = pids[code];
+                return code.toLowerCase().includes(lowerFilter) ||
+                       (pid.name && pid.name.toLowerCase().includes(lowerFilter)) ||
+                       (pid.description && pid.description.toLowerCase().includes(lowerFilter));
+            });
+        }
+
+        if (filteredPids.length === 0) {
+            tableBody.innerHTML = '<tr><td colspan="8" class="empty-state"><h3>No Matching PIDs</h3><p>Try adjusting your search terms.</p></td></tr>';
+            return;
+        }
+
+        tableBody.innerHTML = filteredPids.map(code => {
+            const pid = pids[code];
+            return `
+                <tr>
+                    <td><span class="pid-code">${code}</span></td>
+                    <td>${pid.name || 'N/A'}</td>
+                    <td>${pid.description || 'N/A'}</td>
+                    <td>${pid.unit || 'N/A'}</td>
+                    <td>${pid.minValue !== undefined ? pid.minValue : 'N/A'}</td>
+                    <td>${pid.maxValue !== undefined ? pid.maxValue : 'N/A'}</td>
+                    <td>${pid.updateRate || 'N/A'}</td>
+                    <td class="pid-actions">
+                        <button class="btn-small btn-edit" onclick="app.showPidModal('${code}')">Edit</button>
+                        <button class="btn-small btn-delete-small" onclick="app.deletePidConfirm('${code}')">Delete</button>
+                    </td>
+                </tr>
+            `;
+        }).join('');
+    }
+
+    filterPidTable(searchTerm) {
+        this.refreshPidTable(searchTerm);
+    }
+
+    async deletePidConfirm(pidCode) {
+        const confirmed = confirm(`Are you sure you want to delete PID ${pidCode}?`);
+        if (!confirmed) return;
+
+        delete this.pidDatabase.pids[pidCode];
+
+        try {
+            const result = await ipcRenderer.invoke('save-pids', {
+                data: this.pidDatabase,
+                filePath: 'pids.yaml'
+            });
+
+            if (result.success) {
+                this.updateStatus('PID deleted successfully', 'ok');
+                this.refreshPidTable();
+                this.populatePidDropdowns();
+            } else {
+                this.updateStatus(`Failed to delete PID: ${result.error}`, 'error');
+            }
+        } catch (error) {
+            console.error('Error deleting PID:', error);
+            this.updateStatus(`Error deleting PID: ${error.message}`, 'error');
+        }
+    }
+
+    async importPids() {
+        try {
+            const result = await ipcRenderer.invoke('import-pids');
+            if (result.success) {
+                this.pidDatabase = result.data;
+                this.refreshPidTable();
+                this.populatePidDropdowns();
+                this.updateStatus('PIDs imported successfully', 'ok');
+            } else if (!result.cancelled) {
+                this.updateStatus(`Import failed: ${result.error}`, 'error');
+            }
+        } catch (error) {
+            console.error('Error importing PIDs:', error);
+            this.updateStatus(`Error importing PIDs: ${error.message}`, 'error');
+        }
+    }
+
+    async exportPids() {
+        try {
+            const result = await ipcRenderer.invoke('export-pids', this.pidDatabase);
+            if (result.success) {
+                this.updateStatus('PIDs exported successfully', 'ok');
+            } else if (!result.cancelled) {
+                this.updateStatus(`Export failed: ${result.error}`, 'error');
+            }
+        } catch (error) {
+            console.error('Error exporting PIDs:', error);
+            this.updateStatus(`Error exporting PIDs: ${error.message}`, 'error');
+        }
+    }
+
     updateStatus(message, type) {
-        const statusElement = document.getElementById('file-status');
+        const statusElement = document.getElementById('status-message');
+        if (!statusElement) {
+            // Try again after a short delay if element not found
+            setTimeout(() => this.updateStatus(message, type), 100);
+            return;
+        }
         statusElement.innerHTML = `<span class="status-indicator status-${type}"></span>${message}`;
+    }
+
+    updateCurrentFile() {
+        const currentFileElement = document.getElementById('current-file-name');
+        if (!currentFileElement) {
+            return;
+        }
+        
+        if (this.currentFilePath) {
+            currentFileElement.textContent = this.currentFilePath;
+        } else {
+            currentFileElement.textContent = 'No file selected';
+        }
     }
 }
 
 // Initialize the application
+let app; // Global reference for onclick handlers
 document.addEventListener('DOMContentLoaded', () => {
-    new GoblinGaugeConfig();
+    app = new GaugeForgeConfig();
+    
+    // Global event delegation for control buttons
+    document.addEventListener('click', async (e) => {
+        // Check if clicked element is a control button
+        if (e.target.classList.contains('control-btn')) {
+            e.preventDefault();
+            e.stopPropagation();
+            e.stopImmediatePropagation();
+            
+            const action = e.target.dataset.action;
+            const gaugeId = e.target.dataset.gaugeId;
+            
+            if (action === 'edit') {
+                app.showConfigModal(gaugeId);
+            } else if (action === 'delete') {
+                if (confirm('Delete this gauge?')) {
+                    try {
+                        await app.deleteGaugeCluster(gaugeId);
+                    } catch (error) {
+                        console.error('Error in deleteGaugeCluster:', error);
+                    }
+                }
+            }
+        }
+    });
 });

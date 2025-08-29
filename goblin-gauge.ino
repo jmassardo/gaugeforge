@@ -1,5 +1,5 @@
 /*
- * Goblin Gauge - Arduino-based gauge cluster for DF Goblin
+ * GaugeForge - Arduino-based gauge cluster for DF Goblin
  * 
  * This project interfaces with the vehicle's OBD-II port to read PIDs
  * and controls X27 stepper motors directly for gauge cluster displays.
@@ -239,7 +239,7 @@ void setIlluminationColor(uint8_t red, uint8_t green, uint8_t blue) {
 
 void setup() {
   Serial.begin(9600);
-  Serial.println("Goblin Gauge Cluster - X27 Motor Control Initializing...");
+  Serial.println("GaugeForge Cluster - X27 Motor Control Initializing...");
   
   // Initialize default gauge configurations
   initializeDefaultGauges();
@@ -504,7 +504,7 @@ void handleSerialCommands() {
 }
 
 void printStatus() {
-  Serial.println("=== Goblin Gauge X27 Status ===");
+  Serial.println("=== GaugeForge X27 Status ===");
   Serial.print("Active Gauges: "); Serial.println(activeGauges);
   Serial.println("Motor Type: X27 Automotive Stepper (4-pin direct drive)");
   Serial.print("Max Angle: "); Serial.print(X27_MAX_ANGLE); Serial.println("°");
