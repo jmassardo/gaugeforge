@@ -73,7 +73,7 @@ struct X27StepperConfig {
 
 // Configurable gauge array (supports up to MAX_GAUGES)
 X27StepperConfig gauges[MAX_GAUGES];
-uint8_t activeGauges = 3;  // Current number of active gauges
+uint8_t activeGauges = 7;  // Updated to match config.yaml (7 defined gauges)
 
 // PID Definitions for GM vehicles (Chevrolet Cobalt)
 struct PIDConfig {
@@ -85,20 +85,20 @@ struct PIDConfig {
   uint8_t associatedGaugeIndex;  // Index into gauges array
 };
 
-// Common GM PIDs (full set for 12 gauge support)
+// Common GM PIDs (updated to match config.yaml)
 PIDConfig pidConfigs[] = {
-  {"010D", "Vehicle Speed", 0, 150, 1, 0},      // MPH -> Gauge 0 (Speedometer)
-  {"010C", "Engine RPM", 0, 6000, 2, 1},       // RPM -> Gauge 1 (Tachometer)
-  {"012F", "Fuel Level", 0, 100, 1, 2},        // Percentage -> Gauge 2 (Fuel)
+  {"010D", "Vehicle Speed", 0, 160, 1, 0},      // MPH -> Gauge 0 (Speedometer)
+  {"010C", "Engine RPM", 0, 8000, 2, 1},       // RPM -> Gauge 1 (Tachometer) 
+  {"0105", "Coolant Temp", -40, 120, 1, 2},    // °C -> Gauge 2 (Coolant)
+  {"010B", "Intake MAP", 0, 255, 1, 3},        // kPa -> Gauge 3 (MAP)
+  {"0111", "Throttle Position", 0, 100, 1, 4}, // % -> Gauge 4 (TPS)
+  {"0110", "MAF Airflow", 0, 400, 2, 5},       // g/s -> Gauge 5 (MAF)
+  {"012F", "Fuel Level", 0, 100, 1, 6},        // % -> Gauge 6 (Fuel)
   // Additional PIDs for expanded gauge support
-  {"0105", "Coolant Temp", -40, 419, 1, 3},    // °F -> Gauge 3 (Coolant)
-  {"010F", "Intake Air Temp", -40, 419, 1, 4}, // °F -> Gauge 4 (Intake)
-  {"0143", "Absolute Load", 0, 25700, 2, 5},   // % -> Gauge 5 (Load)
-  {"0104", "Calculated Load", 0, 100, 1, 6},   // % -> Gauge 6 (Load %)
-  {"010B", "Intake MAP", 0, 255, 1, 7},        // kPa -> Gauge 7 (MAP)
-  {"0111", "Throttle Position", 0, 100, 1, 8}, // % -> Gauge 8 (TPS)
-  {"012C", "EGR Command", 0, 100, 1, 9},       // % -> Gauge 9 (EGR)
-  {"0149", "Accelerator Pos", 0, 100, 1, 10},  // % -> Gauge 10 (Accel)
+  {"010F", "Intake Air Temp", -40, 419, 1, 7}, // °F -> Gauge 7 (Intake)
+  {"0143", "Absolute Load", 0, 25700, 2, 8},   // % -> Gauge 8 (Load)
+  {"0104", "Calculated Load", 0, 100, 1, 9},   // % -> Gauge 9 (Load %)
+  {"012C", "EGR Command", 0, 100, 1, 10},      // % -> Gauge 10 (EGR)
   {"015C", "Engine Oil Temp", -40, 374, 1, 11} // °F -> Gauge 11 (Oil)
 };
 
@@ -106,17 +106,28 @@ const int NUM_PIDS = sizeof(pidConfigs) / sizeof(pidConfigs[0]);
 
 // Initialize default gauge pin assignments (Arduino Mega pin layout)
 void initializeDefaultGauges() {
-  // Gauge 0: Speedometer  
-  gauges[0] = {4, 5, 6, 7, 0, 0, 0, 0, false, 2000, true};      // Pins 4-7
+  // Gauge 0: Speedometer (updated to match config.yaml)
+  gauges[0] = {8, 9, 10, 11, 0, 0, 0, 0, false, 2000, true};      // Pins 8-11
   // Gauge 1: Tachometer
-  gauges[1] = {8, 9, 10, 11, 0, 0, 0, 0, false, 2000, true};    // Pins 8-11  
-  // Gauge 2: Fuel Gauge
-  gauges[2] = {12, 13, 22, 23, 0, 0, 0, 0, false, 2000, true};  // Pins 12-13, 22-23
+  gauges[1] = {12, 13, 14, 15, 0, 0, 0, 0, false, 2000, true};    // Pins 12-15  
+  // Gauge 2: Coolant Temperature
+  gauges[2] = {16, 17, 18, 19, 0, 0, 0, 0, false, 2000, true};    // Pins 16-19
+  // Gauge 3: MAP (Manifold Absolute Pressure)
+  gauges[3] = {20, 21, 22, 23, 0, 0, 0, 0, false, 2000, true};    // Pins 20-23
+  // Gauge 4: Throttle Position
+  gauges[4] = {32, 33, 34, 35, 0, 0, 0, 0, false, 2000, true};    // Pins 32-35
+  // Gauge 5: MAF Airflow
+  gauges[5] = {36, 37, 38, 39, 0, 0, 0, 0, false, 2000, true};    // Pins 36-39
+  // Gauge 6: Fuel Level
+  gauges[6] = {44, 45, 46, 47, 0, 0, 0, 0, false, 2000, true};    // Pins 44-47
   
-  // Initialize remaining gauges as disabled
-  for (uint8_t i = 3; i < MAX_GAUGES; i++) {
+  // Initialize remaining gauges as disabled (can be enabled via config)
+  for (uint8_t i = 7; i < MAX_GAUGES; i++) {
     gauges[i].enabled = false;
   }
+  
+  // Set active gauges to match config.yaml structure
+  activeGauges = 7;  // Updated to match defined gauges in config
 }
 
 // X27 Motor Control Functions
@@ -235,6 +246,47 @@ void setIlluminationColor(uint8_t red, uint8_t green, uint8_t blue) {
   
   // Update LEDs immediately
   updateIllumination();
+}
+
+// Load configuration that matches config.yaml structure
+void loadConfigurationFromYAML() {
+  Serial.println("=== Loading Configuration ===");
+  Serial.println("Applying settings from config.yaml structure...");
+  
+  // Apply gauge configurations to match config.yaml
+  activeGauges = 7;  // Number of defined gauges in config.yaml
+  
+  // Configure gauges based on config.yaml pin assignments
+  // Speedometer (gauge 0)
+  gauges[0] = {8, 9, 10, 11, 0, 0, 0, 0, false, 2000, true};
+  // Tachometer (gauge 1)  
+  gauges[1] = {12, 13, 14, 15, 0, 0, 0, 0, false, 2000, true};
+  // Coolant Temperature (gauge 2)
+  gauges[2] = {16, 17, 18, 19, 0, 0, 0, 0, false, 2000, true};
+  // MAP (gauge 3)
+  gauges[3] = {20, 21, 22, 23, 0, 0, 0, 0, false, 2000, true};
+  // Throttle Position (gauge 4)
+  gauges[4] = {32, 33, 34, 35, 0, 0, 0, 0, false, 2000, true};
+  // MAF Airflow (gauge 5)
+  gauges[5] = {36, 37, 38, 39, 0, 0, 0, 0, false, 2000, true};
+  // Fuel Level (gauge 6)
+  gauges[6] = {44, 45, 46, 47, 0, 0, 0, 0, false, 2000, true};
+  
+  // Disable remaining gauges
+  for (uint8_t i = 7; i < MAX_GAUGES; i++) {
+    gauges[i].enabled = false;
+  }
+  
+  Serial.print("Active Gauges: "); Serial.println(activeGauges);
+  Serial.println("Gauge Pin Assignments:");
+  Serial.println("  Speedometer: 8,9,10,11");
+  Serial.println("  Tachometer: 12,13,14,15");
+  Serial.println("  Coolant: 16,17,18,19");
+  Serial.println("  MAP: 20,21,22,23");
+  Serial.println("  Throttle: 32,33,34,35");
+  Serial.println("  MAF: 36,37,38,39");
+  Serial.println("  Fuel: 44,45,46,47");
+  Serial.println("Configuration loaded successfully!");
 }
 
 void setup() {
@@ -425,7 +477,13 @@ float parseOBDResponse(const char* command, String response) {
       int hexValue = strtol(response.substring(4, 6).c_str(), NULL, 16);
       return (hexValue * 100.0) / 255.0; // Percentage
     }
-  } else if (strcmp(command, "0105") == 0 || strcmp(command, "010F") == 0) { // Temperature PIDs (Coolant, Intake Air)
+  } else if (strcmp(command, "0105") == 0) { // Coolant Temperature
+    if (response.length() >= 6) {
+      int hexValue = strtol(response.substring(4, 6).c_str(), NULL, 16);
+      float celsius = (float)(hexValue - 40); // Convert raw value to Celsius
+      return celsius; // Return in Celsius as per config.yaml
+    }
+  } else if (strcmp(command, "010F") == 0) { // Intake Air Temperature
     if (response.length() >= 6) {
       int hexValue = strtol(response.substring(4, 6).c_str(), NULL, 16);
       float celsius = (float)(hexValue - 40); // Convert raw value to Celsius
@@ -436,6 +494,27 @@ float parseOBDResponse(const char* command, String response) {
       int hexValue = strtol(response.substring(4, 6).c_str(), NULL, 16);
       float celsius = (float)(hexValue - 40); // Convert raw value to Celsius
       return (celsius * 9.0 / 5.0) + 32.0; // Convert Celsius to Fahrenheit
+    }
+  } else if (strcmp(command, "010B") == 0) { // Intake MAP
+    if (response.length() >= 6) {
+      int hexValue = strtol(response.substring(4, 6).c_str(), NULL, 16);
+      return (float)hexValue; // MAP in kPa
+    }
+  } else if (strcmp(command, "0111") == 0) { // Throttle Position
+    if (response.length() >= 6) {
+      int hexValue = strtol(response.substring(4, 6).c_str(), NULL, 16);
+      return (hexValue * 100.0) / 255.0; // Percentage
+    }
+  } else if (strcmp(command, "0110") == 0) { // MAF Airflow
+    if (response.length() >= 8) {
+      int highByte = strtol(response.substring(4, 6).c_str(), NULL, 16);
+      int lowByte = strtol(response.substring(6, 8).c_str(), NULL, 16);
+      return ((highByte * 256) + lowByte) / 100.0; // MAF in g/s
+    }
+  } else if (strcmp(command, "0104") == 0) { // Calculated Engine Load
+    if (response.length() >= 6) {
+      int hexValue = strtol(response.substring(4, 6).c_str(), NULL, 16);
+      return (hexValue * 100.0) / 255.0; // Percentage
     }
   }
   
@@ -497,8 +576,17 @@ void handleSerialCommands() {
       handleConfigCommand(command);
     } else if (command.startsWith("RGB")) {
       handleRGBCommand(command);
+    } else if (command == "HELP") {
+      Serial.println("=== GaugeForge Commands ===");
+      Serial.println("STATUS - Show system status and gauge configuration");
+      Serial.println("TEST - Perform gauge self-test (sweep to max and back)");
+      Serial.println("CONFIG LIST - Show configuration commands");
+      Serial.println("CONFIG LOAD - Load settings matching config.yaml");
+      Serial.println("RGB LIST - Show RGB illumination commands");
+      Serial.println("HELP - Show this help menu");
+      Serial.println("==========================");
     } else {
-      Serial.println("Available commands: STATUS, TEST, CONFIG, RGB");
+      Serial.println("Unknown command. Type 'HELP' for available commands.");
     }
   }
 }
@@ -509,19 +597,45 @@ void printStatus() {
   Serial.println("Motor Type: X27 Automotive Stepper (4-pin direct drive)");
   Serial.print("Max Angle: "); Serial.print(X27_MAX_ANGLE); Serial.println("°");
   Serial.print("Steps per Revolution: "); Serial.println(X27_STEPS_PER_REVOLUTION);
+  Serial.println();
+  
+  Serial.println("=== Gauge Configuration (matching config.yaml) ===");
+  const char* gaugeNames[] = {"Speedometer", "Tachometer", "Coolant", "MAP", "Throttle", "MAF", "Fuel"};
+  const char* gaugePIDs[] = {"010D (Speed)", "010C (RPM)", "0105 (Coolant)", "010B (MAP)", "0111 (TPS)", "0110 (MAF)", "012F (Fuel)"};
   
   for (uint8_t i = 0; i < activeGauges; i++) {
     if (gauges[i].enabled) {
-      Serial.print("Gauge "); Serial.print(i); Serial.print(": ");
+      Serial.print("Gauge "); Serial.print(i); 
+      if (i < 7) {
+        Serial.print(" ("); Serial.print(gaugeNames[i]); Serial.print(")");
+      }
+      Serial.print(": ");
       Serial.print(gauges[i].currentPosition / X27_STEPS_PER_DEGREE); Serial.print("° ");
       Serial.print("(Pins "); Serial.print(gauges[i].pinA1); Serial.print(",");
       Serial.print(gauges[i].pinA2); Serial.print(",");
       Serial.print(gauges[i].pinB1); Serial.print(",");
       Serial.print(gauges[i].pinB2); Serial.print(")");
+      
+      if (i < 7) {
+        Serial.print(" - PID: "); Serial.print(gaugePIDs[i]);
+      }
+      
       Serial.print(gauges[i].moving ? " [MOVING]" : " [STOPPED]");
       Serial.println();
     }
   }
+  
+  Serial.println();
+  Serial.println("=== RGB Illumination ===");
+  Serial.print("Enabled: "); Serial.println(illumination.enabled ? "Yes" : "No");
+  Serial.print("RGB Pins: R="); Serial.print(RGB_RED_PIN);
+  Serial.print(" G="); Serial.print(RGB_GREEN_PIN);  
+  Serial.print(" B="); Serial.println(RGB_BLUE_PIN);
+  Serial.print("Current Color (R,G,B): ");
+  Serial.print(illumination.redValue); Serial.print(",");
+  Serial.print(illumination.greenValue); Serial.print(",");
+  Serial.println(illumination.blueValue);
+  
   Serial.println("===============================");
 }
 
@@ -545,12 +659,54 @@ void handleConfigCommand(String command) {
       Serial.print("Invalid gauge count. Range: 1-");
       Serial.println(MAX_GAUGES);
     }
+  } else if (command.startsWith("CONFIG GAUGE ")) {
+    // Format: CONFIG GAUGE <index> <pinA1> <pinA2> <pinB1> <pinB2>
+    int spaceIndex = command.indexOf(' ', 13);
+    if (spaceIndex > 0) {
+      uint8_t gaugeIndex = command.substring(13, spaceIndex).toInt();
+      String pinData = command.substring(spaceIndex + 1);
+      
+      // Parse pin assignments
+      int pins[4];
+      int pinIndex = 0;
+      int start = 0;
+      
+      for (int i = 0; i <= pinData.length() && pinIndex < 4; i++) {
+        if (i == pinData.length() || pinData.charAt(i) == ' ') {
+          pins[pinIndex] = pinData.substring(start, i).toInt();
+          pinIndex++;
+          start = i + 1;
+        }
+      }
+      
+      if (gaugeIndex < MAX_GAUGES && pinIndex == 4) {
+        gauges[gaugeIndex].pinA1 = pins[0];
+        gauges[gaugeIndex].pinA2 = pins[1];
+        gauges[gaugeIndex].pinB1 = pins[2];
+        gauges[gaugeIndex].pinB2 = pins[3];
+        gauges[gaugeIndex].enabled = true;
+        
+        Serial.print("Configured gauge ");
+        Serial.print(gaugeIndex);
+        Serial.print(" with pins: ");
+        Serial.print(pins[0]); Serial.print(",");
+        Serial.print(pins[1]); Serial.print(",");
+        Serial.print(pins[2]); Serial.print(",");
+        Serial.println(pins[3]);
+      } else {
+        Serial.println("Invalid gauge configuration format");
+      }
+    }
   } else if (command == "CONFIG LIST") {
     Serial.println("Available Configuration Commands:");
-    Serial.println("  CONFIG SET GAUGES <1-3> - Set number of active gauges");
+    Serial.println("  CONFIG SET GAUGES <1-12> - Set number of active gauges");
+    Serial.println("  CONFIG GAUGE <index> <pinA1> <pinA2> <pinB1> <pinB2> - Configure gauge pins");
     Serial.println("  CONFIG LIST - Show this help");
     Serial.println("  STATUS - Show current system status");
     Serial.println("  TEST - Perform gauge self-test");
+  } else if (command == "CONFIG LOAD") {
+    Serial.println("Loading configuration from config.yaml structure...");
+    loadConfigurationFromYAML();
   } else {
     Serial.println("Unknown config command. Use 'CONFIG LIST' for help");
   }

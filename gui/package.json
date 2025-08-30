@@ -54,6 +54,7 @@
     "compression": "maximum",
     "asar": true,
     "asarUnpack": [],
+    "icon": "assets/icon.png",
     "mac": {
       "category": "public.app-category.developer-tools",
       "target": [

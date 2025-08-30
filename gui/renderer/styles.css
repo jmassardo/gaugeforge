@@ -4,10 +4,21 @@
     box-sizing: border-box;
 }
 
+:root {
+    --gf-bg: #0B0B0D;          /* deep black/graphite */
+    --gf-surface: #16171A;     /* panel dark */
+    --gf-text: #F2F2F2;        /* primary text */
+    --gf-muted: #B6B8BB;       /* muted text */
+    --gf-accent: #FF4D23;      /* red-orange */
+    --gf-highlight: #a4a4a4;   /* solid grey */
+    --gf-success: #39D98A;     /* neon green (optional) */
+    --gf-border: #23252A;      /* panel border */
+}
+
 body {
     font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-    background-color: #f5f5f5;
-    color: #333;
+    background-color: var(--gf-bg);
+    color: var(--gf-text);
     line-height: 1.6;
 }
 
@@ -19,10 +30,10 @@ body {
 
 /* Header */
 header {
-    background: #1a1a1a;
-    color: white;
+    background: var(--gf-surface);
+    color: var(--gf-text);
     padding: 1rem 2rem;
-    box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+    box-shadow: 0 2px 6px rgba(0,0,0,0.6);
 }
 
 .header-content {
@@ -46,6 +57,7 @@ header h1 {
     font-size: 1.8rem;
     font-weight: 300;
     margin-bottom: 0.5rem;
+    color: var(--gf-text);
 }
 
 .status-bar {
@@ -63,9 +75,9 @@ header h1 {
 }
 
 .toolbar-btn {
-    background: #2d2d2d;
-    color: white;
-    border: 1px solid #404040;
+    background: var(--gf-highlight);
+    color: var(--gf-text);
+    border: 1px solid var(--gf-border);
     border-radius: 6px;
     padding: 0.5rem 1rem;
     font-size: 0.9rem;
@@ -73,42 +85,53 @@ header h1 {
     transition: all 0.2s;
     display: flex;
     align-items: center;
+    justify-content: center;
     gap: 0.5rem;
+    /* Ensure consistent sizing */
+    min-height: 2.5rem;
+    min-width: 120px;
+    white-space: nowrap;
+    box-sizing: border-box;
 }
 
 .toolbar-btn:hover {
-    background: #404040;
-    border-color: #666;
+    background: rgba(46,196,255,0.03);
+    border-color: var(--gf-border);
 }
 
 .toolbar-btn:active {
-    background: #1a1a1a;
+    background: rgba(46,196,255,0.06);
 }
 
 .toolbar-btn.warning {
-    background: #d32f2f;
-    border-color: #f44336;
+    background: var(--gf-accent);
+    border-color: var(--gf-accent);
+    color: var(--gf-text);
+    /* Ensure same sizing as other buttons */
+    padding: 0.5rem 1rem;
+    font-size: 0.9rem;
 }
 
 .toolbar-btn.warning:hover {
-    background: #b71c1c;
+    background: var(--gf-accent);
+    filter: brightness(0.9);
 }
 
 .toolbar .separator {
     width: 1px;
     height: 24px;
-    background: #404040;
+    background: var(--gf-border);
     margin: 0 0.5rem;
 }
 
 /* Unsaved changes indicator */
 .unsaved-indicator {
-    color: #ff9800;
+    color: var(--gf-accent);
+    background: rgba(255,77,35,0.06);
+    border: 1px solid rgba(255,77,35,0.12);
     font-size: 0.85rem;
     font-weight: 600;
     padding: 0.25rem 0.5rem;
-    background: rgba(255, 152, 0, 0.1);
-    border: 1px solid rgba(255, 152, 0, 0.3);
     border-radius: 4px;
     animation: pulse 2s infinite;
 }
@@ -138,24 +161,29 @@ header h1 {
 
 .current-file-label {
     font-size: 0.9rem;
-    color: #999;
+    color: var(--gf-muted);
     font-weight: normal;
 }
 
 #current-file-name {
     font-size: 0.9rem;
-    color: #ccc;
+    color: var(--gf-text);
     font-family: 'Monaco', 'Menlo', monospace;
     padding: 0.25rem 0;
 }
 
 /* Status footer */
 .status-footer {
-    background: #2d2d2d;
-    color: #ccc;
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    background: var(--gf-surface);
+    color: var(--gf-muted);
     padding: 0.5rem 2rem;
-    border-top: 1px solid #404040;
+    border-top: 1px solid var(--gf-border);
     font-size: 0.85rem;
+    z-index: 1000;
 }
 
 .status-footer .status-bar {
@@ -164,13 +192,44 @@ header h1 {
     align-items: center;
 }
 
+.status-right {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+}
+
 #status-message {
     flex: 1;
 }
 
 #validation-status {
-    color: #ff9800;
+    color: var(--gf-accent);
     font-weight: 500;
+}
+
+/* Status bar unsaved indicator styling */
+.status-footer .unsaved-indicator {
+    color: var(--gf-accent);
+    background: rgba(255,77,35,0.1);
+    border: 1px solid rgba(255,77,35,0.2);
+    font-size: 0.8rem;
+    font-weight: 500;
+    padding: 0.2rem 0.5rem;
+    border-radius: 3px;
+    animation: statusPulse 2s infinite;
+}
+
+.status-footer .unsaved-indicator.hidden {
+    display: none;
+}
+
+@keyframes statusPulse {
+    0%, 50%, 100% {
+        opacity: 1;
+    }
+    25%, 75% {
+        opacity: 0.7;
+    }
 }
 
 /* Utility classes */
@@ -188,14 +247,15 @@ main {
 /* Sidebar */
 .sidebar {
     width: 250px;
-    background: #fff;
-    border-right: 1px solid #e0e0e0;
+    background: var(--gf-surface);
+    border-right: 1px solid var(--gf-border);
     padding: 1rem 0;
+    color: var(--gf-text);
 }
 
 .nav-section h3 {
     padding: 0 1rem;
-    color: #666;
+    color: var(--gf-muted);
     font-size: 0.9rem;
     text-transform: uppercase;
     letter-spacing: 0.5px;
@@ -213,27 +273,28 @@ main {
 .nav-link {
     display: block;
     padding: 0.7rem 1rem;
-    color: #555;
+    color: var(--gf-muted);
     text-decoration: none;
     transition: all 0.2s ease;
     border-left: 3px solid transparent;
 }
 
 .nav-link:hover {
-    background-color: #f8f9fa;
-    color: #667eea;
+    background-color: rgba(46,196,255,0.03);
+    color: var(--gf-highlight);
 }
 
 .nav-link.active {
-    background-color: #667eea;
-    color: white;
-    border-left-color: #5a67d8;
+    background-color: var(--gf-highlight);
+    color: var(--gf-text);
+    border-left-color: var(--gf-highlight);
 }
 
 /* Content area */
 .content {
     flex: 1;
     padding: 2rem;
+    padding-bottom: 4rem; /* Extra space for fixed status footer */
     overflow-y: auto;
 }
 
@@ -247,8 +308,8 @@ main {
 
 .config-section h2 {
     margin-bottom: 1.5rem;
-    color: #333;
-    border-bottom: 2px solid #667eea;
+    color: var(--gf-text);
+    border-bottom: 2px solid var(--gf-highlight);
     padding-bottom: 0.5rem;
 }
 
@@ -261,7 +322,7 @@ main {
     display: block;
     margin-bottom: 0.5rem;
     font-weight: 500;
-    color: #555;
+    color: var(--gf-muted);
 }
 
 .form-group input,
@@ -269,18 +330,20 @@ main {
 .form-group textarea {
     width: 100%;
     padding: 0.7rem;
-    border: 1px solid #ddd;
+    border: 1px solid var(--gf-border);
     border-radius: 4px;
     font-size: 1rem;
     transition: border-color 0.2s ease;
+    color: var(--gf-text);
+    background: transparent;
 }
 
 .form-group input:focus,
 .form-group select:focus,
 .form-group textarea:focus {
     outline: none;
-    border-color: #667eea;
-    box-shadow: 0 0 0 2px rgba(102, 126, 234, 0.1);
+    border-color: var(--gf-highlight);
+    box-shadow: 0 0 0 4px rgba(46,196,255,0.04);
 }
 
 .form-group input[type="checkbox"] {
@@ -290,23 +353,24 @@ main {
 
 .form-section h5 {
     margin: 20px 0 10px 0;
-    color: #333;
+    color: var(--gf-text);
     font-weight: 600;
-    border-bottom: 1px solid #ddd;
+    border-bottom: 1px solid var(--gf-border);
     padding-bottom: 5px;
 }
 
 .pin-select {
     width: 100%;
     padding: 8px 10px;
-    border: 1px solid #ddd;
+    border: 1px solid var(--gf-border);
     border-radius: 4px;
-    background: white;
+    background: transparent;
+    color: var(--gf-text);
     font-size: 14px;
 }
 
 .pin-select:focus {
-    border-color: #007bff;
+    border-color: var(--gf-highlight);
     outline: none;
     box-shadow: 0 0 0 2px rgba(0,123,255,0.25);
 }
@@ -317,21 +381,21 @@ main {
     align-items: center;
     justify-content: center;
     height: 300px;
-    color: #666;
+    color: var(--gf-muted);
     font-size: 16px;
     text-align: center;
-    background: rgba(255, 255, 255, 0.05);
-    border: 2px dashed #444;
+    background: transparent;
+    border: 2px dashed var(--gf-border);
     border-radius: 10px;
     margin: 20px;
 }
 
 /* Gauge error display */
 .gauge-error {
-    background: rgba(255, 0, 0, 0.1);
-    border: 1px solid #ff4444;
+    background: rgba(255, 77, 35, 0.1);
+    border: 1px solid var(--gf-accent);
     border-radius: 5px;
-    color: #ff6666;
+    color: var(--gf-accent);
     padding: 10px;
     margin: 10px;
     text-align: center;
@@ -343,7 +407,7 @@ main {
     align-items: center;
     justify-content: center;
     height: 400px;
-    color: #666;
+    color: var(--gf-muted);
     font-size: 1.1rem;
     font-style: italic;
 }
@@ -353,43 +417,44 @@ main {
 }
 
 .simple-arrangement {
-    background: white;
+    background: var(--gf-surface);
+    border: 1px solid var(--gf-border);
     border-radius: 8px;
     padding: 15px;
-    box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+    box-shadow: 0 4px 12px rgba(0,0,0,0.3);
 }
 
 .gauge-name {
     text-align: center;
     font-weight: bold;
     margin-top: 8px;
-    color: #333;
+    color: var(--gf-text);
 }
 
 .gauge-pid {
     text-align: center;
     font-size: 0.9rem;
-    color: #666;
+    color: var(--gf-muted);
     margin-top: 4px;
 }
 
 .gauge-config-btn {
     position: absolute;
-    top: -10px;
-    right: -10px;
-    background: #007bff;
-    color: white;
+    top: 0.5rem;
+    right: 0.5rem;
+    background: var(--gf-highlight);
+    color: var(--gf-text);
     border: none;
     border-radius: 50%;
-    width: 30px;
-    height: 30px;
+    width: 32px;
+    height: 32px;
     cursor: pointer;
-    font-size: 14px;
-    box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+    font-size: 0.9rem;
+    z-index: 10;
 }
 
 .gauge-config-btn:hover {
-    background: #0056b3;
+    background: #1d4ed8;
 }
 
 /* Buttons */
@@ -407,30 +472,31 @@ main {
 }
 
 .btn-primary {
-    background-color: #667eea;
-    color: white;
+    background-color: var(--gf-accent);
+    color: var(--gf-text);
 }
 
 .btn-primary:hover {
-    background-color: #5a67d8;
+    filter: brightness(0.96);
 }
 
 .btn-secondary {
-    background-color: #6c757d;
-    color: white;
+    background: transparent;
+    color: var(--gf-text);
+    border: 1px solid var(--gf-border);
 }
 
 .btn-secondary:hover {
-    background-color: #5a6268;
+    background: rgba(255,255,255,0.02);
 }
 
 .btn-danger {
-    background-color: #dc3545;
-    color: white;
+    background-color: var(--gf-accent);
+    color: var(--gf-text);
 }
 
 .btn-danger:hover {
-    background-color: #c82333;
+    filter: brightness(0.9);
 }
 
 /* Gauge configuration */
@@ -439,109 +505,108 @@ main {
 }
 
 .gauge-card {
-    background: white;
-    border: 1px solid #e0e0e0;
-    border-radius: 6px;
-    margin-bottom: 1rem;
-    overflow: hidden;
-    box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+    background: var(--gf-surface);
+    border: 1px solid var(--gf-border);
+    color: var(--gf-text);
+    box-shadow: 0 6px 16px rgba(0,0,0,0.6);
 }
 
 .gauge-header {
-    background: #f8f9fa;
-    padding: 1rem;
-    border-bottom: 1px solid #e0e0e0;
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-}
-
-.gauge-header h3 {
-    margin: 0;
-    color: #333;
+    background: rgba(255,255,255,0.02);
+    border-bottom: 1px solid var(--gf-border);
+    color: var(--gf-text);
 }
 
 .gauge-body {
-    padding: 1.5rem;
+    color: var(--gf-muted);
 }
 
-.gauge-row {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 1rem;
-    margin-bottom: 1rem;
+/* Tables */
+.table-container {
+    overflow-x: auto;
+    background: transparent;
+    border-color: var(--gf-border);
+    box-shadow: none;
 }
 
-.gauge-row.full-width {
-    grid-template-columns: 1fr;
-}
-
-/* Pin assignment */
-.pin-assignment {
-    background: #f8f9fa;
-    border: 1px solid #e0e0e0;
-    border-radius: 4px;
-    padding: 1rem;
-    margin-bottom: 1rem;
-}
-
-.pin-assignment h4 {
-    margin-bottom: 0.5rem;
-    color: #555;
-}
-
-.pin-row {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 1rem;
-}
-
-/* PID Selection */
-.pid-selection {
-    background: #f8f9fa;
-    border: 1px solid #e0e0e0;
-    border-radius: 4px;
-    padding: 1rem;
-}
-
-.pid-selection h4 {
-    margin-bottom: 0.5rem;
-    color: #555;
-}
-
-.pid-info {
-    margin-top: 0.5rem;
+.data-table {
+    width: 100%;
+    border-collapse: collapse;
     font-size: 0.9rem;
-    color: #666;
+}
+
+.data-table th {
+    background: var(--gf-highlight);
+    color: var(--gf-text);
+    padding: 1rem 0.75rem;
+    text-align: left;
+    font-weight: 500;
+    white-space: nowrap;
+}
+
+.data-table th:first-child {
+    border-top-left-radius: 8px;
+}
+
+.data-table th:last-child {
+    border-top-right-radius: 8px;
+}
+
+.data-table td {
+    padding: 0.75rem;
+    border-bottom: 1px solid rgba(255,255,255,0.03);
+    vertical-align: middle;
+    color: var(--gf-muted);
+}
+
+.data-table tbody tr:hover {
+    background-color: rgba(255,255,255,0.02);
+}
+
+.data-table tbody tr:last-child td {
+    border-bottom: none;
+}
+
+.pid-code {
+    font-family: 'Courier New', monospace;
+    font-weight: bold;
+    color: var(--gf-highlight);
+    background: rgba(46,196,255,0.04);
+    padding: 0.25rem 0.5rem;
+    border-radius: 4px;
 }
 
 /* Validation */
 .validation-results {
-    background: white;
-    border: 1px solid #e0e0e0;
+    background: var(--gf-surface);
+    border: 1px solid var(--gf-border);
     border-radius: 4px;
     padding: 1.5rem;
     margin: 1rem 0;
 }
 
 .validation-success {
-    border-left: 4px solid #28a745;
-    background-color: #d4edda;
+    border-left: 4px solid var(--gf-success);
+    background-color: rgba(57, 217, 138, 0.1);
+    color: var(--gf-text);
 }
 
 .validation-error {
-    border-left: 4px solid #dc3545;
-    background-color: #f8d7da;
+    border-left: 4px solid var(--gf-accent);
+    background-color: rgba(255, 77, 35, 0.1);
+    color: var(--gf-text);
 }
 
 .validation-warning {
-    border-left: 4px solid #ffc107;
-    background-color: #fff3cd;
+    border-left: 4px solid var(--gf-accent);
+    background-color: rgba(255, 77, 35, 0.1);
+    color: var(--gf-text);
 }
 
 .validation-list {
     margin: 0.5rem 0;
     padding-left: 1rem;
+    color: var(--gf-text);
 }
 
 .validation-list li {
@@ -550,17 +615,18 @@ main {
 
 /* Config preview */
 #config-preview {
-    background: white;
-    border: 1px solid #e0e0e0;
+    background: var(--gf-surface);
+    border: 1px solid var(--gf-border);
     border-radius: 4px;
     margin-top: 1.5rem;
 }
 
 #config-preview h3 {
-    background: #f8f9fa;
+    background: rgba(255,255,255,0.02);
     padding: 1rem;
     margin: 0;
-    border-bottom: 1px solid #e0e0e0;
+    border-bottom: 1px solid var(--gf-border);
+    color: var(--gf-text);
 }
 
 #preview-content {
@@ -569,7 +635,8 @@ main {
     font-size: 0.9rem;
     max-height: 400px;
     overflow-y: auto;
-    background: #f8f9fa;
+    background: rgba(255,255,255,0.01);
+    color: var(--gf-text);
     margin: 0;
 }
 
@@ -595,6 +662,7 @@ main {
     
     .content {
         padding: 1rem;
+        padding-bottom: 4rem; /* Extra space for fixed status footer */
     }
     
     .gauge-row {
@@ -626,8 +694,8 @@ main {
     display: inline-block;
     width: 20px;
     height: 20px;
-    border: 2px solid #f3f3f3;
-    border-top: 2px solid #667eea;
+    border: 2px solid transparent;
+    border-top: 2px solid var(--gf-highlight);
     border-radius: 50%;
     animation: spin 1s linear infinite;
 }
@@ -646,9 +714,9 @@ main {
     margin-right: 0.5rem;
 }
 
-.status-ok { background-color: #28a745; }
-.status-warning { background-color: #ffc107; }
-.status-error { background-color: #dc3545; }
+.status-ok { background-color: var(--gf-success); }
+.status-warning { background-color: var(--gf-accent); }
+.status-error { background-color: var(--gf-accent); }
 
 /* Tooltips */
 .tooltip {
@@ -662,8 +730,8 @@ main {
     bottom: 125%;
     left: 50%;
     transform: translateX(-50%);
-    background: #333;
-    color: white;
+    background: var(--gf-surface);
+    color: var(--gf-text);
     padding: 0.5rem;
     border-radius: 4px;
     font-size: 0.8rem;
@@ -678,14 +746,14 @@ main {
     left: 50%;
     transform: translateX(-50%);
     border: 5px solid transparent;
-    border-top-color: #333;
+    border-top-color: var(--gf-surface);
     z-index: 1000;
 }
 
 /* RGB Color Controls */
 .color-controls {
-    background: #f8f9fa;
-    border: 1px solid #e0e0e0;
+    background: var(--gf-surface);
+    border: 1px solid var(--gf-border);
     border-radius: 4px;
     padding: 1rem;
 }
@@ -701,6 +769,7 @@ main {
     min-width: 120px;
     margin-bottom: 0;
     font-weight: 500;
+    color: var(--gf-muted);
 }
 
 .color-input-group input[type="range"] {
@@ -711,12 +780,15 @@ main {
 .color-input-group input[type="number"] {
     width: 80px;
     margin: 0;
+    background: transparent;
+    border: 1px solid var(--gf-border);
+    color: var(--gf-text);
 }
 
 .color-preview {
     width: 100%;
     height: 60px;
-    border: 2px solid #ddd;
+    border: 2px solid var(--gf-border);
     border-radius: 4px;
     margin-top: 1rem;
     background: rgb(255, 255, 255);
@@ -742,8 +814,8 @@ main {
 }
 
 .info-box {
-    background: #e7f3ff;
-    border: 1px solid #b8daff;
+    background: rgba(46,196,255,0.04);
+    border: 1px solid rgba(46,196,255,0.12);
     border-radius: 4px;
     padding: 1rem;
     margin-top: 1.5rem;
@@ -751,7 +823,7 @@ main {
 
 .info-box h4 {
     margin-bottom: 0.5rem;
-    color: #0c63e7;
+    color: var(--gf-highlight);
 }
 
 .info-box ul {
@@ -760,7 +832,7 @@ main {
 
 .info-box li {
     margin-bottom: 0.25rem;
-    color: #333;
+    color: var(--gf-text);
 }
 
 /* Dashboard Styles */
@@ -770,33 +842,63 @@ main {
     gap: 1rem;
     margin-bottom: 1.5rem;
     padding: 1rem;
-    background: white;
+    background: var(--gf-surface);
     border-radius: 8px;
     box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+    flex-wrap: wrap;
+}
+
+.dashboard-settings {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    margin-left: auto;
+}
+
+.dashboard-settings label {
+    color: var(--gf-muted);
+    font-size: 0.9rem;
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+}
+
+.dashboard-settings select {
+    padding: 0.25rem 0.5rem;
+    border: 1px solid var(--gf-border);
+    border-radius: 4px;
+    background: transparent;
+    color: var(--gf-text);
+    font-size: 0.9rem;
+}
+
+.dashboard-settings input[type="checkbox"] {
+    margin: 0;
 }
 
 .dashboard-info {
-    margin-left: auto;
+    flex-basis: 100%;
     font-size: 0.9rem;
-    color: #666;
+    color: var(--gf-muted);
     font-style: italic;
+    margin-top: 0.5rem;
 }
 
 .dashboard {
-    background: #f8f9fa;
-    border: 2px dashed #dee2e6;
+    background: var(--gf-bg);
+    border: 2px dashed var(--gf-border);
     border-radius: 8px;
     min-height: 600px;
     position: relative;
     background-image: 
-        radial-gradient(circle, #dee2e6 1px, transparent 1px);
-    background-size: 20px 20px;
+        radial-gradient(circle, var(--gf-border) 1px, transparent 1px);
+    background-size: 40px 40px; /* Increased from 20px to 40px for better alignment pitch */
 }
 
 .dashboard.has-gauges {
     border-style: solid;
     background-image: none;
-    background: #fff;
+    background: var(--gf-bg);
 }
 
 /* Virtual Gauge Representations */
@@ -804,35 +906,67 @@ main {
     position: absolute;
     cursor: move;
     user-select: none;
-    background: white;
+    background: var(--gf-surface);
+    border: 2px solid var(--gf-border);
     border-radius: 8px;
-    box-shadow: 0 4px 12px rgba(0,0,0,0.15);
-    transition: transform 0.2s ease, box-shadow 0.2s ease;
+    padding: 1rem;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.6);
+    /* Force all gauge cards to be the same size */
+    width: 200px;
+    height: 200px;
+    transition: all 0.2s ease;
+    overflow: hidden; /* Prevent content from breaking out */
 }
 
 .gauge-cluster:hover {
-    box-shadow: 0 6px 20px rgba(0,0,0,0.2);
+    box-shadow: 0 6px 20px rgba(0,0,0,0.8);
     transform: translateY(-2px);
 }
 
 .gauge-cluster.dragging {
     z-index: 1000;
     transform: rotate(5deg);
-    box-shadow: 0 8px 25px rgba(0,0,0,0.3);
+    box-shadow: 0 8px 25px rgba(0,0,0,0.9);
+}
+
+.gauge-cluster.collision-detected {
+    border-color: var(--gf-accent);
+    box-shadow: 0 0 0 2px var(--gf-accent), 0 2px 8px rgba(0,0,0,0.6);
+}
+
+.gauge-cluster.repositioned {
+    border-color: var(--gf-success);
+    box-shadow: 0 0 0 2px var(--gf-success), 0 2px 8px rgba(0,0,0,0.6);
+    animation: repositionPulse 1s ease-in-out;
+}
+
+@keyframes repositionPulse {
+    0% { 
+        border-color: var(--gf-success);
+        box-shadow: 0 0 0 2px var(--gf-success), 0 2px 8px rgba(0,0,0,0.6);
+    }
+    50% { 
+        border-color: var(--gf-success);
+        box-shadow: 0 0 0 4px var(--gf-success), 0 4px 16px rgba(0,0,0,0.8);
+    }
+    100% { 
+        border-color: var(--gf-border);
+        box-shadow: 0 2px 8px rgba(0,0,0,0.6);
+    }
 }
 
 .gauge-visual {
     width: 120px;
     height: 120px;
-    border: 4px solid #222;
+    border: 4px solid var(--gf-border);
     border-radius: 50%;
     margin: 15px;
     position: relative;
-    background: radial-gradient(circle at center, #f8f8f8 20%, #e8e8e8 70%, #d0d0d0 100%);
+    background: radial-gradient(circle at center, rgba(255,255,255,0.02) 20%, rgba(255,255,255,0.01) 70%, transparent 100%);
     display: inline-block;
-    box-shadow: 
-        inset 0 0 20px rgba(0,0,0,0.1),
-        0 4px 15px rgba(0,0,0,0.2);
+    box-shadow:
+        inset 0 0 20px rgba(0,0,0,0.2),
+        0 4px 15px rgba(0,0,0,0.6);
 }
 
 /* Create tick marks for full circle gauge */
@@ -870,7 +1004,7 @@ main {
     left: 50%;
     width: 3px;
     height: 45px;
-    background: linear-gradient(to bottom, #e74c3c, #c0392b);
+    background: var(--gf-accent);
     border-radius: 2px;
     transform-origin: bottom center;
     transform: translate(-50%, -100%) rotate(-30deg); /* Point to upper left */
@@ -916,7 +1050,7 @@ main {
     left: 50%;
     width: 2px;
     height: 40px;
-    background: linear-gradient(to bottom, #3498db, #2980b9);
+    background: var(--gf-highlight);
     border-radius: 1px;
     transform-origin: top center;
     transform: translate(-50%, 0%) rotate(30deg); /* Point downward to the right */
@@ -932,7 +1066,7 @@ main {
     left: 50%;
     width: 2px;
     height: 40px;
-    background: linear-gradient(to bottom, #3498db, #2980b9);
+    background: var(--gf-highlight);
     border-radius: 1px;
     transform-origin: bottom center;
     transform: translate(-50%, -100%) rotate(60deg); /* Point to right side */
@@ -962,7 +1096,7 @@ main {
     left: 50%;
     width: 2px;
     height: 35px;
-    background: linear-gradient(to bottom, #3498db, #2980b9);
+    background: var(--gf-highlight);
     border-radius: 1px;
     transform-origin: bottom center;
     transform: translate(-50%, -100%) rotate(45deg); /* Top right quadrant */
@@ -978,7 +1112,7 @@ main {
     left: 50%;
     width: 2px;
     height: 35px;
-    background: linear-gradient(to bottom, #e67e22, #d35400);
+    background: var(--gf-accent);
     border-radius: 1px;
     transform-origin: bottom center;
     transform: translate(-50%, -100%) rotate(-135deg); /* Bottom left quadrant */
@@ -993,7 +1127,7 @@ main {
     left: 50%;
     width: 2px;
     height: 35px;
-    background: linear-gradient(to bottom, #9b59b6, #8e44ad);
+    background: var(--gf-success);
     border-radius: 1px;
     transform-origin: bottom center;
     transform: translate(-50%, -100%) rotate(135deg); /* Bottom right quadrant */
@@ -1093,14 +1227,21 @@ main {
     text-align: center;
     font-size: 0.8rem;
     font-weight: 500;
-    color: #333;
+    color: var(--gf-text);
     margin-top: 5px;
     padding: 0 5px;
+    /* Enable text wrapping for long gauge names */
+    word-wrap: break-word;
+    overflow-wrap: break-word;
+    white-space: normal;
+    line-height: 1.2;
+    max-width: 100%;
+    display: block;
 }
 
 .gauge-details {
     font-size: 0.7rem;
-    color: #666;
+    color: var(--gf-muted);
     text-align: center;
     margin-top: 2px;
 }
@@ -1112,6 +1253,8 @@ main {
     align-items: center;
     margin: 5px;
     position: relative;
+    max-width: 100%;
+    flex: 1;
 }
 
 /* Center hub for gauge */
@@ -1146,56 +1289,67 @@ main {
     align-items: center;
     justify-content: center;
     flex-wrap: wrap;
+    width: 100%;
+    height: 100%;
+    box-sizing: border-box;
 }
 
 /* Control buttons */
+/* Cleaned up: removed debug green/red backgrounds, use neutral styling and show on hover to match other UI elements */
 .gauge-controls {
     position: absolute;
-    top: 5px;
-    right: 5px;
+    top: 8px;
+    right: 8px;
     display: flex;
-    gap: 5px;
-    opacity: 1; /* Always visible for testing */
-    transition: opacity 0.2s ease;
+    gap: 6px;
+    opacity: 0; /* hidden by default, shown on hover */
+    transition: opacity 0.15s ease, transform 0.15s ease;
     z-index: 100; /* Ensure buttons are above other elements */
-    background: rgba(0, 255, 0, 0.3); /* Green background for debugging */
-    padding: 2px;
-    pointer-events: auto; /* Explicitly enable pointer events */
+    background: transparent;
+    padding: 0;
+    pointer-events: none; /* Disabled when hidden */
 }
 
 .gauge-cluster:hover .gauge-controls {
     opacity: 1;
+    pointer-events: auto;
 }
 
 .control-btn {
-    width: 24px;
-    height: 24px;
-    border: none;
+    width: 28px;
+    height: 28px;
+    border: 1px solid var(--gf-border);
     border-radius: 50%;
-    background: rgba(255, 0, 0, 0.9); /* Bright red for debugging */
-    color: white;
+    background: var(--gf-surface);
+    color: var(--gf-text);
     font-size: 12px;
     cursor: pointer;
     display: flex;
     align-items: center;
     justify-content: center;
-    transition: all 0.2s ease;
+    transition: background 0.15s ease, transform 0.15s ease, border-color 0.15s ease;
     position: relative;
     z-index: 999; /* Very high z-index */
     pointer-events: auto; /* Explicitly enable pointer events */
+    box-shadow: 0 1px 3px rgba(0,0,0,0.3);
 }
 
 .control-btn:hover {
-    background: rgba(0, 0, 0, 0.9);
-    transform: scale(1.1);
+    background: rgba(255,255,255,0.05);
+    transform: scale(1.05);
+    border-color: var(--gf-highlight);
 }
 
 .edit-btn:hover {
-    background: #3498db;
+    background: var(--gf-highlight);
+    color: var(--gf-text);
+    border-color: var(--gf-highlight);
 }
 
 .delete-btn:hover {
-    background: #e74c3c;
+    background: var(--gf-accent);
+    color: var(--gf-text);
+    border-color: var(--gf-accent);
 }
 
 /* Dual gauge specific styles */
@@ -1212,6 +1366,11 @@ main {
     font-size: 0.75rem;
     font-weight: 600;
     margin: 2px 0;
+    /* Enable text wrapping for dual gauge labels */
+    word-wrap: break-word;
+    overflow-wrap: break-word;
+    white-space: normal;
+    line-height: 1.1;
 }
 
 .primary-label {
@@ -1281,6 +1440,11 @@ main {
     font-weight: 600;
     text-align: center;
     margin: 1px;
+    /* Enable text wrapping for quad gauge labels */
+    word-wrap: break-word;
+    overflow-wrap: break-word;
+    white-space: normal;
+    line-height: 1.0;
 }
 
 .quad-labels .gauge-label.top-left {
@@ -1321,15 +1485,13 @@ main {
     display: none !important;
 }
 
-/* Layout Configurations */
-.gauge-cluster.single {
+/* Layout Configurations - all gauge clusters now have uniform size */
+.gauge-cluster.single,
+.gauge-cluster.double-horizontal,
+.gauge-cluster.double-vertical,
+.gauge-cluster.quad {
+    /* All clusters use the same size defined in .gauge-cluster */
     padding: 15px;
-}
-
-.gauge-cluster.double-horizontal {
-    padding: 15px;
-    display: flex;
-    align-items: center;
 }
 
 .gauge-cluster.double-horizontal .gauge-group {
@@ -1337,18 +1499,10 @@ main {
     gap: 10px;
 }
 
-.gauge-cluster.double-vertical {
-    padding: 15px;
-}
-
 .gauge-cluster.double-vertical .gauge-group {
     display: flex;
     flex-direction: column;
     gap: 10px;
-}
-
-.gauge-cluster.quad {
-    padding: 15px;
 }
 
 .gauge-cluster.quad .gauge-group {
@@ -1366,11 +1520,12 @@ main {
     top: 0;
     width: 100%;
     height: 100%;
-    background-color: rgba(0,0,0,0.5);
+    background-color: rgba(0,0,0,0.8);
 }
 
 .modal-content {
-    background-color: white;
+    background-color: var(--gf-surface);
+    border: 1px solid var(--gf-border);
     margin: 5% auto;
     padding: 0;
     border-radius: 8px;
@@ -1378,7 +1533,7 @@ main {
     max-width: 800px;
     max-height: 85%;
     overflow-y: auto;
-    box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+    box-shadow: 0 10px 30px rgba(0,0,0,0.8);
 }
 
 .modal-content.large {
@@ -1387,7 +1542,7 @@ main {
 
 .modal-header {
     padding: 1.5rem 2rem 1rem;
-    border-bottom: 1px solid #eee;
+    border-bottom: 1px solid var(--gf-border);
     display: flex;
     justify-content: space-between;
     align-items: center;
@@ -1395,11 +1550,11 @@ main {
 
 .modal-header h3 {
     margin: 0;
-    color: #333;
+    color: var(--gf-text);
 }
 
 .close {
-    color: #aaa;
+    color: var(--gf-muted);
     font-size: 28px;
     font-weight: bold;
     cursor: pointer;
@@ -1408,16 +1563,17 @@ main {
 
 .close:hover,
 .close:focus {
-    color: #333;
+    color: var(--gf-text);
 }
 
 .modal-body {
     padding: 2rem;
+    color: var(--gf-text);
 }
 
 .modal-footer {
     padding: 1rem 2rem;
-    border-top: 1px solid #eee;
+    border-top: 1px solid var(--gf-border);
     display: flex;
     justify-content: flex-end;
     gap: 1rem;
@@ -1432,28 +1588,29 @@ main {
 }
 
 .layout-option {
-    border: 2px solid #eee;
+    border: 2px solid var(--gf-border);
     border-radius: 8px;
     padding: 1.5rem;
     cursor: pointer;
     text-align: center;
     transition: all 0.2s ease;
+    background: var(--gf-surface);
 }
 
 .layout-option:hover {
-    border-color: #667eea;
-    background-color: #f8f9ff;
+    border-color: var(--gf-highlight);
+    background: rgba(46,196,255,0.03);
 }
 
 .layout-option.selected {
-    border-color: #667eea;
-    background-color: #e7f3ff;
+    border-color: var(--gf-highlight);
+    background: rgba(46,196,255,0.06);
 }
 
 .layout-preview {
     margin-bottom: 1rem;
     padding: 1rem;
-    background: #f8f9fa;
+    background: rgba(255,255,255,0.02);
     border-radius: 4px;
     min-height: 80px;
     display: flex;
@@ -1483,29 +1640,30 @@ main {
 .gauge-placeholder {
     width: 30px;
     height: 30px;
-    border: 2px solid #666;
+    border: 2px solid var(--gf-muted);
     border-radius: 50%;
-    background: linear-gradient(145deg, #f0f0f0, #d0d0d0);
+    background: linear-gradient(145deg, rgba(255,255,255,0.05), rgba(255,255,255,0.02));
 }
 
 .layout-option h4 {
     margin: 0.5rem 0 0.25rem;
-    color: #333;
+    color: var(--gf-text);
 }
 
 .layout-option p {
     margin: 0;
     font-size: 0.9rem;
-    color: #666;
+    color: var(--gf-muted);
 }
 
 .size-options {
-    border-top: 1px solid #eee;
+    border-top: 1px solid var(--gf-border);
     padding-top: 1.5rem;
 }
 
 .size-options h4 {
     margin-bottom: 1rem;
+    color: var(--gf-text);
 }
 
 .size-options label {
@@ -1515,10 +1673,11 @@ main {
     padding: 0.5rem;
     border-radius: 4px;
     transition: background-color 0.2s ease;
+    color: var(--gf-text);
 }
 
 .size-options label:hover {
-    background-color: #f8f9fa;
+    background-color: rgba(255,255,255,0.02);
 }
 
 .size-options input[type="radio"] {
@@ -1527,15 +1686,17 @@ main {
 
 /* Drop zones */
 .dashboard.drag-over {
-    background-color: #e7f3ff;
-    border-color: #667eea;
+    background-color: rgba(46,196,255,0.03);
+    border-color: var(--gf-highlight);
+    background-image: 
+        radial-gradient(circle, var(--gf-highlight) 2px, transparent 2px);
 }
 
 .drop-indicator {
     position: absolute;
-    border: 2px dashed #667eea;
+    border: 2px dashed var(--gf-highlight);
     border-radius: 4px;
-    background-color: rgba(102, 126, 234, 0.1);
+    background-color: rgba(46,196,255,0.06);
     pointer-events: none;
 }
 
@@ -1559,7 +1720,7 @@ main {
 .form-section {
     margin-bottom: 2rem;
     padding-bottom: 1.5rem;
-    border-bottom: 1px solid #eee;
+    border-bottom: 1px solid var(--gf-border);
 }
 
 .form-section:last-child {
@@ -1569,7 +1730,7 @@ main {
 
 .form-section h4 {
     margin: 0 0 1rem 0;
-    color: #333;
+    color: var(--gf-text);
     font-size: 1.1rem;
 }
 
@@ -1587,7 +1748,7 @@ main {
 .layout-display,
 .size-display {
     font-weight: 500;
-    color: #667eea;
+    color: var(--gf-highlight);
     padding: 0.5rem 0;
 }
 
@@ -1609,22 +1770,24 @@ main {
 .search-input {
     width: 100%;
     padding: 0.5rem 1rem;
-    border: 1px solid #ddd;
+    border: 1px solid var(--gf-border);
     border-radius: 4px;
     font-size: 0.9rem;
+    color: var(--gf-text);
+    background: transparent;
 }
 
 .search-input:focus {
     outline: none;
-    border-color: #667eea;
-    box-shadow: 0 0 0 2px rgba(102, 126, 234, 0.1);
+    border-color: var(--gf-highlight);
+    box-shadow: 0 0 0 4px rgba(46,196,255,0.04);
 }
 
 .table-container {
     overflow-x: auto;
-    background: white;
-    border-radius: 8px;
-    box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+    background: transparent;
+    border-color: var(--gf-border);
+    box-shadow: none;
 }
 
 .data-table {
@@ -1634,8 +1797,8 @@ main {
 }
 
 .data-table th {
-    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-    color: white;
+    background: var(--gf-highlight);
+    color: var(--gf-text);
     padding: 1rem 0.75rem;
     text-align: left;
     font-weight: 500;
@@ -1652,12 +1815,13 @@ main {
 
 .data-table td {
     padding: 0.75rem;
-    border-bottom: 1px solid #eee;
+    border-bottom: 1px solid rgba(255,255,255,0.03);
     vertical-align: middle;
+    color: var(--gf-muted);
 }
 
 .data-table tbody tr:hover {
-    background-color: #f8f9fa;
+    background-color: rgba(255,255,255,0.02);
 }
 
 .data-table tbody tr:last-child td {
@@ -1667,8 +1831,8 @@ main {
 .pid-code {
     font-family: 'Courier New', monospace;
     font-weight: bold;
-    color: #667eea;
-    background: #f0f2ff;
+    color: var(--gf-highlight);
+    background: rgba(46,196,255,0.04);
     padding: 0.25rem 0.5rem;
     border-radius: 4px;
 }
@@ -1688,25 +1852,25 @@ main {
 }
 
 .btn-edit {
-    background: white;
-    color: #667eea;
-    border-color: #667eea;
+    background: var(--gf-surface);
+    color: var(--gf-highlight);
+    border-color: var(--gf-highlight);
 }
 
 .btn-edit:hover {
-    background: #667eea;
-    color: white;
+    background: var(--gf-highlight);
+    color: var(--gf-text);
 }
 
 .btn-delete-small {
-    background: white;
-    color: #e74c3c;
-    border-color: #e74c3c;
+    background: var(--gf-surface);
+    color: var(--gf-accent);
+    border-color: var(--gf-accent);
 }
 
 .btn-delete-small:hover {
-    background: #e74c3c;
-    color: white;
+    background: var(--gf-accent);
+    color: var(--gf-text);
 }
 
 /* PID Form Styles */
@@ -1719,7 +1883,7 @@ main {
 
 #pid-form .form-group small {
     display: block;
-    color: #666;
+    color: var(--gf-muted);
     font-size: 0.8rem;
     margin-top: 0.25rem;
 }
@@ -1733,12 +1897,12 @@ main {
 .empty-state {
     text-align: center;
     padding: 3rem 1rem;
-    color: #666;
+    color: var(--gf-muted);
 }
 
 .empty-state h3 {
     margin-bottom: 1rem;
-    color: #333;
+    color: var(--gf-text);
 }
 
 .empty-state p {
@@ -1756,20 +1920,21 @@ main {
 }
 
 .gauge-config-section h4 {
-    color: #2563eb;
+    color: var(--gf-highlight);
     margin-bottom: 1rem;
     padding-bottom: 0.5rem;
-    border-bottom: 2px solid #e5e7eb;
+    border-bottom: 2px solid var(--gf-border);
 }
 
 .gauge-config-section hr {
     margin: 2rem 0;
     border: none;
-    border-top: 2px solid #e5e7eb;
+    border-top: 2px solid var(--gf-border);
 }
 
 .pin-group {
-    background: #f8fafc;
+    background: rgba(255,255,255,0.02);
+    border: 1px solid var(--gf-border);
     padding: 1rem;
     border-radius: 6px;
     margin-top: 1rem;
@@ -1777,7 +1942,7 @@ main {
 
 .pin-group label {
     font-weight: 600;
-    color: #374151;
+    color: var(--gf-text);
     margin-bottom: 0.5rem;
     display: block;
 }
@@ -1793,7 +1958,7 @@ main {
 /* Gauge cluster layouts */
 .gauge-cluster {
     position: absolute;
-    background: white;
+    background: var(--gf-surface);
     border: 2px solid #e5e7eb;
     border-radius: 8px;
     padding: 1rem;
@@ -1852,10 +2017,10 @@ main {
 .gauge-circle {
     width: 100%;
     height: 100%;
-    border: 3px solid #333;
+    border: 3px solid var(--gf-border);
     border-radius: 50%;
     position: relative;
-    background: white;
+    background: transparent;
 }
 
 .gauge-needle {
@@ -1866,7 +2031,7 @@ main {
     transform: translate(-50%, -100%) rotate(45deg);
     width: 2px;
     height: 35%;
-    background: #ef4444;
+    background: var(--gf-accent);
     z-index: 1;
 }
 
@@ -1877,7 +2042,7 @@ main {
 .gauge-label {
     font-size: 0.75rem;
     font-weight: 600;
-    color: #374151;
+    color: var(--gf-text);
     text-align: center;
     line-height: 1.2;
 }
@@ -1890,8 +2055,8 @@ main {
     position: absolute;
     top: 0.5rem;
     right: 0.5rem;
-    background: #2563eb;
-    color: white;
+    background: var(--gf-highlight);
+    color: var(--gf-text);
     border: none;
     border-radius: 50%;
     width: 32px;
@@ -1902,5 +2067,163 @@ main {
 }
 
 .gauge-config-btn:hover {
-    background: #1d4ed8;
+    background: var(--gf-accent);
+    color: var(--gf-text);
 }
+
+/* GF theme overrides - apply the provided color variables across key UI elements */
+header {
+    background: var(--gf-surface);
+    color: var(--gf-text);
+    box-shadow: 0 2px 6px rgba(0,0,0,0.6);
+}
+
+.header-text h1 {
+    color: var(--gf-text);
+}
+
+/* Toolbar */
+.toolbar-btn {
+    background: var(--gf-highlight);
+    color: var(--gf-text);
+    border: 1px solid var(--gf-border);
+}
+
+.toolbar-btn:hover {
+    background: rgba(46,196,255,0.03);
+    border-color: var(--gf-border);
+}
+
+.toolbar-btn.warning {
+    background: var(--gf-accent);
+    border-color: var(--gf-accent);
+    color: var(--gf-text);
+}
+
+.toolbar .separator {
+    background: var(--gf-border);
+}
+
+/* Unsaved indicator */
+.unsaved-indicator {
+    color: var(--gf-accent);
+    background: rgba(255,77,35,0.06);
+    border: 1px solid rgba(255,77,35,0.12);
+}
+
+/* Footer and sidebar */
+.status-footer {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    background: var(--gf-surface);
+    color: var(--gf-muted);
+    padding: 0.5rem 2rem;
+    border-top: 1px solid var(--gf-border);
+    font-size: 0.85rem;
+    z-index: 1000;
+}
+
+.sidebar {
+    background: var(--gf-surface);
+    border-right: 1px solid var(--gf-border);
+    color: var(--gf-text);
+}
+
+/* Navigation */
+.nav-section h3 { color: var(--gf-muted); }
+.nav-link { color: var(--gf-muted); }
+.nav-link:hover { background-color: rgba(46,196,255,0.03); color: var(--gf-highlight); }
+.nav-link.active { background-color: var(--gf-highlight); color: var(--gf-text); border-left-color: var(--gf-highlight); }
+
+/* Headings */
+.config-section h2 { color: var(--gf-text); border-bottom: 2px solid var(--gf-highlight); }
+
+/* Forms */
+.form-group label { color: var(--gf-muted); }
+.form-group input,
+.form-group select,
+.form-group textarea,
+.pin-select {
+    background: transparent;
+    border: 1px solid var(--gf-border);
+    color: var(--gf-text);
+}
+.form-group input:focus,
+.form-group select:focus,
+.form-group textarea:focus,
+.pin-select:focus {
+    border-color: var(--gf-highlight);
+    box-shadow: 0 0 0 4px rgba(46,196,255,0.04);
+    outline: none;
+}
+
+/* Dashboard / cards */
+.empty-dashboard {
+    background: transparent;
+    border: 2px dashed var(--gf-border);
+    color: var(--gf-muted);
+}
+.gauge-card {
+    background: var(--gf-surface);
+    border: 1px solid var(--gf-border);
+    color: var(--gf-text);
+    box-shadow: 0 6px 16px rgba(0,0,0,0.6);
+}
+.gauge-header {
+    background: rgba(255,255,255,0.02);
+    border-bottom: 1px solid var(--gf-border);
+    color: var(--gf-text);
+}
+.gauge-body { color: var(--gf-muted); }
+
+/* Buttons */
+.btn-primary {
+    background-color: var(--gf-accent);
+    color: var(--gf-text);
+}
+.btn-primary:hover { filter: brightness(0.96); }
+.btn-secondary {
+    background: transparent;
+    color: var(--gf-text);
+    border: 1px solid var(--gf-border);
+}
+.btn-secondary:hover { background: rgba(255,255,255,0.02); }
+.btn-danger {
+    background-color: var(--gf-accent);
+    color: var(--gf-text);
+}
+.btn-danger:hover { filter: brightness(0.9); }
+
+/* Tables */
+.table-container { background: transparent; border-color: var(--gf-border); box-shadow: none; }
+.data-table th {
+    background: var(--gf-highlight);
+    color: var(--gf-text);
+}
+.data-table td { color: var(--gf-muted); border-bottom: 1px solid rgba(255,255,255,0.03); }
+.data-table tbody tr:hover { background-color: rgba(255,255,255,0.02); }
+
+/* PID badges */
+.pid-code {
+    color: var(--gf-highlight);
+    background: rgba(46,196,255,0.04);
+}
+
+/* Status indicators */
+.status-ok { background-color: var(--gf-success); }
+.status-warning { background-color: var(--gf-accent); }
+.status-error { background-color: var(--gf-accent); }
+
+/* Gauge visual tweaks */
+.gauge-visual {
+    border: 4px solid var(--gf-border);
+    background: radial-gradient(circle at center, rgba(255,255,255,0.02) 20%, rgba(255,255,255,0.01) 70%, transparent 100%);
+    box-shadow:
+        inset 0 0 20px rgba(0,0,0,0.2),
+        0 4px 15px rgba(0,0,0,0.6);
+}
+
+/* Links */
+a { color: var(--gf-highlight); }

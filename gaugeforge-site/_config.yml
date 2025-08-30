@@ -1,0 +1,30 @@
+title: GaugeForge
+description: Custom OBD-II Gauge Systems — Your Dash, Your Way
+baseurl: ""
+url: ""
+theme: null
+markdown: kramdown
+kramdown:
+  input: GFM
+plugins:
+  - jekyll-feed
+  - jekyll-seo-tag
+
+# Navigation data file
+collections:
+  docs:
+    output: true
+    permalink: /docs/:path/
+defaults:
+  - scope: {path: "", type: "docs"}
+    values: {layout: doc}
+
+# Build settings
+exclude:
+  - README.md
+  - LICENSE_CODE
+  - LICENSE_HARDWARE
+  - TRADEMARK_POLICY.md
+  - node_modules
+  - package.json
+  - package-lock.json

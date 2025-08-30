@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg width="256" height="256" viewBox="0 0 256 256" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <style>
+      .ring{fill:none; stroke:#FF4D23; stroke-width:20;}
+      .tick{stroke:#FF4D23; stroke-width:16; stroke-linecap:round;}
+      .needle{fill:#FF4D23;}
+      .text{fill:#F2F2F2; font-size:92px; font-family: 'Arial Black', Arial, sans-serif; font-weight:900;}
+    </style>
+  </defs>
+  <!-- Outer gauge ring -->
+  <circle class="ring" cx="128" cy="128" r="96"/>
+  <!-- Ticks -->
+  <line class="tick" x1="68" y1="86" x2="84" y2="90"/>
+  <line class="tick" x1="60" y1="128" x2="78" y2="128"/>
+  <line class="tick" x1="68" y1="170" x2="84" y2="166"/>
+  <!-- Needle -->
+  <polygon class="needle" points="128,128 236,74 172,146"/>
+  <!-- GF Monogram -->
+  <text class="text" x="70" y="176">GF</text>
+</svg>

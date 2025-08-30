@@ -1,0 +1,36 @@
+/* GaugeForge theme variables */
+:root{
+  --gf-bg:#0B0B0D;          /* deep black/graphite */
+  --gf-surface:#16171A;     /* panel dark */
+  --gf-text:#F2F2F2;        /* primary text */
+  --gf-muted:#B6B8BB;       /* muted text */
+  --gf-accent:#FF4D23;      /* red-orange */
+  --gf-highlight:#2EC4FF;   /* electric blue */
+  --gf-success:#39D98A;     /* neon green (optional) */
+  --gf-border:#23252A;
+}
+
+*{box-sizing:border-box}
+html, body {margin:0; padding:0; background:var(--gf-bg); color:var(--gf-text); font-family: "Inter", system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, "Apple Color Emoji", "Segoe UI Emoji";}
+a{color:var(--gf-highlight); text-decoration:none}
+a:hover{text-decoration:underline}
+.container{max-width:1100px; margin:0 auto; padding:0 1.25rem}
+header.site-header{background:var(--gf-surface); border-bottom:1px solid var(--gf-border); position:sticky; top:0; z-index:50}
+.brand{display:flex; align-items:center; gap:.75rem; padding:.75rem 0}
+.brand img{height:32px; width:32px}
+nav ul{list-style:none; display:flex; gap:1rem; padding:0; margin:0}
+nav a{padding:.5rem .25rem; font-weight:600; color:var(--gf-text)}
+nav a.active, nav a:hover{color:var(--gf-accent)}
+.hero{background:linear-gradient(135deg, rgba(255,77,35,.15), rgba(46,196,255,.10)); padding:4rem 0; border-bottom:1px solid var(--gf-border)}
+.hero h1{font-size:3rem; margin:0 0 .5rem 0; letter-spacing:.5px}
+.hero p{color:var(--gf-muted); font-size:1.125rem; max-width:800px}
+.cta{display:inline-block; margin-top:1.5rem; background:var(--gf-accent); color:white; padding:.85rem 1.25rem; border-radius:.5rem; font-weight:700}
+.cta.secondary{background:transparent; border:1px solid var(--gf-accent); color:var(--gf-accent)}
+.grid{display:grid; gap:1.25rem}
+.grid.features{grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); margin:2rem 0}
+.card{background:var(--gf-surface); border:1px solid var(--gf-border); padding:1rem; border-radius:.8rem}
+h2, h3{letter-spacing:.3px}
+footer{margin-top:3rem; padding:2rem 0; border-top:1px solid var(--gf-border); color:var(--gf-muted)}
+table{width:100%; border-collapse:collapse}
+th, td{border:1px solid var(--gf-border); padding:.5rem}
+code, pre{background:#0d0f12; border:1px solid var(--gf-border); padding:.15rem .3rem; border-radius:.3rem}

@@ -10,9 +10,9 @@
     <div id="app">
         <header>
             <div class="header-content">
-                <img src="../assets/Goblin-Logo-scaled.jpg" alt="Goblin Logo" class="goblin-logo">
+                <img src="../assets/logo.png" alt="Logo" class="logo">
                 <div class="header-text">
-                    <h1>GaugeForge Configuration</h1>
+                    <h1>Configuration</h1>
                 </div>
                 <div class="toolbar">
                     <button id="open-config-btn" class="toolbar-btn" title="Open Configuration">
@@ -31,9 +31,6 @@
                     <button id="discard-changes-btn" class="toolbar-btn warning" title="Discard Changes">
                         ❌ Discard
                     </button>
-                    <div id="unsaved-indicator" class="unsaved-indicator hidden" title="You have unsaved changes">
-                        ● Unsaved Changes
-                    </div>
                 </div>
             </div>
             <div class="current-file">
@@ -92,8 +89,20 @@
                     <div class="dashboard-controls">
                         <button id="add-gauge" class="btn btn-primary">Add Gauge</button>
                         <button id="clear-dashboard" class="btn btn-secondary">Clear Dashboard</button>
+                        <div class="dashboard-settings">
+                            <label for="grid-size">Grid Spacing:</label>
+                            <select id="grid-size">
+                                <option value="20">20px (Fine)</option>
+                                <option value="40" selected>40px (Standard)</option>
+                                <option value="60">60px (Coarse)</option>
+                                <option value="80">80px (Wide)</option>
+                            </select>
+                            <label>
+                                <input type="checkbox" id="snap-to-grid" checked> Snap to Grid
+                            </label>
+                        </div>
                         <div class="dashboard-info">
-                            <span>Drag gauges to reposition them on your dashboard</span>
+                            <span>Drag gauges to reposition them. Gauges automatically avoid overlaps.</span>
                         </div>
                     </div>
                     <div id="dashboard-container" class="dashboard">
@@ -501,7 +510,12 @@
     <footer class="status-footer">
         <div class="status-bar">
             <span id="status-message">Ready</span>
-            <span id="validation-status"></span>
+            <div class="status-right">
+                <div id="unsaved-indicator" class="unsaved-indicator hidden" title="You have unsaved changes">
+                    ● Unsaved Changes
+                </div>
+                <span id="validation-status"></span>
+            </div>
         </div>
     </footer>
 

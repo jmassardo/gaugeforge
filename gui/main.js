@@ -29,16 +29,21 @@ function saveSettings(settings) {
 }
 
 function createWindow() {
+  const iconPath = path.join(__dirname, 'assets', 'icon.png');
+  console.log('Using icon path:', iconPath);
+  console.log('Icon file exists:', fs.existsSync(iconPath));
+  
   mainWindow = new BrowserWindow({
     width: 1200,
     height: 800,
     minWidth: 800,
     minHeight: 600,
+    title: 'GaugeForge Configuration',
     webPreferences: {
       nodeIntegration: true,
       contextIsolation: false
     },
-    icon: path.join(__dirname, 'assets', 'favicon.ico'),
+    icon: iconPath,
     show: false
   });
 
@@ -47,6 +52,17 @@ function createWindow() {
   // Show window when ready
   mainWindow.once('ready-to-show', () => {
     mainWindow.show();
+    
+    // Try to set the dock icon on macOS
+    if (process.platform === 'darwin') {
+      const iconPath = path.join(__dirname, 'assets', 'icon.png');
+      try {
+        app.dock.setIcon(iconPath);
+        console.log('Dock icon set to:', iconPath);
+      } catch (error) {
+        console.warn('Failed to set dock icon:', error.message);
+      }
+    }
     
     // Load last configuration or default after a short delay to ensure renderer is ready
     setTimeout(() => {

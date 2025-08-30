@@ -9,6 +9,8 @@ class GaugeForgeConfig {
         this.currentConfig = null;
         this.currentFilePath = null;
         this.hasUnsavedChanges = false; // Track unsaved changes
+        this.gridSize = 40; // Default grid size
+        this.snapToGrid = true; // Default snap-to-grid enabled
         // Extended pin list for Arduino Mega support
         this.availablePins = [
             2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31,
@@ -115,6 +117,15 @@ class GaugeForgeConfig {
             if (e.target.matches('input, select, textarea')) {
                 this.updateConfigFromForm();
             }
+        });
+
+        // Grid controls
+        document.getElementById('grid-size').addEventListener('change', (e) => {
+            this.updateGridSize(parseInt(e.target.value));
+        });
+
+        document.getElementById('snap-to-grid').addEventListener('change', (e) => {
+            this.snapToGrid = e.target.checked;
         });
 
         // Toolbar button handlers
@@ -571,10 +582,39 @@ class GaugeForgeConfig {
         gaugeElement.className = 'gauge-cluster individual-gauge';
         gaugeElement.dataset.gaugeId = gaugeId;
         
-        // Position the gauge (use saved position or default)
+        // Position the gauge (use saved position or default with collision detection)
         const position = gaugeConfig.position || {};
-        gaugeElement.style.left = (position.x || (100 + Math.random() * 200)) + 'px';
-        gaugeElement.style.top = (position.y || (100 + Math.random() * 100)) + 'px';
+        if (position.x !== undefined && position.y !== undefined) {
+            // Snap existing positions to grid and check for collisions
+            const snapped = this.snapPositionToGrid(position.x, position.y);
+            const safePosition = this.findNonCollidingPosition(snapped.x, snapped.y, 200, 200, gaugeId);
+            
+            gaugeElement.style.left = safePosition.x + 'px';
+            gaugeElement.style.top = safePosition.y + 'px';
+            
+            // Update config if position was adjusted
+            if (safePosition.x !== snapped.x || safePosition.y !== snapped.y) {
+                if (!gaugeConfig.position) gaugeConfig.position = {};
+                gaugeConfig.position.x = safePosition.x;
+                gaugeConfig.position.y = safePosition.y;
+            }
+        } else {
+            // Smart positioning for new individual gauges with collision detection
+            const existingPositions = Object.values(this.currentConfig.gauges || {})
+                .map(g => g.position)
+                .filter(p => p && p.x !== undefined && p.y !== undefined);
+                
+            const newPosition = this.findBestPosition(existingPositions, 200, 200);
+            const safePosition = this.findNonCollidingPosition(newPosition.x, newPosition.y, 200, 200, gaugeId);
+            
+            gaugeElement.style.left = safePosition.x + 'px';
+            gaugeElement.style.top = safePosition.y + 'px';
+            
+            // Update the config
+            if (!gaugeConfig.position) gaugeConfig.position = {};
+            gaugeConfig.position.x = safePosition.x;
+            gaugeConfig.position.y = safePosition.y;
+        }
         
         const arrangement = document.createElement('div');
         arrangement.className = 'gauge-arrangement individual-arrangement';
@@ -1186,15 +1226,41 @@ class GaugeForgeConfig {
         cluster.className = `gauge-cluster ${gaugeConfig.layout || 'single'} ${gaugeConfig.size ? 'size-' + gaugeConfig.size.replace('.', '-') : 'size-5'}`;
         cluster.dataset.gaugeId = gaugeId;
         
-        // Position the cluster using coordinate-based positioning
+        // Position the cluster using coordinate-based positioning with collision detection
+        // All gauge clusters now have uniform dimensions: 280x240px
+        const uniformWidth = 280;
+        const uniformHeight = 240;
+        
         if (gaugeConfig.position && gaugeConfig.position.x !== undefined && gaugeConfig.position.y !== undefined) {
-            cluster.style.left = gaugeConfig.position.x + 'px';
-            cluster.style.top = gaugeConfig.position.y + 'px';
+            // Ensure existing positions are grid-aligned and collision-free
+            const snapped = this.snapPositionToGrid(gaugeConfig.position.x, gaugeConfig.position.y);
+            
+            // Check for collisions and adjust if needed
+            const safePosition = this.findNonCollidingPosition(snapped.x, snapped.y, uniformWidth, uniformHeight, gaugeId);
+            cluster.style.left = safePosition.x + 'px';
+            cluster.style.top = safePosition.y + 'px';
+            
+            // Update config if position was adjusted
+            if (safePosition.x !== snapped.x || safePosition.y !== snapped.y) {
+                gaugeConfig.position.x = safePosition.x;
+                gaugeConfig.position.y = safePosition.y;
+            }
         } else {
-            // Default positioning for new gauges
-            const existingGauges = document.querySelectorAll('.gauge-cluster').length;
-            cluster.style.left = (50 + existingGauges * 30) + 'px';
-            cluster.style.top = (50 + existingGauges * 30) + 'px';
+            // Default positioning for new gauges using smart grid placement with collision detection
+            const existingPositions = Object.values(this.currentConfig.gauges || {})
+                .map(g => g.position)
+                .filter(p => p && p.x !== undefined && p.y !== undefined);
+            
+            const newPosition = this.findBestPosition(existingPositions, uniformWidth, uniformHeight);
+            const safePosition = this.findNonCollidingPosition(newPosition.x, newPosition.y, uniformWidth, uniformHeight, gaugeId);
+            
+            cluster.style.left = safePosition.x + 'px';
+            cluster.style.top = safePosition.y + 'px';
+            
+            // Update the config with the new position
+            if (!gaugeConfig.position) gaugeConfig.position = {};
+            gaugeConfig.position.x = safePosition.x;
+            gaugeConfig.position.y = safePosition.y;
         }
 
         // Create the proper gauge arrangement based on your sketches
@@ -1426,6 +1492,153 @@ class GaugeForgeConfig {
         }
     }
 
+    findBestPosition(existingPositions, minWidth = 280, minHeight = 240) {
+        const maxCols = Math.floor(800 / this.gridSize); // Assume 800px dashboard width
+        const maxRows = Math.floor(600 / this.gridSize); // Assume 600px dashboard height
+        
+        // Try positions in a grid pattern, starting from top-left
+        for (let row = 0; row < maxRows; row++) {
+            for (let col = 0; col < maxCols; col++) {
+                const x = col * this.gridSize;
+                const y = row * this.gridSize;
+                
+                // Check if this position would overlap with existing gauges
+                const hasOverlap = existingPositions.some(pos => {
+                    const dx = Math.abs(x - pos.x);
+                    const dy = Math.abs(y - pos.y);
+                    return dx < minWidth && dy < minHeight;
+                });
+                
+                if (!hasOverlap) {
+                    return { x, y };
+                }
+            }
+        }
+        
+        // Fallback to a safe position if no empty spot found
+        return { x: this.gridSize, y: this.gridSize };
+    }
+
+    updateGridSize(newSize) {
+        this.gridSize = newSize;
+        const dashboard = document.getElementById('dashboard-container');
+        if (dashboard) {
+            dashboard.style.backgroundSize = `${newSize}px ${newSize}px`;
+        }
+        // Re-render dashboard to apply new grid positioning
+        this.renderDashboard();
+    }
+
+    snapPositionToGrid(x, y) {
+        if (!this.snapToGrid) {
+            return { x, y };
+        }
+        return {
+            x: Math.round(x / this.gridSize) * this.gridSize,
+            y: Math.round(y / this.gridSize) * this.gridSize
+        };
+    }
+
+    // Collision detection functions
+    getGaugeBounds(gaugeId, x, y, width = 200, height = 200) {
+        return {
+            left: x,
+            right: x + width,
+            top: y,
+            bottom: y + height,
+            id: gaugeId
+        };
+    }
+
+    checkCollision(bounds1, bounds2) {
+        return !(bounds1.right <= bounds2.left || 
+                bounds1.left >= bounds2.right || 
+                bounds1.bottom <= bounds2.top || 
+                bounds1.top >= bounds2.bottom);
+    }
+
+    getExistingGaugeBounds(excludeId = null) {
+        const bounds = [];
+        const gauges = this.currentConfig.gauges || {};
+        
+        // All gauge clusters now have uniform dimensions
+        const uniformWidth = 280;
+        const uniformHeight = 240;
+        
+        for (const [gaugeId, gaugeConfig] of Object.entries(gauges)) {
+            if (gaugeId === excludeId || gaugeConfig.enabled === false) continue;
+            
+            const position = gaugeConfig.position;
+            if (position && position.x !== undefined && position.y !== undefined) {
+                bounds.push(this.getGaugeBounds(gaugeId, position.x, position.y, uniformWidth, uniformHeight));
+            }
+        }
+        
+        return bounds;
+    }
+
+    findNonCollidingPosition(x, y, width = 200, height = 200, excludeId = null) {
+        const existingBounds = this.getExistingGaugeBounds(excludeId);
+        const proposedBounds = this.getGaugeBounds('temp', x, y, width, height);
+        
+        // Check if proposed position has any collisions
+        const hasCollision = existingBounds.some(bounds => 
+            this.checkCollision(proposedBounds, bounds)
+        );
+        
+        if (!hasCollision) {
+            return { x, y }; // No collision, position is good
+        }
+        
+        // Find alternative position using spiral search
+        const maxAttempts = 25; // Reduced for better performance
+        const dashboardWidth = 800;
+        const dashboardHeight = 600;
+        
+        for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+            // Try positions in expanding spiral around original position
+            const radius = attempt * this.gridSize;
+            const positions = [
+                { x: x + radius, y },           // Right
+                { x: x - radius, y },           // Left  
+                { x, y: y + radius },           // Down
+                { x, y: y - radius },           // Up
+                { x: x + radius, y: y + radius }, // Bottom-right
+                { x: x - radius, y: y - radius }, // Top-left
+                { x: x + radius, y: y - radius }, // Top-right
+                { x: x - radius, y: y + radius }  // Bottom-left
+            ];
+            
+            for (const pos of positions) {
+                // Keep within dashboard bounds
+                if (pos.x < 0 || pos.y < 0 || 
+                    pos.x + width > dashboardWidth || 
+                    pos.y + height > dashboardHeight) {
+                    continue;
+                }
+                
+                // Snap to grid if enabled
+                const snappedPos = this.snapPositionToGrid(pos.x, pos.y);
+                const testBounds = this.getGaugeBounds('temp', snappedPos.x, snappedPos.y, width, height);
+                
+                const hasCollision = existingBounds.some(bounds => 
+                    this.checkCollision(testBounds, bounds)
+                );
+                
+                if (!hasCollision) {
+                    return snappedPos;
+                }
+            }
+        }
+        
+        // Fallback: find any available position using original algorithm
+        return this.findBestPosition(
+            existingBounds.map(b => ({ x: b.left, y: b.top })), 
+            width, 
+            height
+        );
+    }
+
     async deleteGaugeCluster(gaugeId) {
         // Remove from config
         if (this.currentConfig.gauges[gaugeId]) {
@@ -1533,15 +1746,34 @@ class GaugeForgeConfig {
         const clusterId = `cluster${Object.keys(this.currentConfig.gauges).length + 1}`;
         const gaugeCount = this.getGaugeCountForLayout(layout);
         
+        // Determine dimensions based on layout and size
+        let width = 240, height = 240;
+        if (layout === 'single') {
+            width = height = size === '3.25' ? 160 : 240;
+        } else if (layout === 'double-horizontal') {
+            width = 280; height = 200;
+        } else if (layout === 'double-vertical') {
+            width = 200; height = 280;
+        } else if (layout === 'quad') {
+            width = height = 300;
+        }
+        
+        // Find safe position that doesn't collide with existing gauges
+        const existingPositions = Object.values(this.currentConfig.gauges)
+            .map(g => g.position)
+            .filter(p => p && p.x !== undefined && p.y !== undefined);
+        
+        let newPosition = this.findBestPosition(existingPositions, width, height);
+        
+        // Double-check with collision detection
+        newPosition = this.findNonCollidingPosition(newPosition.x, newPosition.y, width, height);
+        
         // Create the cluster configuration
         const clusterConfig = {
             name: `New ${layout.charAt(0).toUpperCase() + layout.slice(1)} Cluster`,
             layout: layout,
             size: size,
-            position: {
-                x: 150 + (Object.keys(this.currentConfig.gauges).length * 50),
-                y: 150 + (Object.keys(this.currentConfig.gauges).length * 50)
-            },
+            position: newPosition,
             enabled: true,
             gauges: {}
         };
@@ -1574,7 +1806,7 @@ class GaugeForgeConfig {
         // Show configuration modal for the cluster
         this.showClusterConfigModal(clusterId, clusterConfig);
         
-        this.updateStatus(`${layout} cluster added`, 'ok');
+        this.updateStatus(`${layout} cluster added (no overlap)`, 'ok');
     }
 
     getNextGaugeName() {
@@ -1968,6 +2200,8 @@ class GaugeForgeConfig {
         newDashboard.addEventListener('dragover', (e) => {
             e.preventDefault();
             newDashboard.classList.add('drag-over');
+            // Update grid visualization during drag
+            newDashboard.style.backgroundSize = `${this.gridSize}px ${this.gridSize}px`;
         });
 
         newDashboard.addEventListener('dragleave', (e) => {
@@ -1987,24 +2221,61 @@ class GaugeForgeConfig {
             
             if (cluster && this.currentConfig.gauges[gaugeId]) {
                 const rect = newDashboard.getBoundingClientRect();
-                const x = e.clientX - rect.left - cluster.offsetWidth / 2;
-                const y = e.clientY - rect.top - cluster.offsetHeight / 2;
+                const rawX = e.clientX - rect.left - cluster.offsetWidth / 2;
+                const rawY = e.clientY - rect.top - cluster.offsetHeight / 2;
                 
-                console.log('Updating position to:', { x, y });
+                // Apply grid snapping if enabled
+                const snappedPosition = this.snapPositionToGrid(rawX, rawY);
+                
+                // Check for collisions and find safe position
+                const gaugeConfig = this.currentConfig.gauges[gaugeId];
+                let width = 240, height = 240; // Default dimensions
+                
+                // Adjust dimensions based on gauge type
+                if (gaugeConfig.layout === 'single') {
+                    width = height = gaugeConfig.size === '3.25' ? 160 : 240;
+                } else if (gaugeConfig.layout === 'double-horizontal') {
+                    width = 280; height = 200;
+                } else if (gaugeConfig.layout === 'double-vertical') {
+                    width = 200; height = 280;
+                } else if (gaugeConfig.layout === 'quad') {
+                    width = height = 300;
+                } else if (!gaugeConfig.layout) {
+                    width = height = 200; // Individual gauge
+                }
+                
+                const safePosition = this.findNonCollidingPosition(
+                    snappedPosition.x, 
+                    snappedPosition.y, 
+                    width, 
+                    height, 
+                    gaugeId
+                );
+                
+                console.log('Raw position:', { rawX, rawY }, 'Snapped:', snappedPosition, 'Safe:', safePosition);
                 
                 // Update position in config
                 if (!this.currentConfig.gauges[gaugeId].position) {
                     this.currentConfig.gauges[gaugeId].position = {};
                 }
-                this.currentConfig.gauges[gaugeId].position.x = Math.max(0, x);
-                this.currentConfig.gauges[gaugeId].position.y = Math.max(0, y);
+                this.currentConfig.gauges[gaugeId].position.x = Math.max(0, safePosition.x);
+                this.currentConfig.gauges[gaugeId].position.y = Math.max(0, safePosition.y);
                 
                 // Update visual position
-                cluster.style.left = Math.max(0, x) + 'px';
-                cluster.style.top = Math.max(0, y) + 'px';
+                cluster.style.left = Math.max(0, safePosition.x) + 'px';
+                cluster.style.top = Math.max(0, safePosition.y) + 'px';
+                
+                // Provide visual feedback if position was adjusted to prevent overlap
+                if (safePosition.x !== snappedPosition.x || safePosition.y !== snappedPosition.y) {
+                    cluster.classList.add('repositioned');
+                    setTimeout(() => cluster.classList.remove('repositioned'), 1000);
+                }
                 
                 this.markUnsavedChanges();
-                this.updateStatus('Gauge position updated (unsaved)', 'warning');
+                const statusMsg = (safePosition.x !== snappedPosition.x || safePosition.y !== snappedPosition.y) ?
+                    'Gauge repositioned to prevent overlap' :
+                    this.snapToGrid ? 'Gauge position updated (snapped to grid)' : 'Gauge position updated (free placement)';
+                this.updateStatus(statusMsg, 'warning');
             }
         });
     }
@@ -2686,4 +2957,4 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         }
     });
-});
+});        const name2 = (gauge2Config?.name || 'GAUGE2').substr(0, 4).toUpperCase();                wrapper.setAttribute('data-gauge1-name', name1);

@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Header and Status Bar Preview</title>
+    <link rel="stylesheet" href="gui/renderer/styles.css">
+    <style>
+        body { margin: 0; height: 100vh; }
+        .preview-content {
+            padding: 20px;
+            height: calc(100vh - 200px);
+            background: var(--gf-bg);
+            color: var(--gf-text);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 18px;
+        }
+    </style>
+</head>
+<body>
+    <div id="app">
+        <header>
+            <div class="header-content">
+                <img src="gui/assets/logo.png" alt="Logo" class="logo" style="height: 40px;">
+                <div class="header-text">
+                    <h1>Configuration</h1>
+                </div>
+                <div class="toolbar">
+                    <button class="toolbar-btn" title="Open Configuration">
+                        📂 Open
+                    </button>
+                    <button class="toolbar-btn" title="Save Configuration">
+                        💾 Save
+                    </button>
+                    <button class="toolbar-btn" title="Save As...">
+                        📄 Save As
+                    </button>
+                    <button class="toolbar-btn" title="Load Default Configuration">
+                        🔄 Load Defaults
+                    </button>
+                    <div class="separator"></div>
+                    <button class="toolbar-btn warning" title="Discard Changes">
+                        ❌ Discard
+                    </button>
+                </div>
+            </div>
+            <div class="current-file">
+                <span class="current-file-label">Current File:</span>
+                <span id="current-file-name">/Users/jenna/code/goblin-gauge/config.yaml</span>
+            </div>
+        </header>
+
+        <div class="preview-content">
+            <div>
+                <h2>Header and Status Bar Layout Preview</h2>
+                <p>✅ All toolbar buttons are now the same size</p>
+                <p>✅ Unsaved Changes indicator moved to status bar</p>
+                <p>✅ Status bar has proper spacing and layout</p>
+            </div>
+        </div>
+
+        <footer class="status-footer">
+            <div class="status-bar">
+                <span id="status-message">Configuration loaded successfully</span>
+                <div class="status-right">
+                    <div class="unsaved-indicator" title="You have unsaved changes">
+                        ● Unsaved Changes
+                    </div>
+                    <span id="validation-status">Configuration Valid</span>
+                </div>
+            </div>
+        </footer>
+    </div>
+</body>
+</html>

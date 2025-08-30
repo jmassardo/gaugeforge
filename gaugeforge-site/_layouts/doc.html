@@ -1,0 +1,20 @@
+---
+layout: default
+---
+<div class="grid" style="grid-template-columns: 260px 1fr; gap:1.25rem; margin:1.5rem 0;">
+  <aside class="card" style="position:sticky; top:5rem; height:max-content;">
+    <h3>Docs</h3>
+    <ul>
+      <li><a href="{{ '/docs/overview/' | relative_url }}">Overview</a></li>
+      <li><a href="{{ '/docs/getting-started/' | relative_url }}">Getting Started</a></li>
+      <li><a href="{{ '/docs/hardware/' | relative_url }}">Hardware</a></li>
+      <li><a href="{{ '/docs/pids/' | relative_url }}">PIDs</a></li>
+      <li><a href="{{ '/docs/licensing/' | relative_url }}">Licensing</a></li>
+      <li><a href="{{ '/docs/contributing/' | relative_url }}">Contributing</a></li>
+    </ul>
+  </aside>
+  <article class="card">
+    <h1>{{ page.title }}</h1>
+    {{ content }}
+  </article>
+</div>
