@@ -1930,32 +1930,92 @@ class GaugeForgeConfig {
         const modal = document.getElementById('config-modal');
         const form = document.getElementById('gauge-config-form');
         
-        // Generate form for new gauge
+        // Create PID selection dropdown from database
+        let pidOptions = '<option value="">Select a PID...</option>';
+        if (this.pidDatabase && this.pidDatabase.pids) {
+            pidOptions += Object.entries(this.pidDatabase.pids)
+                .map(([pid, info]) => 
+                    `<option value="${pid}">${pid} - ${info.name || 'Unknown'}</option>`
+                ).join('');
+        }
+        
+        // Generate form for new gauge with PID selection
         form.innerHTML = `
-            <div class="form-group">
-                <label for="gauge-name">Gauge Name:</label>
-                <input type="text" id="gauge-name" value="" placeholder="e.g., Speedometer">
-            </div>
-            <div class="form-group">
-                <label for="gauge-pid">OBD-II PID:</label>
-                <input type="text" id="gauge-pid" value="" placeholder="e.g., 010D" pattern="[0-9A-Fa-f]{4}">
-                <small>4-digit hexadecimal PID code</small>
-            </div>
-            <div class="form-group">
-                <label for="gauge-unit">Unit:</label>
-                <input type="text" id="gauge-unit" value="" placeholder="e.g., mph, rpm, %">
-            </div>
-            <div class="form-row">
+            <div class="form-section">
+                <h4>Select PID from Database</h4>
                 <div class="form-group">
-                    <label for="gauge-min">Min Value:</label>
-                    <input type="number" id="gauge-min" value="0">
+                    <label for="gauge-pid-select">PID Selection:</label>
+                    <select id="gauge-pid-select">
+                        ${pidOptions}
+                    </select>
+                    <div id="pid-info" class="pid-info-display">
+                        Select a PID to see details
+                    </div>
                 </div>
-                <div class="form-group">
-                    <label for="gauge-max">Max Value:</label>
-                    <input type="number" id="gauge-max" value="100">
+            </div>
+            
+            <div class="form-section">
+                <h4>Pin Assignment</h4>
+                <div class="pin-assignment-options">
+                    <div class="pin-assignment-option">
+                        <button type="button" id="auto-assign-pins" class="btn btn-primary">
+                            Select Next Available Pins
+                        </button>
+                        <p class="pin-help">This will automatically assign the next 4 sequential available pins for the stepper motor coils.</p>
+                    </div>
+                    
+                    <div class="pin-assignment-option">
+                        <button type="button" id="manual-assign-pins" class="btn btn-secondary">
+                            Set Pins Manually
+                        </button>
+                        <p class="pin-help">Choose specific pins for each stepper motor coil connection.</p>
+                    </div>
+                </div>
+                
+                <div class="manual-pin-assignment" style="display: none;">
+                    <h5>Manual Pin Selection</h5>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label for="gauge-pin-a1">A1 Pin (Coil A):</label>
+                            <select id="gauge-pin-a1">
+                                <option value="">Select pin</option>
+                                ${this.generatePinOptions()}
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label for="gauge-pin-a2">A2 Pin (Coil A):</label>
+                            <select id="gauge-pin-a2">
+                                <option value="">Select pin</option>
+                                ${this.generatePinOptions()}
+                            </select>
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label for="gauge-pin-b1">B1 Pin (Coil B):</label>
+                            <select id="gauge-pin-b1">
+                                <option value="">Select pin</option>
+                                ${this.generatePinOptions()}
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label for="gauge-pin-b2">B2 Pin (Coil B):</label>
+                            <select id="gauge-pin-b2">
+                                <option value="">Select pin</option>
+                                ${this.generatePinOptions()}
+                            </select>
+                        </div>
+                    </div>
+                </div>
+                
+                <div id="selected-pins-display" class="selected-pins-display">
+                    <!-- Will show selected pins -->
                 </div>
             </div>
         `;
+        
+        // Set up event listeners for the new form elements
+        this.setupAddGaugeEventListeners();
         
         document.querySelector('#config-modal .modal-header h3').textContent = `Add New Gauge - Position ${position}`;
         modal.style.display = 'block';
@@ -2228,13 +2288,21 @@ class GaugeForgeConfig {
 
                 // If we're adding a new gauge at a specific position
                 if (!this.currentEditingGauge && this.currentEditingPosition) {
-                    // Get form values
-                    const name = document.getElementById('gauge-name')?.value || '';
-                    const pid = document.getElementById('gauge-pid')?.value || '';
-                    const unit = document.getElementById('gauge-unit')?.value || '';
-                    const minValue = parseFloat(document.getElementById('gauge-min')?.value || 0);
-                    const maxValue = parseFloat(document.getElementById('gauge-max')?.value || 100);
-
+                    // Get PID from the dropdown
+                    const pidSelect = document.getElementById('gauge-pid-select');
+                    const pid = pidSelect ? pidSelect.value : '';
+                    
+                    // Validate that PID is selected
+                    if (!pid) {
+                        alert('Please select a PID from the database.');
+                        return;
+                    }
+                    
+                    // Get gauge configuration data from PID database
+                    const pidInfo = this.pidDatabase && this.pidDatabase.pids && this.pidDatabase.pids[pid] 
+                        ? this.pidDatabase.pids[pid] 
+                        : {};
+                    
                     // Generate a unique gauge ID
                     if (!this.currentConfig.gauges) {
                         this.currentConfig.gauges = {};
@@ -2242,18 +2310,39 @@ class GaugeForgeConfig {
                     
                     const gaugeId = this.generateUniqueGaugeId();
                     
-                    // Create new gauge configuration
-                    this.currentConfig.gauges[gaugeId] = {
-                        name: name,
+                    // Create new gauge configuration using data from PID database
+                    const newGaugeConfig = {
+                        name: pidInfo.name || 'Unknown Gauge',
                         pid: pid,
-                        unit: unit,
-                        minValue: minValue,
-                        maxValue: maxValue,
+                        unit: pidInfo.unit || '',
+                        minValue: pidInfo.minValue || 0,
+                        maxValue: pidInfo.maxValue || 100,
                         enabled: true,
                         position: this.currentEditingPosition,
                         pins: {}
                     };
-
+                    
+                    // Apply pin assignments if auto-assigned
+                    if (this.selectedPins) {
+                        newGaugeConfig.pins = { ...this.selectedPins };
+                        // Clear selected pins for next use
+                        this.selectedPins = null;
+                    } else {
+                        // Check for manual pin assignments (fallback for old workflow)
+                        const pinA1 = document.getElementById('gauge-pin-a1')?.value || null;
+                        const pinA2 = document.getElementById('gauge-pin-a2')?.value || null;
+                        const pinB1 = document.getElementById('gauge-pin-b1')?.value || null;
+                        const pinB2 = document.getElementById('gauge-pin-b2')?.value || null;
+                        
+                        newGaugeConfig.pins = {
+                            a1: pinA1,
+                            a2: pinA2,
+                            b1: pinB1,
+                            b2: pinB2
+                        };
+                    }
+                    
+                    this.currentConfig.gauges[gaugeId] = newGaugeConfig;
                     this.currentEditingPosition = null;
                 } else {
                     // Handle editing existing gauge
@@ -2295,6 +2384,177 @@ class GaugeForgeConfig {
         this.markUnsavedChanges();
         this.renderDashboard();
         this.updateStatus('Configuration updated (unsaved)', 'warning');
+    }
+
+    setupAddGaugeEventListeners() {
+        // PID selection change handler
+        const pidSelect = document.getElementById('gauge-pid-select');
+        const pidInfoDisplay = document.getElementById('pid-info');
+        
+        if (pidSelect) {
+            pidSelect.addEventListener('change', (e) => {
+                const selectedPid = e.target.value;
+                
+                if (selectedPid && this.pidDatabase && this.pidDatabase.pids && this.pidDatabase.pids[selectedPid]) {
+                    const pidInfo = this.pidDatabase.pids[selectedPid];
+                    
+                    // Update info display
+                    pidInfoDisplay.innerHTML = `
+                        <div class="pid-details">
+                            <h5>${pidInfo.name}</h5>
+                            <p><strong>Description:</strong> ${pidInfo.description || 'No description available'}</p>
+                            <p><strong>Unit:</strong> ${pidInfo.unit || 'No unit specified'}</p>
+                            <p><strong>Range:</strong> ${pidInfo.minValue || 0} - ${pidInfo.maxValue || 100}</p>
+                            <p><strong>Update Rate:</strong> ${pidInfo.updateRate || 'Unknown'}</p>
+                        </div>
+                    `;
+                } else {
+                    // Clear info display
+                    pidInfoDisplay.textContent = 'Select a PID to see details';
+                }
+            });
+        }
+        
+        // Auto-assign pins button handler
+        const autoAssignBtn = document.getElementById('auto-assign-pins');
+        const manualAssignBtn = document.getElementById('manual-assign-pins');
+        const selectedPinsDisplay = document.getElementById('selected-pins-display');
+        const manualPinAssignment = document.querySelector('.manual-pin-assignment');
+        
+        if (autoAssignBtn) {
+            autoAssignBtn.addEventListener('click', () => {
+                const nextPins = this.getNextAvailablePins(4);
+                
+                if (nextPins.length === 4) {
+                    // Store the selected pins for later use
+                    this.selectedPins = {
+                        a1: nextPins[0],
+                        a2: nextPins[1],
+                        b1: nextPins[2],
+                        b2: nextPins[3]
+                    };
+                    
+                    // Display the selected pins
+                    selectedPinsDisplay.innerHTML = `
+                        <div class="pins-assigned">
+                            <h5>Assigned Pins:</h5>
+                            <div class="pin-assignments">
+                                <span class="pin-assignment">A1: ${nextPins[0]}</span>
+                                <span class="pin-assignment">A2: ${nextPins[1]}</span>
+                                <span class="pin-assignment">B1: ${nextPins[2]}</span>
+                                <span class="pin-assignment">B2: ${nextPins[3]}</span>
+                            </div>
+                            <p class="pin-note">These pins will be automatically assigned when you save the gauge.</p>
+                        </div>
+                    `;
+                    
+                    autoAssignBtn.textContent = 'Pins Assigned ✓';
+                    autoAssignBtn.disabled = true;
+                    autoAssignBtn.style.backgroundColor = '#28a745';
+                    
+                    // Hide manual assignment section
+                    manualPinAssignment.style.display = 'none';
+                } else {
+                    selectedPinsDisplay.innerHTML = `
+                        <div class="pins-error">
+                            <p style="color: #dc3545;">❌ Not enough available pins! Only ${nextPins.length} pins available, but 4 are needed for a stepper motor.</p>
+                            <p>Please review your current gauge configurations or free up some pins.</p>
+                        </div>
+                    `;
+                }
+            });
+        }
+        
+        if (manualAssignBtn) {
+            manualAssignBtn.addEventListener('click', () => {
+                // Show manual pin assignment section
+                manualPinAssignment.style.display = 'block';
+                
+                // Clear any auto-assigned pins
+                this.selectedPins = null;
+                selectedPinsDisplay.innerHTML = '';
+                
+                // Reset auto-assign button
+                autoAssignBtn.textContent = 'Select Next Available Pins';
+                autoAssignBtn.disabled = false;
+                autoAssignBtn.style.backgroundColor = '';
+                
+                // Update manual assign button to show it's active
+                manualAssignBtn.textContent = 'Manual Mode Active';
+                manualAssignBtn.style.backgroundColor = '#6c757d';
+            });
+        }
+    }
+
+    getNextAvailablePins(count = 4) {
+        const usedPins = new Set();
+        
+        // Collect all currently used pins from all gauges
+        if (this.currentConfig && this.currentConfig.gauges) {
+            Object.values(this.currentConfig.gauges).forEach(gaugeConfig => {
+                if (gaugeConfig.enabled !== false) {
+                    // Handle cluster format
+                    if (gaugeConfig.layout && gaugeConfig.gauges) {
+                        Object.values(gaugeConfig.gauges).forEach(subGauge => {
+                            if (subGauge.pins) {
+                                ['a1', 'a2', 'b1', 'b2'].forEach(pinType => {
+                                    if (subGauge.pins[pinType]) {
+                                        usedPins.add(String(subGauge.pins[pinType]));
+                                    }
+                                });
+                            }
+                        });
+                    }
+                    // Handle legacy individual gauge format
+                    else if (gaugeConfig.pins) {
+                        ['a1', 'a2', 'b1', 'b2'].forEach(pinType => {
+                            if (gaugeConfig.pins[pinType]) {
+                                usedPins.add(String(gaugeConfig.pins[pinType]));
+                            }
+                        });
+                    }
+                }
+            });
+        }
+        
+        // Also exclude reserved OBD pins
+        if (this.currentConfig && this.currentConfig.obd) {
+            if (this.currentConfig.obd.rxPin) usedPins.add(String(this.currentConfig.obd.rxPin));
+            if (this.currentConfig.obd.txPin) usedPins.add(String(this.currentConfig.obd.txPin));
+        }
+        
+        // Also exclude RGB pins if configured
+        if (this.currentConfig && this.currentConfig.rgb && this.currentConfig.rgb.enabled) {
+            if (this.currentConfig.rgb.redPin) usedPins.add(String(this.currentConfig.rgb.redPin));
+            if (this.currentConfig.rgb.greenPin) usedPins.add(String(this.currentConfig.rgb.greenPin));
+            if (this.currentConfig.rgb.bluePin) usedPins.add(String(this.currentConfig.rgb.bluePin));
+        }
+        
+        console.log('Used pins:', Array.from(usedPins));
+        
+        // Find the first sequential available pins
+        const availablePins = [];
+        
+        // Prefer digital pins first, then analog pins
+        const digitalPins = this.availablePins.filter(pin => typeof pin === 'number' && pin >= 2);
+        const analogPins = this.availablePins.filter(pin => typeof pin === 'string' && pin.startsWith('A'));
+        
+        // Check digital pins first
+        for (const pin of digitalPins) {
+            if (!usedPins.has(String(pin)) && availablePins.length < count) {
+                availablePins.push(pin);
+            }
+        }
+        
+        // If we still need more pins, use analog pins
+        for (const pin of analogPins) {
+            if (!usedPins.has(pin) && availablePins.length < count) {
+                availablePins.push(pin);
+            }
+        }
+        
+        console.log(`Next ${count} available pins:`, availablePins);
+        return availablePins;
     }
 
     generateUniqueGaugeId() {
