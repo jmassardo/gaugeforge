@@ -21,13 +21,11 @@ gauges:
     minValue: 0
     maxValue: 160
     pins:
-      a1: 8
-      a2: 9
-      b1: 10
-      b2: 11
-    position:
-      x: 0
-      "y": 0
+      a1: 2
+      a2: 3
+      b1: 4
+      b2: 5
+    position: 1
   tachometer:
     name: Tachometer
     pid: 010C
@@ -35,13 +33,11 @@ gauges:
     minValue: 0
     maxValue: 8000
     pins:
-      a1: 12
-      a2: 13
-      b1: 14
-      b2: 15
-    position:
-      x: 200
-      "y": 0
+      a1: 6
+      a2: 7
+      b1: 8
+      b2: 9
+    position: 2
   coolant_temp:
     name: Coolant Temp
     pid: 105
@@ -49,13 +45,11 @@ gauges:
     minValue: -40
     maxValue: 120
     pins:
-      a1: 16
-      a2: 17
-      b1: 18
-      b2: 19
-    position:
-      x: 400
-      "y": 0
+      a1: 10
+      a2: 11
+      b1: 12
+      b2: 13
+    position: 3
   map:
     name: MAP (Abs)
     pid: 010B
@@ -63,13 +57,11 @@ gauges:
     minValue: 0
     maxValue: 255
     pins:
-      a1: 20
-      a2: 21
-      b1: 22
-      b2: 23
-    position:
-      x: 600
-      "y": 0
+      a1: 14
+      a2: 15
+      b1: 16
+      b2: 17
+    position: 4
   throttle:
     name: Throttle Position
     pid: 111
@@ -77,13 +69,11 @@ gauges:
     minValue: 0
     maxValue: 100
     pins:
-      a1: 32
-      a2: 33
-      b1: 34
-      b2: 35
-    position:
-      x: 0
-      "y": 240
+      a1: 18
+      a2: 19
+      b1: 20
+      b2: 21
+    position: 5
   maf:
     name: MAF Airflow
     pid: 110
@@ -91,13 +81,11 @@ gauges:
     minValue: 0
     maxValue: 400
     pins:
-      a1: 36
-      a2: 37
-      b1: 38
-      b2: 39
-    position:
-      x: 200
-      "y": 200
+      a1: 22
+      a2: 23
+      b1: 24
+      b2: 25
+    position: 6
   fuel_level:
     name: Fuel Level
     pid: 012F
@@ -105,20 +93,16 @@ gauges:
     minValue: 0
     maxValue: 100
     pins:
-      a1: 44
-      a2: 45
-      b1: 46
-      b2: 47
-    position:
-      x: 640
-      "y": 240
+      a1: 26
+      a2: 27
+      b1: 28
+      b2: 29
+    position: 7
   cluster8:
     name: New Double-horizontal Cluster
     layout: double-horizontal
     size: "5"
-    position:
-      x: 280
-      "y": 400
+    position: 8
     enabled: true
     gauges:
       gauge1:
@@ -128,10 +112,10 @@ gauges:
         minValue: 0
         maxValue: 100
         pins:
-          a1: null
-          a2: null
-          b1: null
-          b2: null
+          a1: ""
+          a2: ""
+          b1: ""
+          b2: ""
         enabled: true
       gauge2:
         name: New Tach
@@ -140,10 +124,10 @@ gauges:
         minValue: 0
         maxValue: 100
         pins:
-          a1: null
-          a2: null
-          b1: null
-          b2: null
+          a1: ""
+          a2: ""
+          b1: ""
+          b2: ""
         enabled: true
 obd:
   rxPin: 2

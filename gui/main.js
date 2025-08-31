@@ -3,6 +3,8 @@ const path = require('path');
 const fs = require('fs');
 const yaml = require('js-yaml');
 const os = require('os');
+const { exec } = require('child_process');
+const { SerialPort } = require('serialport');
 
 let mainWindow;
 
@@ -549,6 +551,298 @@ ipcMain.handle('reload-current-config', async (event) => {
   loadExample('examples/config-default.yaml');
   return { success: true };
 });
+
+// Generate Arduino code with custom pin assignments
+ipcMain.handle('generate-arduino-code', async (event, { config }) => {
+  try {
+    // Read the base Arduino template file
+    const templatePath = path.join(__dirname, '..', 'gaugeforge.ino');
+    const templateCode = fs.readFileSync(templatePath, 'utf8');
+    
+    // Generate custom Arduino code with pin assignments
+    const customCode = generateCustomArduinoCode(templateCode, config);
+    
+    // Show save dialog to let user choose where to save
+    const result = await dialog.showSaveDialog(mainWindow, {
+      title: 'Save Custom Arduino Code',
+      defaultPath: 'gaugeforge-custom.ino',
+      filters: [
+        { name: 'Arduino Sketch', extensions: ['ino'] },
+        { name: 'All Files', extensions: ['*'] }
+      ]
+    });
+
+    if (result.canceled) {
+      return { success: false, cancelled: true };
+    }
+
+    // Write the custom code to the selected file
+    fs.writeFileSync(result.filePath, customCode, 'utf8');
+    
+    return { 
+      success: true, 
+      filePath: result.filePath,
+      message: 'Custom Arduino code saved successfully'
+    };
+    
+  } catch (error) {
+    console.error('Error generating Arduino code:', error);
+    return { success: false, error: error.message };
+  }
+});
+
+function generateCustomArduinoCode(templateCode, config) {
+  let customCode = templateCode;
+  
+  // Add a header comment with generation info
+  const timestamp = new Date().toISOString();
+  const header = `/*
+ * CUSTOM GENERATED GAUGEFORGE CODE
+ * Generated from configuration at: ${timestamp}
+ * 
+ * This file was automatically generated from your GaugeForge configuration.
+ * Pin assignments have been customized based on your gauge setup.
+ * 
+ * WARNING: Manual changes to this file may be overwritten if regenerated.
+ */
+
+`;
+
+  customCode = header + customCode;
+  
+  // Generate pin assignments based on configuration
+  if (config.gauges) {
+    const gaugeEntries = Object.entries(config.gauges);
+    const enabledGauges = gaugeEntries.filter(([id, gauge]) => gauge.enabled !== false);
+    
+    // Generate the initializeDefaultGauges function replacement
+    const gaugeInitCode = generateGaugeInitialization(enabledGauges);
+    
+    // Replace the existing initializeDefaultGauges function
+    const functionRegex = /void initializeDefaultGauges\(\) \{[\s\S]*?\n\}/;
+    customCode = customCode.replace(functionRegex, gaugeInitCode);
+    
+    // Update activeGauges count
+    const activeGaugesRegex = /uint8_t activeGauges = \d+;/;
+    customCode = customCode.replace(activeGaugesRegex, `uint8_t activeGauges = ${enabledGauges.length};`);
+    
+    // Update configuration loading function
+    const configLoadCode = generateConfigurationLoader(enabledGauges, config);
+    const configFunctionRegex = /void loadConfigurationFromYAML\(\) \{[\s\S]*?\n\}/;
+    customCode = customCode.replace(configFunctionRegex, configLoadCode);
+  }
+  
+  // Update OBD pin assignments if specified
+  if (config.obd) {
+    if (config.obd.rxPin) {
+      customCode = customCode.replace(/#define OBD_RX_PIN \d+/, `#define OBD_RX_PIN ${config.obd.rxPin}`);
+    }
+    if (config.obd.txPin) {
+      customCode = customCode.replace(/#define OBD_TX_PIN \d+/, `#define OBD_TX_PIN ${config.obd.txPin}`);
+    }
+  }
+  
+  // Update RGB pin assignments if specified
+  if (config.rgb || config.illumination) {
+    const illumination = config.rgb || config.illumination;
+    if (illumination.illuminatorPin) {
+      customCode = customCode.replace(/#define ILLUMINATOR_PIN A\d+/, `#define ILLUMINATOR_PIN ${illumination.illuminatorPin}`);
+    }
+    if (illumination.rgbPins || illumination.pins) {
+      const pins = illumination.rgbPins || illumination.pins;
+      if (pins.red || illumination.redPin) {
+        customCode = customCode.replace(/#define RGB_RED_PIN \d+/, `#define RGB_RED_PIN ${pins.red || illumination.redPin}`);
+      }
+      if (pins.green || illumination.greenPin) {
+        customCode = customCode.replace(/#define RGB_GREEN_PIN \d+/, `#define RGB_GREEN_PIN ${pins.green || illumination.greenPin}`);
+      }
+      if (pins.blue || illumination.bluePin) {
+        customCode = customCode.replace(/#define RGB_BLUE_PIN \d+/, `#define RGB_BLUE_PIN ${pins.blue || illumination.bluePin}`);
+      }
+    }
+  }
+  
+  return customCode;
+}
+
+function generateGaugeInitialization(enabledGauges) {
+  let code = `void initializeDefaultGauges() {\n  // Custom pin assignments generated from configuration\n`;
+  
+  enabledGauges.forEach(([gaugeId, gauge], index) => {
+    const pins = getGaugePins(gauge);
+    const gaugeName = gauge.name || gaugeId;
+    
+    code += `  // Gauge ${index}: ${gaugeName}\n`;
+    code += `  gauges[${index}] = {${pins.a1}, ${pins.a2}, ${pins.b1}, ${pins.b2}, 0, 0, 0, 0, false, 2000, true};\n`;
+  });
+  
+  // Initialize remaining gauges as disabled
+  code += `  \n  // Initialize remaining gauges as disabled\n`;
+  code += `  for (uint8_t i = ${enabledGauges.length}; i < MAX_GAUGES; i++) {\n`;
+  code += `    gauges[i].enabled = false;\n`;
+  code += `  }\n`;
+  code += `  \n  activeGauges = ${enabledGauges.length};\n`;
+  code += `}`;
+  
+  return code;
+}
+
+function generateConfigurationLoader(enabledGauges, config) {
+  let code = `void loadConfigurationFromYAML() {\n`;
+  code += `  Serial.println("=== Loading Custom Configuration ===");\n`;
+  code += `  Serial.println("Applying custom pin assignments...");\n  \n`;
+  code += `  activeGauges = ${enabledGauges.length};\n  \n`;
+  
+  enabledGauges.forEach(([gaugeId, gauge], index) => {
+    const pins = getGaugePins(gauge);
+    const gaugeName = gauge.name || gaugeId;
+    
+    code += `  // ${gaugeName} (gauge ${index})\n`;
+    code += `  gauges[${index}] = {${pins.a1}, ${pins.a2}, ${pins.b1}, ${pins.b2}, 0, 0, 0, 0, false, 2000, true};\n`;
+  });
+  
+  code += `  \n  // Disable remaining gauges\n`;
+  code += `  for (uint8_t i = ${enabledGauges.length}; i < MAX_GAUGES; i++) {\n`;
+  code += `    gauges[i].enabled = false;\n`;
+  code += `  }\n  \n`;
+  
+  code += `  Serial.print("Active Gauges: "); Serial.println(activeGauges);\n`;
+  code += `  Serial.println("Custom Gauge Pin Assignments:");\n`;
+  
+  enabledGauges.forEach(([gaugeId, gauge], index) => {
+    const pins = getGaugePins(gauge);
+    const gaugeName = gauge.name || gaugeId;
+    code += `  Serial.println("  ${gaugeName}: ${pins.a1},${pins.a2},${pins.b1},${pins.b2}");\n`;
+  });
+  
+  code += `  Serial.println("Custom configuration loaded successfully!");\n`;
+  code += `}`;
+  
+  return code;
+}
+
+function getGaugePins(gauge) {
+  // Handle different gauge configuration formats
+  let pins = { a1: 0, a2: 0, b1: 0, b2: 0 };
+  
+  if (gauge.pins) {
+    // Direct pin configuration
+    pins.a1 = gauge.pins.a1 || 0;
+    pins.a2 = gauge.pins.a2 || 0;
+    pins.b1 = gauge.pins.b1 || 0;
+    pins.b2 = gauge.pins.b2 || 0;
+  } else if (gauge.layout && gauge.gauges) {
+    // Cluster format - use first gauge's pins as default
+    const firstGauge = Object.values(gauge.gauges)[0];
+    if (firstGauge && firstGauge.pins) {
+      pins.a1 = firstGauge.pins.a1 || 0;
+      pins.a2 = firstGauge.pins.a2 || 0;
+      pins.b1 = firstGauge.pins.b1 || 0;
+      pins.b2 = firstGauge.pins.b2 || 0;
+    }
+  } else if (gauge.gauge1 && gauge.gauge1.pins) {
+    // Legacy format
+    pins.a1 = gauge.gauge1.pins.a1 || 0;
+    pins.a2 = gauge.gauge1.pins.a2 || 0;
+    pins.b1 = gauge.gauge1.pins.b1 || 0;
+    pins.b2 = gauge.gauge1.pins.b2 || 0;
+  }
+  
+  return pins;
+}
+
+// Arduino port detection
+ipcMain.handle('get-arduino-ports', async (event) => {
+  try {
+    const ports = await SerialPort.list();
+    const arduinoPorts = ports.filter(port => {
+      // Filter for likely Arduino devices
+      const manufacturer = (port.manufacturer || '').toLowerCase();
+      const vendorId = (port.vendorId || '').toLowerCase();
+      
+      return manufacturer.includes('arduino') || 
+             manufacturer.includes('ftdi') ||
+             manufacturer.includes('silicon labs') ||
+             vendorId.includes('2341') || // Arduino VID
+             vendorId.includes('1a86'); // CH340 chips
+    });
+    
+    return {
+      success: true,
+      ports: arduinoPorts.map(port => ({
+        path: port.path,
+        manufacturer: port.manufacturer || 'Unknown',
+        vendorId: port.vendorId,
+        productId: port.productId
+      }))
+    };
+  } catch (error) {
+    console.error('Error listing serial ports:', error);
+    return { success: false, error: error.message, ports: [] };
+  }
+});
+
+// Arduino controller update
+ipcMain.handle('update-arduino-controller', async (event, { config, port, board, baudRate }) => {
+  try {
+    // Generate custom Arduino code
+    const templatePath = path.join(__dirname, '..', 'gaugeforge.ino');
+    const templateCode = fs.readFileSync(templatePath, 'utf8');
+    const customCode = generateCustomArduinoCode(templateCode, config);
+    
+    // Create temporary sketch file
+    const tempDir = path.join(os.tmpdir(), 'gaugeforge-upload');
+    if (!fs.existsSync(tempDir)) {
+      fs.mkdirSync(tempDir, { recursive: true });
+    }
+    
+    const sketchPath = path.join(tempDir, 'gaugeforge_custom.ino');
+    fs.writeFileSync(sketchPath, customCode, 'utf8');
+    
+    // Compile and upload using Arduino CLI
+    return await compileAndUploadArduino(sketchPath, port, board, baudRate);
+    
+  } catch (error) {
+    console.error('Error updating Arduino controller:', error);
+    return { success: false, error: error.message };
+  }
+});
+
+async function compileAndUploadArduino(sketchPath, port, board, baudRate) {
+  return new Promise((resolve) => {
+    // Check if Arduino CLI is available
+    exec('arduino-cli version', (error) => {
+      if (error) {
+        resolve({ 
+          success: false, 
+          error: 'Arduino CLI not found. Please install Arduino CLI or use the manual download option.' 
+        });
+        return;
+      }
+      
+      // Compile and upload
+      const uploadCommand = `arduino-cli compile --upload -p ${port} -b ${board} "${sketchPath}"`;
+      
+      exec(uploadCommand, { timeout: 60000 }, (error, stdout, stderr) => {
+        if (error) {
+          console.error('Arduino upload error:', error);
+          console.error('Arduino stderr:', stderr);
+          resolve({ 
+            success: false, 
+            error: `Upload failed: ${error.message}\n${stderr}` 
+          });
+        } else {
+          console.log('Arduino upload success:', stdout);
+          resolve({ 
+            success: true, 
+            message: 'Arduino updated successfully',
+            output: stdout 
+          });
+        }
+      });
+    });
+  });
+}
 
 app.whenReady().then(createWindow);
 

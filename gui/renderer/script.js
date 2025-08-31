@@ -9,7 +9,8 @@ class GaugeForgeConfig {
         this.currentConfig = null;
         this.currentFilePath = null;
         this.hasUnsavedChanges = false; // Track unsaved changes
-        this.gridSize = 40; // Default grid size
+        this.currentEditingPosition = null; // Track position for new gauge placement
+        this.gridSize = 200; // Default grid size matches gauge card dimensions
         this.snapToGrid = true; // Default snap-to-grid enabled
         // Extended pin list for Arduino Mega support
         this.availablePins = [
@@ -119,35 +120,8 @@ class GaugeForgeConfig {
             }
         });
 
-        // Grid controls
-        document.getElementById('grid-size').addEventListener('change', (e) => {
-            this.updateGridSize(parseInt(e.target.value));
-        });
-
-        document.getElementById('snap-to-grid').addEventListener('change', (e) => {
-            this.snapToGrid = e.target.checked;
-        });
-
         // Toolbar button handlers
         this.setupToolbarButtons();
-
-        // Gauge management - Dashboard style
-        const addGaugeButton = document.getElementById('add-gauge');
-        if (!addGaugeButton) {
-            console.error('Add Gauge button not found!');
-            return;
-        }
-        
-        addGaugeButton.addEventListener('click', () => {
-            this.showLayoutModal();
-        });
-
-        const clearDashboardButton = document.getElementById('clear-dashboard');
-        if (clearDashboardButton) {
-            clearDashboardButton.addEventListener('click', () => {
-                this.clearDashboard();
-            });
-        }
 
         // Modal event listeners
         this.setupModalEventListeners();
@@ -157,8 +131,9 @@ class GaugeForgeConfig {
             this.validateConfiguration();
         });
 
-        document.getElementById('export-config').addEventListener('click', () => {
-            this.exportConfiguration();
+        // Update Controller
+        document.getElementById('update-controller').addEventListener('click', () => {
+            this.showArduinoUpdateModal();
         });
 
         // IPC listeners
@@ -540,14 +515,15 @@ class GaugeForgeConfig {
         if (!container) return;
         
         container.innerHTML = '';
+        container.className = 'dashboard';
 
         if (!this.currentConfig || !this.currentConfig.gauges) {
             container.innerHTML = '<div class="empty-dashboard">No gauges configured</div>';
             return;
         }
 
-        // Handle both old individual gauges and new gauge clusters
         const gauges = this.currentConfig.gauges;
+        
         const enabledItems = Object.entries(gauges).filter(([id, item]) => item.enabled !== false);
         
         if (enabledItems.length === 0) {
@@ -555,66 +531,137 @@ class GaugeForgeConfig {
             return;
         }
 
-        // Add the has-gauges class if there are gauges
+        // Add the has-gauges class
         container.classList.add('has-gauges');
 
-        // Create elements for each gauge/cluster
+        // Create a 4x3 grid (12 positions)
+        const gridSize = 12;
+        const gaugesByPosition = new Map();
+        
+        // Sort gauges by position and assign them to grid slots
         enabledItems.forEach(([itemId, itemConfig]) => {
-            let gaugeElement;
+            const position = parseInt(itemConfig.position) || this.findNextAvailablePosition(gaugesByPosition);
             
-            if (itemConfig.layout && itemConfig.gauges) {
-                // New cluster format
-                gaugeElement = this.createGaugeCluster(itemId, itemConfig);
-            } else {
-                // Legacy individual gauge format - convert to single gauge cluster
-                gaugeElement = this.createIndividualGauge(itemId, itemConfig);
-            }
+            // Ensure position is within valid range (1-12)
+            const validPosition = Math.max(1, Math.min(position, gridSize));
             
+            // If position is taken, find next available
+            const finalPosition = gaugesByPosition.has(validPosition) ? 
+                this.findNextAvailablePosition(gaugesByPosition) : validPosition;
+                
+            console.log(`Assigning gauge ${itemId} to position ${finalPosition} (original: ${position})`);
+            gaugesByPosition.set(finalPosition, { id: itemId, config: itemConfig });
+            
+            // Update config with final position
+            itemConfig.position = finalPosition;
+        });
+
+        // Create gauge elements with explicit grid positioning
+        console.log('--- GAUGE BY POSITION MAP ---');
+        gaugesByPosition.forEach((value, key) => {
+            console.log(`Position ${key}:`, value.id, value.config.name);
+        });
+        console.log('--- END MAP ---');
+        
+        // Create gauge elements with grid positioning
+        gaugesByPosition.forEach((gaugeData, position) => {
+            const { id, config } = gaugeData;
+            console.log(`Creating gauge: ${id} at grid position ${position}`);
+            
+            const gaugeElement = this.createGaugeForGrid(id, config, position);
             container.appendChild(gaugeElement);
         });
 
-        this.setupDragAndDrop();
+        // Create placeholders for empty grid positions
+        for (let position = 1; position <= 12; position++) {
+            if (!gaugesByPosition.has(position)) {
+                const placeholder = this.createGridPlaceholder(position);
+                container.appendChild(placeholder);
+            }
+        }
+
+        this.setupGridDragAndDrop();
+
+        // Check for duplicate pin assignments and highlight errors
+        setTimeout(() => {
+            const duplicateCount = this.highlightDuplicatePins();
+            if (duplicateCount > 0) {
+                this.updateStatus(`⚠️ ${duplicateCount} gauge(s) have duplicate pin assignments`, 'error');
+            }
+        }, 100);
     }
 
-    createIndividualGauge(gaugeId, gaugeConfig) {
-        console.log('Creating individual gauge:', gaugeId, gaugeConfig);
+    findNextAvailablePosition(gaugesByPosition) {
+        for (let position = 1; position <= 12; position++) {
+            if (!gaugesByPosition.has(position)) {
+                return position;
+            }
+        }
+        return 1; // Fallback
+    }
+
+    createGaugeForGrid(gaugeId, gaugeConfig, position) {
+        let gaugeElement;
+        
+        if (gaugeConfig.layout && gaugeConfig.gauges) {
+            // New cluster format
+            gaugeElement = this.createGaugeClusterForGrid(gaugeId, gaugeConfig, position);
+        } else {
+            // Legacy individual gauge format
+            gaugeElement = this.createIndividualGaugeForGrid(gaugeId, gaugeConfig, position);
+        }
+        
+        return gaugeElement;
+    }
+
+    createGridPlaceholder(position) {
+        const placeholder = document.createElement('div');
+        // Make placeholder match gauge cluster structure exactly
+        placeholder.className = `gauge-cluster single grid-placeholder grid-pos-${position}`;
+        placeholder.dataset.position = position;
+        
+        // Create same internal structure as a gauge but with placeholder content
+        const arrangement = document.createElement('div');
+        arrangement.className = 'gauge-arrangement individual-arrangement';
+        
+        const placeholderContent = document.createElement('div');
+        placeholderContent.className = 'placeholder-content';
+        placeholderContent.innerHTML = `
+            <div class="placeholder-icon">+</div>
+            <div class="placeholder-text">Position ${position}</div>
+            <div class="placeholder-hint">Click to add gauge</div>
+        `;
+        
+        arrangement.appendChild(placeholderContent);
+        placeholder.appendChild(arrangement);
+        
+        // Add click event to open add gauge modal
+        placeholder.addEventListener('click', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            this.showAddGaugeModal(position);
+        });
+        
+        // Add hover styling
+        placeholder.style.cursor = 'pointer';
+        
+        return placeholder;
+    }    createIndividualGaugeForGrid(gaugeId, gaugeConfig, position) {
+        console.log('Creating individual gauge for grid:', gaugeId, 'position:', position);
         const gaugeElement = document.createElement('div');
         gaugeElement.className = 'gauge-cluster individual-gauge';
         gaugeElement.dataset.gaugeId = gaugeId;
+        gaugeElement.dataset.position = position;
         
-        // Position the gauge (use saved position or default with collision detection)
-        const position = gaugeConfig.position || {};
-        if (position.x !== undefined && position.y !== undefined) {
-            // Snap existing positions to grid and check for collisions
-            const snapped = this.snapPositionToGrid(position.x, position.y);
-            const safePosition = this.findNonCollidingPosition(snapped.x, snapped.y, 200, 200, gaugeId);
-            
-            gaugeElement.style.left = safePosition.x + 'px';
-            gaugeElement.style.top = safePosition.y + 'px';
-            
-            // Update config if position was adjusted
-            if (safePosition.x !== snapped.x || safePosition.y !== snapped.y) {
-                if (!gaugeConfig.position) gaugeConfig.position = {};
-                gaugeConfig.position.x = safePosition.x;
-                gaugeConfig.position.y = safePosition.y;
-            }
-        } else {
-            // Smart positioning for new individual gauges with collision detection
-            const existingPositions = Object.values(this.currentConfig.gauges || {})
-                .map(g => g.position)
-                .filter(p => p && p.x !== undefined && p.y !== undefined);
-                
-            const newPosition = this.findBestPosition(existingPositions, 200, 200);
-            const safePosition = this.findNonCollidingPosition(newPosition.x, newPosition.y, 200, 200, gaugeId);
-            
-            gaugeElement.style.left = safePosition.x + 'px';
-            gaugeElement.style.top = safePosition.y + 'px';
-            
-            // Update the config
-            if (!gaugeConfig.position) gaugeConfig.position = {};
-            gaugeConfig.position.x = safePosition.x;
-            gaugeConfig.position.y = safePosition.y;
-        }
+        // Calculate grid position (1-12 maps to 4x3 grid)
+        // Position 1-4 = row 1, position 5-8 = row 2, position 9-12 = row 3
+        const row = Math.ceil(position / 4);
+        const col = ((position - 1) % 4) + 1;
+        
+        console.log(`Positioning gauge ${gaugeId} at grid position row:${row}, col:${col} (position ${position})`);
+        
+        // Set explicit grid positioning using CSS class
+        gaugeElement.classList.add(`grid-pos-${position}`);
         
         const arrangement = document.createElement('div');
         arrangement.className = 'gauge-arrangement individual-arrangement';
@@ -625,7 +672,7 @@ class GaugeForgeConfig {
         
         gaugeElement.appendChild(arrangement);
         
-        // Add control buttons (same as createGaugeCluster)
+        // Add control buttons
         const controls = document.createElement('div');
         controls.className = 'gauge-controls';
         controls.innerHTML = `
@@ -634,16 +681,52 @@ class GaugeForgeConfig {
         `;
         gaugeElement.appendChild(controls);
 
-        console.log('Created control buttons for individual gauge:', gaugeId);
-
         // Add click event to open configuration modal (only when not clicking control buttons)
         gaugeElement.addEventListener('click', (e) => {
             if (!gaugeElement.classList.contains('dragging') && !e.target.classList.contains('control-btn')) {
                 this.showConfigModal(gaugeId);
             }
         });
-
+        
         return gaugeElement;
+    }
+
+    createGaugeClusterForGrid(gaugeId, gaugeConfig, position) {
+        console.log('Creating gauge cluster for grid:', gaugeId, 'position:', position);
+        const cluster = document.createElement('div');
+        cluster.className = `gauge-cluster ${gaugeConfig.layout || 'single'} ${gaugeConfig.size ? 'size-' + gaugeConfig.size.replace('.', '-') : 'size-5'}`;
+        cluster.dataset.gaugeId = gaugeId;
+        cluster.dataset.position = position;
+        
+        // Calculate grid position (1-12 maps to 4x3 grid)
+        const row = Math.ceil(position / 4);
+        const col = ((position - 1) % 4) + 1;
+        
+        console.log(`Positioning cluster ${gaugeId} at grid position row:${row}, col:${col} (position ${position})`);
+        
+        // Set explicit grid positioning using CSS class
+        cluster.classList.add(`grid-pos-${position}`);
+        
+        const arrangement = this.createGaugeArrangement(gaugeConfig.layout || 'single', gaugeConfig);
+        cluster.appendChild(arrangement);
+        
+        // Add control buttons
+        const controls = document.createElement('div');
+        controls.className = 'gauge-controls';
+        controls.innerHTML = `
+            <button class="control-btn edit-btn" draggable="false" data-gauge-id="${gaugeId}" data-action="edit" title="Edit">⚙️</button>
+            <button class="control-btn delete-btn" draggable="false" data-gauge-id="${gaugeId}" data-action="delete" title="Delete">×</button>
+        `;
+        cluster.appendChild(controls);
+
+        // Add click event to open configuration modal
+        cluster.addEventListener('click', (e) => {
+            if (!cluster.classList.contains('dragging') && !e.target.classList.contains('control-btn')) {
+                this.showConfigModal(gaugeId);
+            }
+        });
+
+        return cluster;
     }
 
     createSingleGaugeDisplay(gaugeConfig) {
@@ -1058,12 +1141,6 @@ class GaugeForgeConfig {
         modal.style.display = 'block';
     }
 
-    generatePinOptions(selectedPin) {
-        return this.availablePins.map(pin => 
-            `<option value="${pin}" ${pin == selectedPin ? 'selected' : ''}>${pin}</option>`
-        ).join('');
-    }
-
     updateFormFromConfig() {
         if (!this.currentConfig) return;
 
@@ -1218,6 +1295,11 @@ class GaugeForgeConfig {
 
         this.markUnsavedChanges();
         this.updateStatus('Configuration modified (unsaved)', 'warning');
+        
+        // Check for duplicate pins whenever configuration is updated from form
+        setTimeout(() => {
+            this.highlightDuplicatePins();
+        }, 100);
     }
 
     createGaugeCluster(gaugeId, gaugeConfig) {
@@ -1226,24 +1308,38 @@ class GaugeForgeConfig {
         cluster.className = `gauge-cluster ${gaugeConfig.layout || 'single'} ${gaugeConfig.size ? 'size-' + gaugeConfig.size.replace('.', '-') : 'size-5'}`;
         cluster.dataset.gaugeId = gaugeId;
         
-        // Position the cluster using coordinate-based positioning with collision detection
+        // Position the cluster using coordinate-based positioning
         // All gauge clusters now have uniform dimensions: 280x240px
         const uniformWidth = 280;
         const uniformHeight = 240;
         
         if (gaugeConfig.position && gaugeConfig.position.x !== undefined && gaugeConfig.position.y !== undefined) {
-            // Ensure existing positions are grid-aligned and collision-free
-            const snapped = this.snapPositionToGrid(gaugeConfig.position.x, gaugeConfig.position.y);
+            // For configured positions, try to use them as-is first
+            console.log(`Positioning cluster ${gaugeId} to configured position:`, gaugeConfig.position);
             
-            // Check for collisions and adjust if needed
-            const safePosition = this.findNonCollidingPosition(snapped.x, snapped.y, uniformWidth, uniformHeight, gaugeId);
-            cluster.style.left = safePosition.x + 'px';
-            cluster.style.top = safePosition.y + 'px';
+            // Check if the configured position collides with other gauges
+            const existingBounds = this.getExistingGaugeBounds(gaugeId);
+            const proposedBounds = this.getGaugeBounds(gaugeId, gaugeConfig.position.x, gaugeConfig.position.y, uniformWidth, uniformHeight);
+            const hasCollision = existingBounds.some(bounds => this.checkCollision(proposedBounds, bounds));
             
-            // Update config if position was adjusted
-            if (safePosition.x !== snapped.x || safePosition.y !== snapped.y) {
+            if (!hasCollision) {
+                // No collision, use the configured position exactly
+                cluster.style.left = gaugeConfig.position.x + 'px';
+                cluster.style.top = gaugeConfig.position.y + 'px';
+                console.log(`Used exact configured position for cluster ${gaugeId}:`, gaugeConfig.position);
+            } else {
+                // Only if there's a collision, try to find a nearby safe position
+                const snapped = this.snapPositionToGrid(gaugeConfig.position.x, gaugeConfig.position.y);
+                const safePosition = this.findNonCollidingPosition(snapped.x, snapped.y, uniformWidth, uniformHeight, gaugeId);
+                
+                cluster.style.left = safePosition.x + 'px';
+                cluster.style.top = safePosition.y + 'px';
+                
+                // Update config with the adjusted position
                 gaugeConfig.position.x = safePosition.x;
                 gaugeConfig.position.y = safePosition.y;
+                
+                console.log(`Adjusted cluster position due to collision for ${gaugeId}:`, { original: gaugeConfig.position, adjusted: safePosition });
             }
         } else {
             // Default positioning for new gauges using smart grid placement with collision detection
@@ -1493,8 +1589,8 @@ class GaugeForgeConfig {
     }
 
     findBestPosition(existingPositions, minWidth = 280, minHeight = 240) {
-        const maxCols = Math.floor(800 / this.gridSize); // Assume 800px dashboard width
-        const maxRows = Math.floor(600 / this.gridSize); // Assume 600px dashboard height
+        const maxCols = Math.floor(1200 / this.gridSize); // Increase dashboard width for 200px grid
+        const maxRows = Math.floor(800 / this.gridSize); // Increase dashboard height for 200px grid
         
         // Try positions in a grid pattern, starting from top-left
         for (let row = 0; row < maxRows; row++) {
@@ -1827,15 +1923,47 @@ class GaugeForgeConfig {
         return `custom${counter}`;
     }
 
-    showConfigModal(gaugeId) {
-        console.log('🔧 showConfigModal called for gauge:', gaugeId);
-        console.log('🔧 Available gauge IDs in config:', Object.keys(this.currentConfig.gauges || {}));
-        console.log('🔧 Full current config:', this.currentConfig);
+    showAddGaugeModal(position) {
+        this.currentEditingGauge = null; // We're adding a new gauge
+        this.currentEditingPosition = position; // Store the position where gauge will be added
         
+        const modal = document.getElementById('config-modal');
+        const form = document.getElementById('gauge-config-form');
+        
+        // Generate form for new gauge
+        form.innerHTML = `
+            <div class="form-group">
+                <label for="gauge-name">Gauge Name:</label>
+                <input type="text" id="gauge-name" value="" placeholder="e.g., Speedometer">
+            </div>
+            <div class="form-group">
+                <label for="gauge-pid">OBD-II PID:</label>
+                <input type="text" id="gauge-pid" value="" placeholder="e.g., 010D" pattern="[0-9A-Fa-f]{4}">
+                <small>4-digit hexadecimal PID code</small>
+            </div>
+            <div class="form-group">
+                <label for="gauge-unit">Unit:</label>
+                <input type="text" id="gauge-unit" value="" placeholder="e.g., mph, rpm, %">
+            </div>
+            <div class="form-row">
+                <div class="form-group">
+                    <label for="gauge-min">Min Value:</label>
+                    <input type="number" id="gauge-min" value="0">
+                </div>
+                <div class="form-group">
+                    <label for="gauge-max">Max Value:</label>
+                    <input type="number" id="gauge-max" value="100">
+                </div>
+            </div>
+        `;
+        
+        document.querySelector('#config-modal .modal-header h3').textContent = `Add New Gauge - Position ${position}`;
+        modal.style.display = 'block';
+    }
+
+    showConfigModal(gaugeId) {
         this.currentEditingGauge = gaugeId;
         const gaugeConfig = this.currentConfig.gauges[gaugeId];
-        
-        console.log('🔧 Found gauge config:', gaugeConfig);
         
         if (!gaugeConfig) {
             console.error('No gauge config found for:', gaugeId);
@@ -1846,23 +1974,18 @@ class GaugeForgeConfig {
         const modal = document.getElementById('config-modal');
         const form = document.getElementById('gauge-config-form');
         
-        console.log('🔧 Modal element:', modal, 'Form element:', form);
-        
         // Generate configuration form based on layout
         form.innerHTML = this.generateConfigForm(gaugeId, gaugeConfig);
         
         modal.style.display = 'block';
-        console.log('🔧 Modal should now be visible');
     }
 
     generateConfigForm(gaugeId, gaugeConfig) {
-        console.log('🔧 generateConfigForm called with:', gaugeId, gaugeConfig);
-        
         // Check if this is a legacy individual gauge or new cluster format
         const isLegacyFormat = !gaugeConfig.layout && !gaugeConfig.gauges && gaugeConfig.name;
         
         if (isLegacyFormat) {
-            console.log('🔧 Using legacy format for individual gauge');
+            // For legacy individual gauges, treat them as single layout
             // For legacy individual gauges, treat them as single layout
             let formHTML = `
                 <div class="form-section">
@@ -1884,7 +2007,7 @@ class GaugeForgeConfig {
             formHTML += this.generateSingleGaugeForm(1, gaugeConfig);
             return formHTML;
         } else {
-            console.log('🔧 Using new cluster format');
+            // New cluster format
             // New cluster format
             const gaugeCount = this.getGaugeCountForLayout(gaugeConfig.layout || 'single');
             let formHTML = `
@@ -1913,13 +2036,8 @@ class GaugeForgeConfig {
     }
 
     generatePinOptions(selectedPin = '') {
-        const pins = [
-            '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13',
-            'A0', 'A1', 'A2', 'A3', 'A4', 'A5'
-        ];
-        
-        return pins.map(pin => 
-            `<option value="${pin}" ${pin === selectedPin ? 'selected' : ''}>${pin}</option>`
+        return this.availablePins.map(pin => 
+            `<option value="${pin}" ${pin == selectedPin || pin == String(selectedPin) ? 'selected' : ''}>${pin}</option>`
         ).join('');
     }
 
@@ -1927,11 +2045,11 @@ class GaugeForgeConfig {
         let availablePids = '<option value="">Select PID...</option>';
         if (this.pidDatabase && this.pidDatabase.pids) {
             availablePids += Object.entries(this.pidDatabase.pids).map(([pid, info]) => 
-                `<option value="${pid}" ${gaugeData.pid === pid ? 'selected' : ''}>${pid} - ${info.name || 'Unknown'}</option>`
+                `<option value="${pid}" ${gaugeData.pid == pid ? 'selected' : ''}>${pid} - ${info.name || 'Unknown'}</option>`
             ).join('');
         }
 
-        return `
+        const generatedHTML = `
             <div class="form-section">
                 <h4>Gauge ${gaugeNumber}</h4>
                 <div class="form-row">
@@ -2003,6 +2121,9 @@ class GaugeForgeConfig {
                 </div>
             </div>
         `;
+        
+        console.log(`🔧 Generated HTML for gauge ${gaugeNumber}:`, generatedHTML);
+        return generatedHTML;
     }
 
     getLayoutName(layout) {
@@ -2103,45 +2224,192 @@ class GaugeForgeConfig {
                 this.currentEditingLayout = null;
             } else {
                 // Handle single gauge configuration
-                if (!this.currentEditingGauge) return;
+                if (!this.currentEditingGauge && !this.currentEditingPosition) return;
 
-                const gaugeConfig = this.currentConfig.gauges[this.currentEditingGauge];
-                if (!gaugeConfig) return;
+                // If we're adding a new gauge at a specific position
+                if (!this.currentEditingGauge && this.currentEditingPosition) {
+                    // Get form values
+                    const name = document.getElementById('gauge-name')?.value || '';
+                    const pid = document.getElementById('gauge-pid')?.value || '';
+                    const unit = document.getElementById('gauge-unit')?.value || '';
+                    const minValue = parseFloat(document.getElementById('gauge-min')?.value || 0);
+                    const maxValue = parseFloat(document.getElementById('gauge-max')?.value || 100);
 
-                // Get form values
-                const name = document.getElementById('gauge-name')?.value || '';
-                const pid = document.getElementById('gauge-pid')?.value || '';
-                const unit = document.getElementById('gauge-unit')?.value || '';
-                const minValue = parseFloat(document.getElementById('gauge-min')?.value || 0);
-                const maxValue = parseFloat(document.getElementById('gauge-max')?.value || 100);
-                const enabled = document.getElementById('gauge-enabled')?.checked || false;
+                    // Generate a unique gauge ID
+                    if (!this.currentConfig.gauges) {
+                        this.currentConfig.gauges = {};
+                    }
+                    
+                    const gaugeId = this.generateUniqueGaugeId();
+                    
+                    // Create new gauge configuration
+                    this.currentConfig.gauges[gaugeId] = {
+                        name: name,
+                        pid: pid,
+                        unit: unit,
+                        minValue: minValue,
+                        maxValue: maxValue,
+                        enabled: true,
+                        position: this.currentEditingPosition,
+                        pins: {}
+                    };
 
-                // Get pin values
-                const pinA1 = document.getElementById('gauge-pin-a1')?.value || null;
-                const pinA2 = document.getElementById('gauge-pin-a2')?.value || null;
-                const pinB1 = document.getElementById('gauge-pin-b1')?.value || null;
-                const pinB2 = document.getElementById('gauge-pin-b2')?.value || null;
+                    this.currentEditingPosition = null;
+                } else {
+                    // Handle editing existing gauge
+                    const gaugeConfig = this.currentConfig.gauges[this.currentEditingGauge];
+                    if (!gaugeConfig) return;
 
-                // Update gauge configuration
-                gaugeConfig.name = name;
-                gaugeConfig.pid = pid;
-                gaugeConfig.unit = unit;
-                gaugeConfig.minValue = minValue;
-                gaugeConfig.maxValue = maxValue;
-                gaugeConfig.enabled = enabled;
-                
-                // Update pins
-                if (!gaugeConfig.pins) gaugeConfig.pins = {};
-                gaugeConfig.pins.a1 = pinA1;
-                gaugeConfig.pins.a2 = pinA2;
-                gaugeConfig.pins.b1 = pinB1;
-                gaugeConfig.pins.b2 = pinB2;
+                    // Get form values
+                    const name = document.getElementById('gauge-name')?.value || '';
+                    const pid = document.getElementById('gauge-pid')?.value || '';
+                    const unit = document.getElementById('gauge-unit')?.value || '';
+                    const minValue = parseFloat(document.getElementById('gauge-min')?.value || 0);
+                    const maxValue = parseFloat(document.getElementById('gauge-max')?.value || 100);
+                    const enabled = document.getElementById('gauge-enabled')?.checked || false;
+
+                    // Get pin values
+                    const pinA1 = document.getElementById('gauge-pin-a1')?.value || null;
+                    const pinA2 = document.getElementById('gauge-pin-a2')?.value || null;
+                    const pinB1 = document.getElementById('gauge-pin-b1')?.value || null;
+                    const pinB2 = document.getElementById('gauge-pin-b2')?.value || null;
+
+                    // Update gauge configuration
+                    gaugeConfig.name = name;
+                    gaugeConfig.pid = pid;
+                    gaugeConfig.unit = unit;
+                    gaugeConfig.minValue = minValue;
+                    gaugeConfig.maxValue = maxValue;
+                    gaugeConfig.enabled = enabled;
+                    
+                    // Update pins
+                    if (!gaugeConfig.pins) gaugeConfig.pins = {};
+                    gaugeConfig.pins.a1 = pinA1;
+                    gaugeConfig.pins.a2 = pinA2;
+                    gaugeConfig.pins.b1 = pinB1;
+                    gaugeConfig.pins.b2 = pinB2;
+                }
             }
         }
 
         this.markUnsavedChanges();
         this.renderDashboard();
         this.updateStatus('Configuration updated (unsaved)', 'warning');
+    }
+
+    generateUniqueGaugeId() {
+        if (!this.currentConfig.gauges) {
+            return 'gauge1';
+        }
+        
+        const existingIds = Object.keys(this.currentConfig.gauges);
+        let counter = 1;
+        let newId = `gauge${counter}`;
+        
+        while (existingIds.includes(newId)) {
+            counter++;
+            newId = `gauge${counter}`;
+        }
+        
+        return newId;
+    }
+
+    // Method to detect duplicate pin assignments across all gauges
+    detectDuplicatePins() {
+        const pinUsage = new Map(); // Map of pin -> array of gauge IDs using it
+        const duplicates = new Set(); // Set of gauge IDs with duplicate pins
+
+        if (!this.currentConfig?.gauges) return { pinUsage, duplicates };
+
+        // Collect all pin assignments from all gauges
+        Object.entries(this.currentConfig.gauges).forEach(([gaugeId, gaugeConfig]) => {
+            if (gaugeConfig.enabled === false) return; // Skip disabled gauges
+
+            const pins = [];
+
+            // Handle cluster format (new)
+            if (gaugeConfig.layout && gaugeConfig.gauges) {
+                Object.entries(gaugeConfig.gauges).forEach(([subGaugeKey, subGauge]) => {
+                    if (subGauge.pins) {
+                        ['a1', 'a2', 'b1', 'b2'].forEach(pinType => {
+                            if (subGauge.pins[pinType] && subGauge.pins[pinType].trim()) {
+                                pins.push({
+                                    pin: subGauge.pins[pinType],
+                                    gaugeId: gaugeId,
+                                    subGaugeKey: subGaugeKey,
+                                    pinType: pinType
+                                });
+                            }
+                        });
+                    }
+                });
+            }
+            // Handle legacy individual gauge format
+            else if (gaugeConfig.pins) {
+                ['a1', 'a2', 'b1', 'b2'].forEach(pinType => {
+                    if (gaugeConfig.pins[pinType] && gaugeConfig.pins[pinType].trim()) {
+                        pins.push({
+                            pin: gaugeConfig.pins[pinType],
+                            gaugeId: gaugeId,
+                            pinType: pinType
+                        });
+                    }
+                });
+            }
+
+            // Record pin usage
+            pins.forEach(pinInfo => {
+                if (!pinUsage.has(pinInfo.pin)) {
+                    pinUsage.set(pinInfo.pin, []);
+                }
+                pinUsage.get(pinInfo.pin).push(pinInfo);
+            });
+        });
+
+        // Find duplicates
+        pinUsage.forEach((usages, pin) => {
+            if (usages.length > 1) {
+                // Mark all gauges using this pin as having duplicates
+                usages.forEach(usage => {
+                    duplicates.add(usage.gaugeId);
+                });
+            }
+        });
+
+        return { pinUsage, duplicates };
+    }
+
+    // Method to apply error styling to gauge cards with duplicate pins
+    highlightDuplicatePins() {
+        const { pinUsage, duplicates } = this.detectDuplicatePins();
+        
+        // Remove existing error styling
+        document.querySelectorAll('.gauge-cluster').forEach(cluster => {
+            cluster.classList.remove('pin-error', 'pin-duplicate');
+        });
+
+        // Apply error styling to gauges with duplicate pins
+        duplicates.forEach(gaugeId => {
+            const cluster = document.querySelector(`[data-gauge-id="${gaugeId}"]`);
+            if (cluster) {
+                cluster.classList.add('pin-error', 'pin-duplicate');
+                cluster.title = 'This gauge has duplicate pin assignments with other gauges';
+            }
+        });
+
+        // Log duplicate information for debugging
+        if (duplicates.size > 0) {
+            console.warn('Duplicate pin assignments detected:');
+            pinUsage.forEach((usages, pin) => {
+                if (usages.length > 1) {
+                    console.warn(`Pin ${pin} is used by:`, usages.map(u => `${u.gaugeId}${u.subGaugeKey ? '.' + u.subGaugeKey : ''} (${u.pinType})`));
+                }
+            });
+        } else {
+            console.log('✓ No duplicate pin assignments detected');
+        }
+
+        return duplicates.size;
     }
 
     async deleteCurrentCluster() {
@@ -2172,112 +2440,205 @@ class GaugeForgeConfig {
         }
     }
 
-    setupDragAndDrop() {
-        // Remove existing event listeners to prevent duplicates
+    setupGridDragAndDrop() {
         const dashboard = document.getElementById('dashboard-container');
-        const existingListeners = dashboard.cloneNode(true);
-        dashboard.parentNode.replaceChild(existingListeners, dashboard);
-        const newDashboard = document.getElementById('dashboard-container');
+        const gauges = document.querySelectorAll('.gauge-cluster');
         
-        const clusters = document.querySelectorAll('.gauge-cluster');
-        console.log('Setting up drag-and-drop for', clusters.length, 'clusters');
+        console.log('Setting up grid drag-and-drop for', gauges.length, 'gauges');
         
-        clusters.forEach(cluster => {
-            cluster.draggable = true;
+        // Setup draggable gauges
+        gauges.forEach(gauge => {
+            gauge.draggable = true;
             
-            cluster.addEventListener('dragstart', (e) => {
-                cluster.classList.add('dragging');
-                e.dataTransfer.setData('text/plain', cluster.dataset.gaugeId);
-                console.log('Drag started for gauge:', cluster.dataset.gaugeId);
+            gauge.addEventListener('dragstart', (e) => {
+                gauge.classList.add('dragging');
+                e.dataTransfer.setData('text/plain', JSON.stringify({
+                    gaugeId: gauge.dataset.gaugeId,
+                    sourcePosition: parseInt(gauge.dataset.position)
+                }));
+                e.dataTransfer.effectAllowed = 'move';
+                dashboard.classList.add('drag-over');
+                console.log('Drag started for gauge:', gauge.dataset.gaugeId, 'from position:', gauge.dataset.position);
             });
 
-            cluster.addEventListener('dragend', (e) => {
-                cluster.classList.remove('dragging');
-                console.log('Drag ended for gauge:', cluster.dataset.gaugeId);
+            gauge.addEventListener('dragend', (e) => {
+                gauge.classList.remove('dragging');
+                dashboard.classList.remove('drag-over');
+                // Remove drag-over class from all gauges
+                gauges.forEach(g => g.classList.remove('drag-over'));
+                console.log('Drag ended for gauge:', gauge.dataset.gaugeId);
             });
         });
 
-        newDashboard.addEventListener('dragover', (e) => {
+        // Setup drop targets on dashboard and gauges
+        dashboard.addEventListener('dragover', (e) => {
             e.preventDefault();
-            newDashboard.classList.add('drag-over');
-            // Update grid visualization during drag
-            newDashboard.style.backgroundSize = `${this.gridSize}px ${this.gridSize}px`;
+            e.dataTransfer.dropEffect = 'move';
         });
 
-        newDashboard.addEventListener('dragleave', (e) => {
-            if (!newDashboard.contains(e.relatedTarget)) {
-                newDashboard.classList.remove('drag-over');
+        dashboard.addEventListener('drop', (e) => {
+            e.preventDefault();
+            dashboard.classList.remove('drag-over');
+            
+            try {
+                const dragData = JSON.parse(e.dataTransfer.getData('text/plain'));
+                const { gaugeId, sourcePosition } = dragData;
+                
+                // Calculate which grid position was dropped on
+                const rect = dashboard.getBoundingClientRect();
+                const relativeX = e.clientX - rect.left;
+                const relativeY = e.clientY - rect.top;
+                
+                // Account for padding
+                const contentX = relativeX - 20;
+                const contentY = relativeY - 20;
+                
+                // Calculate grid position based on mouse position
+                const gridWidth = (rect.width - 40) / 4; // 4 columns minus padding
+                const gridHeight = (rect.height - 40) / 3; // 3 rows minus padding
+                
+                const col = Math.min(Math.max(Math.ceil(contentX / gridWidth), 1), 4);
+                const row = Math.min(Math.max(Math.ceil(contentY / gridHeight), 1), 3);
+                const targetPosition = (row - 1) * 4 + col;
+                
+                console.log(`Drop: Moving gauge ${gaugeId} from position ${sourcePosition} to ${targetPosition} (col:${col}, row:${row})`);
+                
+                if (sourcePosition !== targetPosition) {
+                    this.moveGaugeToPosition(gaugeId, sourcePosition, targetPosition);
+                    this.renderDashboard(); // Re-render to show new positions
+                    this.markUnsavedChanges();
+                    this.updateStatus(`Gauge moved to position ${targetPosition}`, 'info');
+                }
+            } catch (error) {
+                console.error('Error handling drop:', error);
             }
         });
 
-        newDashboard.addEventListener('drop', (e) => {
-            e.preventDefault();
-            newDashboard.classList.remove('drag-over');
-            
-            const gaugeId = e.dataTransfer.getData('text/plain');
-            const cluster = document.querySelector(`[data-gauge-id="${gaugeId}"]`);
-            
-            console.log('Drop event for gauge:', gaugeId, 'cluster found:', !!cluster);
-            
-            if (cluster && this.currentConfig.gauges[gaugeId]) {
-                const rect = newDashboard.getBoundingClientRect();
-                const rawX = e.clientX - rect.left - cluster.offsetWidth / 2;
-                const rawY = e.clientY - rect.top - cluster.offsetHeight / 2;
-                
-                // Apply grid snapping if enabled
-                const snappedPosition = this.snapPositionToGrid(rawX, rawY);
-                
-                // Check for collisions and find safe position
-                const gaugeConfig = this.currentConfig.gauges[gaugeId];
-                let width = 240, height = 240; // Default dimensions
-                
-                // Adjust dimensions based on gauge type
-                if (gaugeConfig.layout === 'single') {
-                    width = height = gaugeConfig.size === '3.25' ? 160 : 240;
-                } else if (gaugeConfig.layout === 'double-horizontal') {
-                    width = 280; height = 200;
-                } else if (gaugeConfig.layout === 'double-vertical') {
-                    width = 200; height = 280;
-                } else if (gaugeConfig.layout === 'quad') {
-                    width = height = 300;
-                } else if (!gaugeConfig.layout) {
-                    width = height = 200; // Individual gauge
+        // Also setup drop on individual gauges for swapping
+        gauges.forEach(gauge => {
+            gauge.addEventListener('dragover', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                e.dataTransfer.dropEffect = 'move';
+                if (!gauge.classList.contains('dragging')) {
+                    gauge.classList.add('drag-over');
                 }
+            });
+
+            gauge.addEventListener('dragleave', (e) => {
+                gauge.classList.remove('drag-over');
+            });
+
+            gauge.addEventListener('drop', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                gauge.classList.remove('drag-over');
                 
-                const safePosition = this.findNonCollidingPosition(
-                    snappedPosition.x, 
-                    snappedPosition.y, 
-                    width, 
-                    height, 
-                    gaugeId
-                );
-                
-                console.log('Raw position:', { rawX, rawY }, 'Snapped:', snappedPosition, 'Safe:', safePosition);
-                
-                // Update position in config
-                if (!this.currentConfig.gauges[gaugeId].position) {
-                    this.currentConfig.gauges[gaugeId].position = {};
+                try {
+                    const dragData = JSON.parse(e.dataTransfer.getData('text/plain'));
+                    const { gaugeId: sourceGaugeId, sourcePosition } = dragData;
+                    const targetPosition = parseInt(gauge.dataset.position);
+                    
+                    console.log(`Gauge drop: Swapping ${sourceGaugeId} from position ${sourcePosition} with position ${targetPosition}`);
+                    
+                    if (sourcePosition !== targetPosition) {
+                        this.swapGaugePositions(sourceGaugeId, sourcePosition, targetPosition);
+                        this.renderDashboard();
+                        this.markUnsavedChanges();
+                        this.updateStatus(`Gauges swapped positions`, 'info');
+                    }
+                } catch (error) {
+                    console.error('Error handling gauge drop:', error);
                 }
-                this.currentConfig.gauges[gaugeId].position.x = Math.max(0, safePosition.x);
-                this.currentConfig.gauges[gaugeId].position.y = Math.max(0, safePosition.y);
-                
-                // Update visual position
-                cluster.style.left = Math.max(0, safePosition.x) + 'px';
-                cluster.style.top = Math.max(0, safePosition.y) + 'px';
-                
-                // Provide visual feedback if position was adjusted to prevent overlap
-                if (safePosition.x !== snappedPosition.x || safePosition.y !== snappedPosition.y) {
-                    cluster.classList.add('repositioned');
-                    setTimeout(() => cluster.classList.remove('repositioned'), 1000);
+            });
+        });
+    }
+
+    swapGaugePositions(sourceGaugeId, sourcePosition, targetPosition) {
+        const gauges = this.currentConfig.gauges;
+        
+        // Find the gauge at the target position
+        const targetGaugeEntry = Object.entries(gauges)
+            .find(([id, config]) => parseInt(config.position) === targetPosition);
+        
+        if (targetGaugeEntry) {
+            const [targetGaugeId, targetGaugeConfig] = targetGaugeEntry;
+            
+            // Swap positions
+            gauges[sourceGaugeId].position = targetPosition;
+            targetGaugeConfig.position = sourcePosition;
+            
+            console.log(`Swapped positions: ${sourceGaugeId} -> ${targetPosition}, ${targetGaugeId} -> ${sourcePosition}`);
+        } else {
+            // No gauge at target position, just move
+            gauges[sourceGaugeId].position = targetPosition;
+            console.log(`Moved ${sourceGaugeId} to empty position ${targetPosition}`);
+        }
+    }
+
+    moveGaugeToPosition(gaugeId, fromPosition, toPosition) {
+        console.log(`Moving gauge ${gaugeId} from position ${fromPosition} to ${toPosition}`);
+        
+        const gauges = this.currentConfig.gauges;
+        const targetGauge = gauges[gaugeId];
+        
+        if (!targetGauge) {
+            console.error('Gauge not found:', gaugeId);
+            return;
+        }
+        
+        // Get all gauges with their positions
+        const gaugePositions = Object.entries(gauges)
+            .filter(([id, config]) => config.enabled !== false)
+            .map(([id, config]) => ({ id, position: parseInt(config.position) || 1 }))
+            .sort((a, b) => a.position - b.position);
+        
+        // Remove the moving gauge from the list
+        const otherGauges = gaugePositions.filter(g => g.id !== gaugeId);
+        
+        // Insert the gauge at the new position and shift others
+        const newOrder = [];
+        let insertedTarget = false;
+        
+        for (let pos = 1; pos <= 12; pos++) {
+            if (pos === toPosition && !insertedTarget) {
+                // Insert the moving gauge at target position
+                newOrder.push({ id: gaugeId, position: pos });
+                insertedTarget = true;
+            }
+            
+            // Find any existing gauge at this position (excluding the one we're moving)
+            const existingGauge = otherGauges.find(g => g.position === pos);
+            if (existingGauge) {
+                if (pos >= toPosition && !insertedTarget) {
+                    // Insert moving gauge first, then shift this one
+                    if (pos === toPosition) {
+                        newOrder.push({ id: gaugeId, position: pos });
+                        insertedTarget = true;
+                    }
+                    // Find next available position for the existing gauge
+                    let nextPos = pos + 1;
+                    while (newOrder.find(g => g.position === nextPos) && nextPos <= 12) {
+                        nextPos++;
+                    }
+                    if (nextPos <= 12) {
+                        newOrder.push({ id: existingGauge.id, position: nextPos });
+                    }
+                } else {
+                    newOrder.push(existingGauge);
                 }
-                
-                this.markUnsavedChanges();
-                const statusMsg = (safePosition.x !== snappedPosition.x || safePosition.y !== snappedPosition.y) ?
-                    'Gauge repositioned to prevent overlap' :
-                    this.snapToGrid ? 'Gauge position updated (snapped to grid)' : 'Gauge position updated (free placement)';
-                this.updateStatus(statusMsg, 'warning');
+            }
+        }
+        
+        // Update the configuration with new positions
+        newOrder.forEach(({ id, position }) => {
+            if (gauges[id]) {
+                gauges[id].position = position;
+                console.log(`Updated ${id} to position ${position}`);
             }
         });
+        
+        console.log('Final gauge positions:', newOrder);
     }
 
     createGaugeCard(gaugeId, gaugeConfig) {
@@ -2489,12 +2850,33 @@ class GaugeForgeConfig {
 
         this.markUnsavedChanges();
         this.updateStatus('Configuration modified (unsaved)', 'warning');
+        
+        // Check for duplicate pins if this was a pin field update
+        if (field && (field.includes('pin') || field.includes('pins'))) {
+            setTimeout(() => {
+                this.highlightDuplicatePins();
+            }, 50);
+        }
     }
 
     addGauge() {
         if (!this.currentConfig || !this.currentConfig.gauges) return;
         
         const newId = `gauge${Object.keys(this.currentConfig.gauges).length + 1}`;
+        
+        // Find the next available position in the grid (1-12)
+        const existingPositions = Object.values(this.currentConfig.gauges)
+            .filter(g => g.enabled !== false)
+            .map(g => parseInt(g.position) || 1);
+        
+        let nextPosition = 1;
+        while (existingPositions.includes(nextPosition) && nextPosition <= 12) {
+            nextPosition++;
+        }
+        
+        // If all positions are taken, use position 1 and let the render method handle it
+        if (nextPosition > 12) nextPosition = 1;
+        
         this.currentConfig.gauges[newId] = {
             name: `New Gauge`,
             pid: '',
@@ -2502,12 +2884,12 @@ class GaugeForgeConfig {
             minValue: 0,
             maxValue: 100,
             pins: { a1: '', a2: '', b1: '', b2: '' },
-            position: { x: 100, y: 100 }
+            position: nextPosition
         };
 
         this.markUnsavedChanges();
         this.renderDashboard();
-        this.updateStatus('Gauge added (unsaved)', 'warning');
+        this.updateStatus(`Gauge added at position ${nextPosition} (unsaved)`, 'warning');
     }
 
     async removeGauge(gaugeId) {
@@ -2535,50 +2917,89 @@ class GaugeForgeConfig {
     }
 
     async validateConfiguration() {
+        // First, run client-side validation for duplicate pins
+        const { pinUsage, duplicates } = this.detectDuplicatePins();
+        const clientSideErrors = [];
+        const clientSideWarnings = [];
+
+        // Add errors for duplicate pin assignments
+        if (duplicates.size > 0) {
+            const duplicateList = Array.from(duplicates);
+            clientSideErrors.push(`Duplicate pin assignments found in gauges: ${duplicateList.join(', ')}`);
+            
+            // Add details about which pins are duplicated
+            pinUsage.forEach((usages, pin) => {
+                if (usages.length > 1) {
+                    const gaugeList = usages.map(u => `${u.gaugeId}${u.subGaugeKey ? '.' + u.subGaugeKey : ''}`).join(', ');
+                    clientSideErrors.push(`Pin ${pin} is used by multiple gauges: ${gaugeList}`);
+                }
+            });
+        }
+
+        // Run server-side validation
         const result = await ipcRenderer.invoke('validate-config', this.currentConfig);
         
+        // Merge client-side validation with server-side results
+        const combinedErrors = [...clientSideErrors, ...(result.errors || [])];
+        const combinedWarnings = [...clientSideWarnings, ...(result.warnings || [])];
+        const isValid = result.valid && clientSideErrors.length === 0;
+        
         const resultsDiv = document.getElementById('validation-results');
+        const updateButton = document.getElementById('update-controller');
         resultsDiv.innerHTML = '';
 
-        if (result.valid) {
+        if (isValid) {
             resultsDiv.className = 'validation-results validation-success';
             resultsDiv.innerHTML = `
                 <h3><i class="status-indicator status-ok"></i>Configuration Valid</h3>
-                <p>Your configuration passed all validation checks!</p>
+                <p>Your configuration passed all validation checks and is ready for upload!</p>
             `;
+            
+            // Show the Update Controller button
+            updateButton.style.display = 'inline-block';
+            
+            // Auto-load the configuration preview
+            this.loadConfigurationPreview();
+            
         } else {
             resultsDiv.className = 'validation-results validation-error';
             resultsDiv.innerHTML = `
                 <h3><i class="status-indicator status-error"></i>Configuration Issues Found</h3>
             `;
+            
+            // Hide the Update Controller button
+            updateButton.style.display = 'none';
         }
 
-        if (result.errors && result.errors.length > 0) {
+        if (combinedErrors.length > 0) {
             const errorsList = document.createElement('div');
             errorsList.innerHTML = `
                 <h4>Errors:</h4>
                 <ul class="validation-list">
-                    ${result.errors.map(error => `<li>${error}</li>`).join('')}
+                    ${combinedErrors.map(error => `<li>${error}</li>`).join('')}
                 </ul>
             `;
             resultsDiv.appendChild(errorsList);
         }
 
-        if (result.warnings && result.warnings.length > 0) {
+        if (combinedWarnings.length > 0) {
             const warningsList = document.createElement('div');
             warningsList.innerHTML = `
                 <h4>Warnings:</h4>
                 <ul class="validation-list">
-                    ${result.warnings.map(warning => `<li>${warning}</li>`).join('')}
+                    ${combinedWarnings.map(warning => `<li>${warning}</li>`).join('')}
                 </ul>
             `;
             resultsDiv.appendChild(warningsList);
         }
 
-        this.updateStatus(`Validation ${result.valid ? 'passed' : 'failed'}`, result.valid ? 'ok' : 'error');
+        this.updateStatus(`Validation ${isValid ? 'passed' : 'failed'}`, isValid ? 'ok' : 'error');
+        
+        // Highlight duplicate pins in the dashboard
+        this.highlightDuplicatePins();
     }
 
-    exportConfiguration() {
+    loadConfigurationPreview() {
         const yamlContent = yaml.dump(this.currentConfig, { 
             lineWidth: -1, 
             noRefs: true,
@@ -2586,7 +3007,161 @@ class GaugeForgeConfig {
         });
         
         document.getElementById('preview-content').textContent = yamlContent;
-        this.updateStatus('Configuration exported to preview', 'ok');
+    }
+
+    showArduinoUpdateModal() {
+        const modal = document.getElementById('arduino-update-modal');
+        
+        // Reset modal state
+        document.getElementById('upload-progress').style.display = 'none';
+        document.getElementById('arduino-update-btn').disabled = false;
+        document.getElementById('arduino-cancel-btn').disabled = false;
+        
+        // Load available ports
+        this.loadArduinoPorts();
+        
+        modal.style.display = 'block';
+        
+        // Set up event listeners for this modal session
+        this.setupArduinoModalListeners();
+    }
+
+    async loadArduinoPorts() {
+        try {
+            const result = await ipcRenderer.invoke('get-arduino-ports');
+            const portSelect = document.getElementById('arduino-port');
+            
+            portSelect.innerHTML = '<option value="">Select a port...</option>';
+            
+            if (result.success && result.ports.length > 0) {
+                result.ports.forEach(port => {
+                    const option = document.createElement('option');
+                    option.value = port.path;
+                    option.textContent = `${port.path} (${port.manufacturer || 'Unknown'})`;
+                    portSelect.appendChild(option);
+                });
+            } else {
+                const option = document.createElement('option');
+                option.value = '';
+                option.textContent = 'No Arduino boards detected';
+                option.disabled = true;
+                portSelect.appendChild(option);
+            }
+        } catch (error) {
+            console.error('Error loading Arduino ports:', error);
+            this.updateStatus('Error loading Arduino ports', 'error');
+        }
+    }
+
+    setupArduinoModalListeners() {
+        const modal = document.getElementById('arduino-update-modal');
+        
+        // Remove existing listeners to prevent duplicates
+        const newModal = modal.cloneNode(true);
+        modal.parentNode.replaceChild(newModal, modal);
+        
+        // Close button
+        newModal.querySelector('.close').addEventListener('click', () => {
+            newModal.style.display = 'none';
+        });
+        
+        // Refresh ports button
+        document.getElementById('refresh-ports').addEventListener('click', () => {
+            this.loadArduinoPorts();
+        });
+        
+        // Cancel button
+        document.getElementById('arduino-cancel-btn').addEventListener('click', () => {
+            newModal.style.display = 'none';
+        });
+        
+        // Update button
+        document.getElementById('arduino-update-btn').addEventListener('click', () => {
+            this.updateArduinoController();
+        });
+    }
+
+    async updateArduinoController() {
+        const port = document.getElementById('arduino-port').value;
+        const board = document.getElementById('arduino-board').value;
+        const baud = document.getElementById('arduino-baud').value;
+        
+        if (!port) {
+            alert('Please select an Arduino port');
+            return;
+        }
+        
+        // Show progress and disable buttons
+        const progressContainer = document.getElementById('upload-progress');
+        const progressFill = document.getElementById('progress-fill');
+        const progressText = document.getElementById('progress-text');
+        const updateBtn = document.getElementById('arduino-update-btn');
+        const cancelBtn = document.getElementById('arduino-cancel-btn');
+        
+        progressContainer.style.display = 'block';
+        updateBtn.disabled = true;
+        cancelBtn.disabled = true;
+        
+        try {
+            progressText.textContent = 'Generating custom Arduino code...';
+            progressFill.style.width = '20%';
+            
+            const result = await ipcRenderer.invoke('update-arduino-controller', {
+                config: this.currentConfig,
+                port: port,
+                board: board,
+                baudRate: baud
+            });
+            
+            if (result.success) {
+                progressFill.style.width = '100%';
+                progressText.textContent = 'Arduino updated successfully!';
+                
+                setTimeout(() => {
+                    document.getElementById('arduino-update-modal').style.display = 'none';
+                    this.updateStatus('Arduino controller updated successfully', 'ok');
+                }, 2000);
+                
+            } else {
+                progressText.textContent = `Upload failed: ${result.error}`;
+                progressFill.style.width = '0%';
+                updateBtn.disabled = false;
+                cancelBtn.disabled = false;
+                this.updateStatus(`Arduino update failed: ${result.error}`, 'error');
+            }
+            
+        } catch (error) {
+            console.error('Error updating Arduino:', error);
+            progressText.textContent = `Error: ${error.message}`;
+            progressFill.style.width = '0%';
+            updateBtn.disabled = false;
+            cancelBtn.disabled = false;
+            this.updateStatus(`Arduino update error: ${error.message}`, 'error');
+        }
+    }
+
+    async downloadArduinoCode() {
+        if (!this.currentConfig) {
+            this.updateStatus('No configuration available to generate Arduino code', 'error');
+            return;
+        }
+
+        try {
+            this.updateStatus('Generating Arduino code...', 'warning');
+            
+            const result = await ipcRenderer.invoke('generate-arduino-code', {
+                config: this.currentConfig
+            });
+
+            if (result.success) {
+                this.updateStatus('Arduino code generated successfully', 'ok');
+            } else {
+                this.updateStatus(`Failed to generate Arduino code: ${result.error}`, 'error');
+            }
+        } catch (error) {
+            console.error('Error generating Arduino code:', error);
+            this.updateStatus(`Error generating Arduino code: ${error.message}`, 'error');
+        }
     }
 
     async saveConfiguration() {
@@ -2957,4 +3532,4 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         }
     });
-});        const name2 = (gauge2Config?.name || 'GAUGE2').substr(0, 4).toUpperCase();                wrapper.setAttribute('data-gauge1-name', name1);
+});

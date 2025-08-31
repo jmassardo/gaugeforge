@@ -86,25 +86,6 @@
                 <!-- Gauges Section -->
                 <section id="gauges" class="config-section">
                     <h2>Dashboard Layout</h2>
-                    <div class="dashboard-controls">
-                        <button id="add-gauge" class="btn btn-primary">Add Gauge</button>
-                        <button id="clear-dashboard" class="btn btn-secondary">Clear Dashboard</button>
-                        <div class="dashboard-settings">
-                            <label for="grid-size">Grid Spacing:</label>
-                            <select id="grid-size">
-                                <option value="20">20px (Fine)</option>
-                                <option value="40" selected>40px (Standard)</option>
-                                <option value="60">60px (Coarse)</option>
-                                <option value="80">80px (Wide)</option>
-                            </select>
-                            <label>
-                                <input type="checkbox" id="snap-to-grid" checked> Snap to Grid
-                            </label>
-                        </div>
-                        <div class="dashboard-info">
-                            <span>Drag gauges to reposition them. Gauges automatically avoid overlaps.</span>
-                        </div>
-                    </div>
                     <div id="dashboard-container" class="dashboard">
                         <!-- Visual gauge dashboard will be rendered here -->
                     </div>
@@ -335,7 +316,9 @@
                     <h2>Configuration Validation</h2>
                     <div class="validation-controls">
                         <button id="validate-config" class="btn btn-primary">Validate Configuration</button>
-                        <button id="export-config" class="btn btn-secondary">Export Preview</button>
+                        <button id="update-controller" class="btn btn-primary" style="display: none;">
+                            🚀 Update Controller
+                        </button>
                     </div>
                     <div id="validation-results">
                         <p>Click "Validate Configuration" to check your settings.</p>
@@ -503,6 +486,61 @@
                 <button id="pid-save" class="btn btn-primary">Save PID</button>
                 <button id="pid-cancel" class="btn btn-secondary">Cancel</button>
                 <button id="pid-delete" class="btn btn-danger" style="display: none;">Delete PID</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Arduino Update Modal -->
+    <div id="arduino-update-modal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3>Update Arduino Controller</h3>
+                <span class="close">&times;</span>
+            </div>
+            <div class="modal-body">
+                <div class="form-group">
+                    <label for="arduino-port">Arduino Port:</label>
+                    <select id="arduino-port" required>
+                        <option value="">Select a port...</option>
+                    </select>
+                    <button id="refresh-ports" class="btn btn-secondary btn-small">🔄 Refresh</button>
+                </div>
+                <div class="form-group">
+                    <label for="arduino-board">Board Type:</label>
+                    <select id="arduino-board" required>
+                        <option value="arduino:avr:mega" selected>Arduino Mega 2560</option>
+                        <option value="arduino:avr:nano">Arduino Nano</option>
+                        <option value="arduino:avr:uno">Arduino Uno</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="arduino-baud">Upload Speed:</label>
+                    <select id="arduino-baud" required>
+                        <option value="115200" selected>115200 (Recommended)</option>
+                        <option value="57600">57600</option>
+                        <option value="38400">38400</option>
+                        <option value="19200">19200</option>
+                    </select>
+                </div>
+                <div class="info-box">
+                    <h4>⚠️ Important Notes:</h4>
+                    <ul>
+                        <li>Make sure your Arduino is connected via USB</li>
+                        <li>Close Arduino IDE if it's running</li>
+                        <li>This will upload custom firmware with your pin configuration</li>
+                        <li>The process may take 30-60 seconds</li>
+                    </ul>
+                </div>
+                <div id="upload-progress" class="progress-container" style="display: none;">
+                    <div class="progress-bar">
+                        <div class="progress-fill" id="progress-fill"></div>
+                    </div>
+                    <div class="progress-text" id="progress-text">Preparing upload...</div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button id="arduino-update-btn" class="btn btn-primary">🚀 Update Controller</button>
+                <button id="arduino-cancel-btn" class="btn btn-secondary">Cancel</button>
             </div>
         </div>
     </div>

@@ -293,7 +293,7 @@ main {
 /* Content area */
 .content {
     flex: 1;
-    padding: 2rem;
+    padding: 1.5rem;
     padding-bottom: 4rem; /* Extra space for fixed status footer */
     overflow-y: auto;
 }
@@ -496,6 +496,71 @@ main {
 }
 
 .btn-danger:hover {
+    filter: brightness(0.9);
+}
+
+/* Help text styling */
+.help-text {
+    font-size: 0.9rem;
+    color: var(--gf-muted);
+    margin-top: 0.5rem;
+    margin-bottom: 0;
+    line-height: 1.4;
+}
+
+/* Arduino code generation section */
+.form-group h3 {
+    color: var(--gf-text);
+    margin-bottom: 0.75rem;
+    font-size: 1.1rem;
+    font-weight: 600;
+}
+
+.form-group p {
+    margin-bottom: 1rem;
+}
+
+/* Arduino Update Modal Styles */
+.progress-container {
+    margin: 1rem 0;
+}
+
+.progress-bar {
+    width: 100%;
+    height: 20px;
+    background-color: var(--gf-border);
+    border-radius: 10px;
+    overflow: hidden;
+    margin-bottom: 0.5rem;
+}
+
+.progress-fill {
+    height: 100%;
+    background: linear-gradient(90deg, var(--gf-accent), var(--gf-success));
+    width: 0%;
+    transition: width 0.3s ease;
+    border-radius: 10px;
+}
+
+.progress-text {
+    text-align: center;
+    color: var(--gf-muted);
+    font-size: 0.9rem;
+}
+
+.btn-small {
+    padding: 0.4rem 0.8rem;
+    font-size: 0.85rem;
+    margin-left: 0.5rem;
+}
+
+/* Update controller button styling */
+#update-controller {
+    margin-left: 1rem;
+    background: var(--gf-success);
+}
+
+#update-controller:hover {
     filter: brightness(0.9);
 }
 
@@ -836,86 +901,150 @@ main {
 }
 
 /* Dashboard Styles */
-.dashboard-controls {
-    display: flex;
-    align-items: center;
-    gap: 1rem;
-    margin-bottom: 1.5rem;
-    padding: 1rem;
-    background: var(--gf-surface);
-    border-radius: 8px;
-    box-shadow: 0 2px 4px rgba(0,0,0,0.1);
-    flex-wrap: wrap;
-}
-
-.dashboard-settings {
-    display: flex;
-    align-items: center;
-    gap: 0.75rem;
-    margin-left: auto;
-}
-
-.dashboard-settings label {
-    color: var(--gf-muted);
-    font-size: 0.9rem;
-    display: flex;
-    align-items: center;
-    gap: 0.25rem;
-}
-
-.dashboard-settings select {
-    padding: 0.25rem 0.5rem;
-    border: 1px solid var(--gf-border);
-    border-radius: 4px;
-    background: transparent;
-    color: var(--gf-text);
-    font-size: 0.9rem;
-}
-
-.dashboard-settings input[type="checkbox"] {
-    margin: 0;
-}
-
-.dashboard-info {
-    flex-basis: 100%;
-    font-size: 0.9rem;
-    color: var(--gf-muted);
-    font-style: italic;
-    margin-top: 0.5rem;
-}
-
 .dashboard {
     background: var(--gf-bg);
-    border: 2px dashed var(--gf-border);
+    border: 2px solid var(--gf-border);
     border-radius: 8px;
-    min-height: 600px;
-    position: relative;
+    min-height: 680px;
+    padding: 15px;
+    
+    /* CSS Grid Layout - 4 columns, 3 rows */
+    display: grid !important;
+    grid-template-columns: repeat(4, 1fr) !important;
+    grid-template-rows: repeat(3, 1fr) !important;
+    column-gap: 6px !important;
+    row-gap: 12px !important;
+    
+    /* Properly sized to contain 4x3 grid and aligned to left */
+    width: 100%;
+    max-width: 950px;
+    height: 680px;
+    margin: 0;
+    
+    /* Clean grid background */
     background-image: 
-        radial-gradient(circle, var(--gf-border) 1px, transparent 1px);
-    background-size: 40px 40px; /* Increased from 20px to 40px for better alignment pitch */
+        linear-gradient(to right, rgba(35, 37, 42, 0.2) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(35, 37, 42, 0.2) 1px, transparent 1px);
+    background-size: 25% 33.33%;
 }
 
 .dashboard.has-gauges {
     border-style: solid;
-    background-image: none;
-    background: var(--gf-bg);
 }
 
-/* Virtual Gauge Representations */
+.dashboard.drag-over {
+    border-color: var(--gf-accent);
+    background-color: rgba(255, 77, 35, 0.05);
+    background-image: 
+        linear-gradient(to right, rgba(255, 77, 35, 0.2) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(255, 77, 35, 0.2) 1px, transparent 1px);
+}
+
+/* Gauge clusters now positioned by grid */
 .gauge-cluster {
-    position: absolute;
     cursor: move;
     user-select: none;
     background: var(--gf-surface);
     border: 2px solid var(--gf-border);
     border-radius: 8px;
-    padding: 1rem;
+    padding: 0.5rem;
     box-shadow: 0 2px 8px rgba(0,0,0,0.6);
-    /* Force all gauge cards to be the same size */
-    width: 200px;
-    height: 200px;
+    
+    /* Remove absolute positioning - grid handles placement */
+    position: relative !important;
+    
+    /* Consistent sizing */
+    min-height: 160px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
     transition: all 0.2s ease;
-    overflow: hidden; /* Prevent content from breaking out */
+    overflow: hidden;
+    
+    /* Ensure grid positioning works */
+    width: auto !important;
+    height: auto !important;
+    left: auto !important;
+    top: auto !important;
+}
+
+/* Grid positioning classes for 4x3 grid with centering */
+.grid-pos-1 { grid-row: 1 !important; grid-column: 1 !important; }
+.grid-pos-2 { grid-row: 1 !important; grid-column: 2 !important; }
+.grid-pos-3 { grid-row: 1 !important; grid-column: 3 !important; }
+.grid-pos-4 { grid-row: 1 !important; grid-column: 4 !important; }
+.grid-pos-5 { grid-row: 2 !important; grid-column: 1 !important; }
+.grid-pos-6 { grid-row: 2 !important; grid-column: 2 !important; }
+.grid-pos-7 { grid-row: 2 !important; grid-column: 3 !important; }
+.grid-pos-8 { grid-row: 2 !important; grid-column: 4 !important; }
+.grid-pos-9 { grid-row: 3 !important; grid-column: 1 !important; }
+.grid-pos-10 { grid-row: 3 !important; grid-column: 2 !important; }
+.grid-pos-11 { grid-row: 3 !important; grid-column: 3 !important; }
+.grid-pos-12 { grid-row: 3 !important; grid-column: 4 !important; }
+
+/* Center gauges within their grid cells */
+.grid-pos-1, .grid-pos-2, .grid-pos-3, .grid-pos-4,
+.grid-pos-5, .grid-pos-6, .grid-pos-7, .grid-pos-8,
+.grid-pos-9, .grid-pos-10, .grid-pos-11, .grid-pos-12 {
+    justify-self: center !important;
+    align-self: center !important;
+}
+
+/* Grid placeholders for empty positions */
+.grid-placeholder {
+    cursor: pointer;
+    user-select: none;
+    background: rgba(35, 37, 42, 0.3);
+    border: 2px dashed rgba(35, 37, 42, 0.5);
+    border-radius: 8px;
+    padding: 15px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.3);
+    
+    /* Remove absolute positioning - grid handles placement */
+    position: relative !important;
+    
+    /* Consistent sizing - match gauge-cluster exactly */
+    min-height: 160px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.2s ease;
+    overflow: hidden;
+    
+    /* Ensure grid positioning works */
+    width: auto !important;
+    height: auto !important;
+}
+
+.grid-placeholder:hover {
+    background: rgba(35, 37, 42, 0.4);
+    border-color: rgba(255, 77, 35, 0.6);
+    transform: translateY(-1px);
+}
+
+.placeholder-content {
+    text-align: center;
+    color: rgba(255, 255, 255, 0.4);
+    pointer-events: none;
+}
+
+.placeholder-icon {
+    font-size: 2rem;
+    margin-bottom: 0.5rem;
+    color: rgba(255, 77, 35, 0.6);
+}
+
+.placeholder-text {
+    font-size: 0.9rem;
+    font-weight: 600;
+    margin-bottom: 0.25rem;
+}
+
+.placeholder-hint {
+    font-size: 0.75rem;
+    color: rgba(255, 255, 255, 0.3);
 }
 
 .gauge-cluster:hover {
@@ -925,13 +1054,94 @@ main {
 
 .gauge-cluster.dragging {
     z-index: 1000;
-    transform: rotate(5deg);
+    transform: rotate(2deg) scale(1.05);
     box-shadow: 0 8px 25px rgba(0,0,0,0.9);
+    opacity: 0.8;
+}
+
+.gauge-cluster.drag-over {
+    border-color: var(--gf-accent);
+    background: rgba(255, 77, 35, 0.05);
+    transform: scale(0.95);
 }
 
 .gauge-cluster.collision-detected {
     border-color: var(--gf-accent);
     box-shadow: 0 0 0 2px var(--gf-accent), 0 2px 8px rgba(0,0,0,0.6);
+}
+
+/* Empty grid slots for visual feedback */
+.dashboard-grid-slot {
+    background: rgba(22, 23, 26, 0.3);
+    border: 2px dashed var(--gf-border);
+    border-radius: 8px;
+    min-height: 160px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--gf-muted);
+    font-size: 0.8em;
+    transition: all 0.2s ease;
+    position: relative;
+}
+
+.dashboard-grid-slot:hover {
+    border-color: var(--gf-highlight);
+    background: rgba(22, 23, 26, 0.5);
+}
+
+.dashboard-grid-slot.drag-over {
+    border-color: var(--gf-accent);
+    background: rgba(255, 77, 35, 0.1);
+    border-style: solid;
+}
+
+.dashboard-grid-slot::before {
+    content: "Position " attr(data-position);
+    opacity: 0.5;
+    transition: opacity 0.2s ease;
+    font-weight: 600;
+}
+
+.dashboard.drag-over .dashboard-grid-slot::before {
+    content: "Drop here";
+    opacity: 1;
+}
+
+.dashboard.drag-over .dashboard-grid-slot:hover::before {
+    content: "Drop at position " attr(data-position);
+}
+
+/* Pin error styling for duplicate pin assignments */
+.gauge-cluster.pin-error {
+    border-color: #dc2626; /* Red border for pin errors */
+    box-shadow: 0 0 0 2px #dc2626, 0 2px 8px rgba(220,38,38,0.3);
+    background: rgba(220,38,38,0.05); /* Subtle red background tint */
+    animation: pinErrorPulse 2s ease-in-out infinite;
+}
+
+.gauge-cluster.pin-error:hover {
+    box-shadow: 0 0 0 3px #dc2626, 0 6px 20px rgba(220,38,38,0.4);
+    transform: translateY(-2px);
+    animation: none; /* Stop pulsing on hover */
+}
+
+.gauge-cluster.pin-error.dragging {
+    border-color: #dc2626;
+    box-shadow: 0 0 0 3px #dc2626, 0 8px 25px rgba(220,38,38,0.5);
+    transform: rotate(5deg);
+    animation: none; /* Stop pulsing while dragging */
+}
+
+@keyframes pinErrorPulse {
+    0%, 100% { 
+        border-color: #dc2626;
+        box-shadow: 0 0 0 2px #dc2626, 0 2px 8px rgba(220,38,38,0.3);
+    }
+    50% { 
+        border-color: #ef4444;
+        box-shadow: 0 0 0 3px #ef4444, 0 4px 12px rgba(239,68,68,0.4);
+    }
 }
 
 .gauge-cluster.repositioned {
