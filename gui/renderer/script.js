@@ -284,88 +284,49 @@ class GaugeForgeConfig {
                 protocol: 'GM'
             },
             gauges: {
-                singleCluster: {
-                    layout: 'single',
-                    size: '5',
-                    position: { x: 50, y: 50 },
-                    gauge1: {
-                        name: 'Speedometer',
-                        pid: '010D',
-                        unit: 'mph',
-                        minValue: 0,
-                        maxValue: 150
-                    }
+                gauge1: {
+                    name: 'Speedometer',
+                    gaugeType: 'single',
+                    pid: '010D',
+                    unit: 'mph',
+                    minValue: 0,
+                    maxValue: 150,
+                    position: 1,
+                    enabled: true,
+                    pins: { a1: 2, a2: 3, b1: 4, b2: 5 }
                 },
-                quadCluster: {
-                    layout: 'quad',
-                    size: '5',
-                    position: { x: 300, y: 50 },
-                    gauge1: {
-                        name: 'Boost',
-                        pid: '010B',
-                        unit: 'psi',
-                        minValue: 0,
-                        maxValue: 30
-                    },
-                    gauge2: {
-                        name: 'Fuel Level',
-                        pid: '012F',
-                        unit: '%',
-                        minValue: 0,
-                        maxValue: 100
-                    },
-                    gauge3: {
-                        name: 'Oil Temp',
-                        pid: '0105',
-                        unit: '°F',
-                        minValue: 160,
-                        maxValue: 260
-                    },
-                    gauge4: {
-                        name: 'Water Temp',
-                        pid: '0105',
-                        unit: '°F',
-                        minValue: 160,
-                        maxValue: 260
-                    }
+                gauge2: {
+                    name: 'Tachometer',
+                    gaugeType: 'dual-top',
+                    pid: '010C',
+                    unit: 'rpm',
+                    minValue: 0,
+                    maxValue: 6000,
+                    position: 2,
+                    enabled: true,
+                    pins: { a1: 6, a2: 7, b1: 8, b2: 9 }
                 },
-                verticalSplitCluster: {
-                    layout: 'double-vertical',
-                    size: '5',
-                    position: { x: 50, y: 250 },
-                    gauge1: {
-                        name: 'Speedometer',
-                        pid: '010D',
-                        unit: 'mph',
-                        minValue: 0,
-                        maxValue: 150
-                    },
-                    gauge2: {
-                        name: 'Tachometer', 
-                        pid: '010C',
-                        unit: 'rpm',
-                        minValue: 0,
-                        maxValue: 6000
-                    }
+                gauge3: {
+                    name: 'Fuel Level',
+                    gaugeType: 'quad-top-left',
+                    pid: '012F',
+                    unit: '%',
+                    minValue: 0,
+                    maxValue: 100,
+                    position: 3,
+                    enabled: true,
+                    pins: { a1: 10, a2: 11, b1: 12, b2: 13 }
                 },
-                horizontalSplitCluster: {
-                    layout: 'double-horizontal',
-                    size: '5',
-                    position: { x: 300, y: 250 },
-                    gauge1: {
-                        name: 'Speedometer',
-                        pid: '010D',
-                        unit: 'mph',
-                        minValue: 0,
-                        maxValue: 150
-                    },
-                    gauge2: {
-                        name: 'Tachometer',
-                        pid: '010C',
-                        unit: 'rpm',
-                        minValue: 0,
-                        maxValue: 6000
-                    }
+                gauge4: {
+                    name: 'Engine Temp',
+                    gaugeType: 'quad-top',
+                    pid: '0105',
+                    unit: '°F',
+                    minValue: 160,
+                    maxValue: 260,
+                    position: 4,
+                    enabled: true,
+                    pins: { a1: 14, a2: 15, b1: 16, b2: 17 }
                 }
             },
             obd: {
@@ -666,8 +627,8 @@ class GaugeForgeConfig {
         const arrangement = document.createElement('div');
         arrangement.className = 'gauge-arrangement individual-arrangement';
         
-        // Create single gauge display
-        const gaugeDisplay = this.createSingleDisplay([gaugeId, gaugeConfig]);
+        // Create gauge display based on gauge type
+        const gaugeDisplay = this.createGaugeDisplay(gaugeId, gaugeConfig);
         arrangement.appendChild(gaugeDisplay);
         
         gaugeElement.appendChild(arrangement);
@@ -694,7 +655,7 @@ class GaugeForgeConfig {
     createGaugeClusterForGrid(gaugeId, gaugeConfig, position) {
         console.log('Creating gauge cluster for grid:', gaugeId, 'position:', position);
         const cluster = document.createElement('div');
-        cluster.className = `gauge-cluster ${gaugeConfig.layout || 'single'} ${gaugeConfig.size ? 'size-' + gaugeConfig.size.replace('.', '-') : 'size-5'}`;
+        cluster.className = `gauge-cluster ${gaugeConfig.layout || 'single'} size-5`;
         cluster.dataset.gaugeId = gaugeId;
         cluster.dataset.position = position;
         
@@ -792,6 +753,147 @@ class GaugeForgeConfig {
         cluster.appendChild(configBtn);
         
         return cluster;
+    }
+
+    createGaugeDisplay(gaugeId, gaugeConfig) {
+        const gaugeType = gaugeConfig.gaugeType || 'single';
+        
+        switch (gaugeType) {
+            case 'single':
+                return this.createSingleGaugeDisplay(gaugeConfig);
+            case 'dual-left':
+                return this.createDualGaugeDisplay(gaugeConfig, 'left');
+            case 'dual-right':
+                return this.createDualGaugeDisplay(gaugeConfig, 'right');
+            case 'dual-top':
+                return this.createDualGaugeDisplay(gaugeConfig, 'top');
+            case 'dual-bottom':
+                return this.createDualGaugeDisplay(gaugeConfig, 'bottom');
+            case 'quad-top-left':
+                return this.createQuadGaugeDisplay(gaugeConfig, 'top-left');
+            case 'quad-top-right':
+                return this.createQuadGaugeDisplay(gaugeConfig, 'top-right');
+            case 'quad-bottom-left':
+                return this.createQuadGaugeDisplay(gaugeConfig, 'bottom-left');
+            case 'quad-bottom-right':
+                return this.createQuadGaugeDisplay(gaugeConfig, 'bottom-right');
+            case 'quad-left':
+                return this.createQuadCrossGaugeDisplay(gaugeConfig, 'left');
+            case 'quad-right':
+                return this.createQuadCrossGaugeDisplay(gaugeConfig, 'right');
+            case 'quad-top':
+                return this.createQuadCrossGaugeDisplay(gaugeConfig, 'top');
+            case 'quad-bottom':
+                return this.createQuadCrossGaugeDisplay(gaugeConfig, 'bottom');
+            default:
+                return this.createSingleGaugeDisplay(gaugeConfig);
+        }
+    }
+
+    createSingleGaugeDisplay(gaugeConfig) {
+        const wrapper = document.createElement('div');
+        wrapper.className = 'individual-gauge single-gauge';
+        
+        const visual = document.createElement('div');
+        visual.className = 'gauge-visual size-5';
+        
+        const name = document.createElement('div');
+        name.className = 'gauge-name';
+        name.textContent = gaugeConfig.name || 'Unnamed';
+        
+        const pid = document.createElement('div');
+        pid.className = 'gauge-pid';
+        pid.textContent = gaugeConfig.pid ? `PID: ${gaugeConfig.pid}` : 'Not configured';
+        
+        wrapper.appendChild(visual);
+        wrapper.appendChild(name);
+        wrapper.appendChild(pid);
+        
+        return wrapper;
+    }
+
+    createDualGaugeDisplay(gaugeConfig, activeSection) {
+        const wrapper = document.createElement('div');
+        wrapper.className = `individual-gauge dual-gauge dual-${activeSection}`;
+        
+        const visual = document.createElement('div');
+        // Use section-specific visual instead of full circle
+        visual.className = `gauge-visual section-${activeSection} size-5`;
+        
+        const name = document.createElement('div');
+        name.className = 'gauge-name';
+        name.textContent = gaugeConfig.name || 'Unnamed';
+        
+        const pid = document.createElement('div');
+        pid.className = 'gauge-pid';
+        pid.textContent = gaugeConfig.pid ? `PID: ${gaugeConfig.pid}` : 'Not configured';
+        
+        const sectionLabel = document.createElement('div');
+        sectionLabel.className = 'gauge-section';
+        sectionLabel.textContent = `${activeSection.charAt(0).toUpperCase() + activeSection.slice(1)} Section`;
+        
+        wrapper.appendChild(visual);
+        wrapper.appendChild(name);
+        wrapper.appendChild(sectionLabel);
+        wrapper.appendChild(pid);
+        
+        return wrapper;
+    }
+
+    createQuadGaugeDisplay(gaugeConfig, activeSection) {
+        const wrapper = document.createElement('div');
+        wrapper.className = `individual-gauge quad-gauge quad-${activeSection}`;
+        
+        const visual = document.createElement('div');
+        // Use section-specific visual instead of full circle  
+        visual.className = `gauge-visual section-${activeSection} size-5`;
+        
+        const name = document.createElement('div');
+        name.className = 'gauge-name';
+        name.textContent = gaugeConfig.name || 'Unnamed';
+        
+        const pid = document.createElement('div');
+        pid.className = 'gauge-pid';
+        pid.textContent = gaugeConfig.pid ? `PID: ${gaugeConfig.pid}` : 'Not configured';
+        
+        const sectionLabel = document.createElement('div');
+        sectionLabel.className = 'gauge-section';
+        sectionLabel.textContent = `${activeSection.charAt(0).toUpperCase() + activeSection.slice(1).replace('-', ' ')} Section`;
+        
+        wrapper.appendChild(visual);
+        wrapper.appendChild(name);
+        wrapper.appendChild(sectionLabel);
+        wrapper.appendChild(pid);
+        
+        return wrapper;
+    }
+
+    createQuadCrossGaugeDisplay(gaugeConfig, activeSection) {
+        const wrapper = document.createElement('div');
+        wrapper.className = `individual-gauge quad-cross-gauge quad-${activeSection}`;
+        
+        const visual = document.createElement('div');
+        // Use section-specific visual for cross-style (left/right/top/bottom sections)
+        visual.className = `gauge-visual section-${activeSection} size-5`;
+        
+        const name = document.createElement('div');
+        name.className = 'gauge-name';
+        name.textContent = gaugeConfig.name || 'Unnamed';
+        
+        const pid = document.createElement('div');
+        pid.className = 'gauge-pid';
+        pid.textContent = gaugeConfig.pid ? `PID: ${gaugeConfig.pid}` : 'Not configured';
+        
+        const sectionLabel = document.createElement('div');
+        sectionLabel.className = 'gauge-section';
+        sectionLabel.textContent = `${activeSection.charAt(0).toUpperCase() + activeSection.slice(1)} Section`;
+        
+        wrapper.appendChild(visual);
+        wrapper.appendChild(name);
+        wrapper.appendChild(sectionLabel);
+        wrapper.appendChild(pid);
+        
+        return wrapper;
     }
 
     createSingleDisplay(gaugeEntry) {
@@ -1305,7 +1407,7 @@ class GaugeForgeConfig {
     createGaugeCluster(gaugeId, gaugeConfig) {
         console.log('Creating gauge cluster:', gaugeId, gaugeConfig);
         const cluster = document.createElement('div');
-        cluster.className = `gauge-cluster ${gaugeConfig.layout || 'single'} ${gaugeConfig.size ? 'size-' + gaugeConfig.size.replace('.', '-') : 'size-5'}`;
+        cluster.className = `gauge-cluster ${gaugeConfig.layout || 'single'} size-5`;
         cluster.dataset.gaugeId = gaugeId;
         
         // Position the cluster using coordinate-based positioning
@@ -1393,7 +1495,7 @@ class GaugeForgeConfig {
         switch (layout) {
             case 'single':
                 // Single gauge - full circle, one needle
-                container.appendChild(this.createSingleGauge(gaugeConfig.gauge1, gaugeConfig.size));
+                container.appendChild(this.createSingleGauge(gaugeConfig.gauge1));
                 break;
                 
             case 'double-horizontal':
@@ -1401,7 +1503,6 @@ class GaugeForgeConfig {
                 container.appendChild(this.createDualGauge(
                     gaugeConfig.gauge1, 
                     gaugeConfig.gauge2, 
-                    gaugeConfig.size, 
                     'split-horizontal'
                 ));
                 break;
@@ -1411,7 +1512,6 @@ class GaugeForgeConfig {
                 container.appendChild(this.createDualGauge(
                     gaugeConfig.gauge1, 
                     gaugeConfig.gauge2, 
-                    gaugeConfig.size, 
                     'split-vertical'
                 ));
                 break;
@@ -1422,8 +1522,7 @@ class GaugeForgeConfig {
                     gaugeConfig.gauge1,
                     gaugeConfig.gauge2, 
                     gaugeConfig.gauge3,
-                    gaugeConfig.gauge4,
-                    gaugeConfig.size
+                    gaugeConfig.gauge4
                 ));
                 break;
         }
@@ -1431,12 +1530,12 @@ class GaugeForgeConfig {
         return container;
     }
 
-    createSingleGauge(gaugeConfig, size) {
+    createSingleGauge(gaugeConfig) {
         const wrapper = document.createElement('div');
         wrapper.className = 'individual-gauge';
         
         const visual = document.createElement('div');
-        visual.className = `gauge-visual ${size ? 'size-' + size.replace('.', '-') : 'size-5'}`;
+        visual.className = 'gauge-visual size-5';
         
         const label = document.createElement('div');
         label.className = 'gauge-label';
@@ -1458,7 +1557,7 @@ class GaugeForgeConfig {
         return wrapper;
     }
 
-    createDualGauge(gauge1Config, gauge2Config, size, splitType) {
+    createDualGauge(gauge1Config, gauge2Config, splitType) {
         const wrapper = document.createElement('div');
         wrapper.className = 'individual-gauge dual-gauge';
         
@@ -1470,7 +1569,7 @@ class GaugeForgeConfig {
         wrapper.setAttribute('data-gauge2-name', name2);
         
         const visual = document.createElement('div');
-        visual.className = `gauge-visual dual-needle ${splitType} ${size ? 'size-' + size.replace('.', '-') : 'size-5'}`;
+        visual.className = `gauge-visual dual-needle ${splitType} size-5`;
         
         // Create dual labels for both measurements
         const labelsContainer = document.createElement('div');
@@ -1529,7 +1628,7 @@ class GaugeForgeConfig {
         return wrapper;
     }
 
-    createQuadGauge(gauge1Config, gauge2Config, gauge3Config, gauge4Config, size) {
+    createQuadGauge(gauge1Config, gauge2Config, gauge3Config, gauge4Config) {
         const wrapper = document.createElement('div');
         wrapper.className = 'individual-gauge quad-gauge';
         
@@ -1540,7 +1639,7 @@ class GaugeForgeConfig {
         wrapper.setAttribute('data-gauge4-name', (gauge4Config?.name || 'H2O').substr(0, 4).toUpperCase());
         
         const visual = document.createElement('div');
-        visual.className = `gauge-visual quad-needle ${size ? 'size-' + size.replace('.', '-') : 'size-5'}`;
+        visual.className = 'gauge-visual quad-needle size-5';
         
         // Create quad labels
         const labelsContainer = document.createElement('div');
@@ -1790,13 +1889,11 @@ class GaugeForgeConfig {
         // Layout confirm
         layoutConfirm.addEventListener('click', () => {
             const selectedLayout = document.querySelector('.layout-option.selected');
-            const selectedSize = document.querySelector('input[name="gauge-size"]:checked');
             
             if (selectedLayout) {
-                const layout = selectedLayout.dataset.layout;
-                const size = selectedSize ? selectedSize.value : '5';
-                this.createNewGaugeCluster(layout, size);
+                const gaugeType = selectedLayout.dataset.layout;
                 layoutModal.style.display = 'none';
+                this.showConfigurationModal(this.currentEditingPosition, gaugeType);
             }
         });
 
@@ -1830,79 +1927,56 @@ class GaugeForgeConfig {
         // Reset selection
         document.querySelectorAll('.layout-option').forEach(opt => opt.classList.remove('selected'));
         document.querySelector('.layout-option[data-layout="single"]').classList.add('selected');
-        document.querySelector('input[name="gauge-size"][value="5"]').checked = true;
     }
 
-    createNewGaugeCluster(layout, size) {
+    createNewGauge(gaugeType) {
         if (!this.currentConfig.gauges) {
             this.currentConfig.gauges = {};
         }
 
-        // Create a single gauge cluster with the specified layout
-        const clusterId = `cluster${Object.keys(this.currentConfig.gauges).length + 1}`;
-        const gaugeCount = this.getGaugeCountForLayout(layout);
-        
-        // Determine dimensions based on layout and size
-        let width = 240, height = 240;
-        if (layout === 'single') {
-            width = height = size === '3.25' ? 160 : 240;
-        } else if (layout === 'double-horizontal') {
-            width = 280; height = 200;
-        } else if (layout === 'double-vertical') {
-            width = 200; height = 280;
-        } else if (layout === 'quad') {
-            width = height = 300;
-        }
-        
-        // Find safe position that doesn't collide with existing gauges
+        // Find the next available position in the grid (1-12)
         const existingPositions = Object.values(this.currentConfig.gauges)
-            .map(g => g.position)
-            .filter(p => p && p.x !== undefined && p.y !== undefined);
+            .filter(g => g.enabled !== false)
+            .map(g => parseInt(g.position) || 1);
         
-        let newPosition = this.findBestPosition(existingPositions, width, height);
-        
-        // Double-check with collision detection
-        newPosition = this.findNonCollidingPosition(newPosition.x, newPosition.y, width, height);
-        
-        // Create the cluster configuration
-        const clusterConfig = {
-            name: `New ${layout.charAt(0).toUpperCase() + layout.slice(1)} Cluster`,
-            layout: layout,
-            size: size,
-            position: newPosition,
-            enabled: true,
-            gauges: {}
-        };
-        
-        // Create individual gauge configurations within the cluster
-        for (let i = 0; i < gaugeCount; i++) {
-            const gaugeKey = `gauge${i + 1}`;
-            const baseNames = ['speed', 'tach', 'fuel', 'temp', 'oil', 'boost', 'voltage', 'pressure'];
-            const gaugeName = baseNames[i] || `gauge${i + 1}`;
-            
-            clusterConfig.gauges[gaugeKey] = {
-                name: `New ${gaugeName.charAt(0).toUpperCase() + gaugeName.slice(1)}`,
-                pid: '',
-                unit: '',
-                minValue: 0,
-                maxValue: 100,
-                pins: {
-                    a1: null,
-                    a2: null,
-                    b1: null,
-                    b2: null
-                },
-                enabled: true
-            };
+        let nextPosition = 1;
+        while (existingPositions.includes(nextPosition) && nextPosition <= 12) {
+            nextPosition++;
         }
+        
+        // If all positions are taken, replace position 1
+        if (nextPosition > 12) nextPosition = 1;
 
-        this.currentConfig.gauges[clusterId] = clusterConfig;
+        // Generate unique gauge ID
+        const gaugeId = `gauge${Object.keys(this.currentConfig.gauges).length + 1}`;
+        
+        // Get next available pins
+        const pins = this.getNextAvailablePins(4);
+        
+        // Create the gauge configuration
+        this.currentConfig.gauges[gaugeId] = {
+            name: `New Gauge`,
+            gaugeType: gaugeType, // This determines the visual representation
+            pid: '',
+            unit: '',
+            minValue: 0,
+            maxValue: 100,
+            position: nextPosition,
+            enabled: true,
+            pins: {
+                a1: pins[0] || null,
+                a2: pins[1] || null,
+                b1: pins[2] || null,
+                b2: pins[3] || null
+            }
+        };
+
+        this.markUnsavedChanges();
         this.renderDashboard();
+        this.updateStatus(`${gaugeType} gauge added at position ${nextPosition}`, 'info');
         
-        // Show configuration modal for the cluster
-        this.showClusterConfigModal(clusterId, clusterConfig);
-        
-        this.updateStatus(`${layout} cluster added (no overlap)`, 'ok');
+        // Show configuration modal for the new gauge
+        this.showGaugeConfigModal(gaugeId, this.currentConfig.gauges[gaugeId]);
     }
 
     getNextGaugeName() {
@@ -1927,6 +2001,11 @@ class GaugeForgeConfig {
         this.currentEditingGauge = null; // We're adding a new gauge
         this.currentEditingPosition = position; // Store the position where gauge will be added
         
+        // Show the layout selection modal first
+        this.showLayoutModal();
+    }
+
+    showConfigurationModal(position, gaugeType) {
         const modal = document.getElementById('config-modal');
         const form = document.getElementById('gauge-config-form');
         
@@ -1941,6 +2020,11 @@ class GaugeForgeConfig {
         
         // Generate form for new gauge with PID selection
         form.innerHTML = `
+            <div class="form-section">
+                <h4>Gauge Type: ${this.getGaugeTypeDisplayName(gaugeType)}</h4>
+                <p class="gauge-type-info">Selected layout will be applied to position ${position}</p>
+            </div>
+            
             <div class="form-section">
                 <h4>Select PID from Database</h4>
                 <div class="form-group">
@@ -2014,11 +2098,33 @@ class GaugeForgeConfig {
             </div>
         `;
         
+        // Store the gauge type for later use
+        this.currentEditingGaugeType = gaugeType;
+        
         // Set up event listeners for the new form elements
         this.setupAddGaugeEventListeners();
         
         document.querySelector('#config-modal .modal-header h3').textContent = `Add New Gauge - Position ${position}`;
         modal.style.display = 'block';
+    }
+
+    getGaugeTypeDisplayName(gaugeType) {
+        const displayNames = {
+            'single': 'Single',
+            'dual-left': 'Dual - Left',
+            'dual-right': 'Dual - Right', 
+            'dual-top': 'Dual - Top',
+            'dual-bottom': 'Dual - Bottom',
+            'quad-top-left': 'Quad - Top Left',
+            'quad-top-right': 'Quad - Top Right',
+            'quad-bottom-left': 'Quad - Bottom Left',
+            'quad-bottom-right': 'Quad - Bottom Right',
+            'quad-left': 'Quad - Left',
+            'quad-right': 'Quad - Right',
+            'quad-top': 'Quad - Top',
+            'quad-bottom': 'Quad - Bottom'
+        };
+        return displayNames[gaugeType] || gaugeType;
     }
 
     showConfigModal(gaugeId) {
@@ -2055,10 +2161,6 @@ class GaugeForgeConfig {
                             <label>Layout:</label>
                             <span class="layout-display">Single Gauge</span>
                         </div>
-                        <div class="form-group">
-                            <label>Size:</label>
-                            <span class="size-display">${gaugeConfig.size || '5'}" gauge</span>
-                        </div>
                     </div>
                 </div>
             `;
@@ -2077,10 +2179,6 @@ class GaugeForgeConfig {
                         <div class="form-group">
                             <label>Layout:</label>
                             <span class="layout-display">${this.getLayoutName(gaugeConfig.layout)}</span>
-                        </div>
-                        <div class="form-group">
-                            <label>Size:</label>
-                            <span class="size-display">${gaugeConfig.size || '5'}" gauges</span>
                         </div>
                     </div>
                 </div>
@@ -2319,6 +2417,7 @@ class GaugeForgeConfig {
                         maxValue: pidInfo.maxValue || 100,
                         enabled: true,
                         position: this.currentEditingPosition,
+                        gaugeType: this.currentEditingGaugeType || 'single', // Add the selected gauge type
                         pins: {}
                     };
                     
@@ -2938,6 +3037,34 @@ class GaugeForgeConfig {
                     <div class="form-group">
                         <label>Gauge Name:</label>
                         <input type="text" class="gauge-name" value="${gaugeConfig.name || ''}" data-field="name">
+                    </div>
+                    <div class="form-group">
+                        <label>Gauge Type:</label>
+                        <select class="gauge-type" data-field="gaugeType">
+                            <option value="single" ${(gaugeConfig.gaugeType || 'single') === 'single' ? 'selected' : ''}>Single</option>
+                            <option value="dual-left" ${gaugeConfig.gaugeType === 'dual-left' ? 'selected' : ''}>Dual - Left</option>
+                            <option value="dual-right" ${gaugeConfig.gaugeType === 'dual-right' ? 'selected' : ''}>Dual - Right</option>
+                            <option value="dual-top" ${gaugeConfig.gaugeType === 'dual-top' ? 'selected' : ''}>Dual - Top</option>
+                            <option value="dual-bottom" ${gaugeConfig.gaugeType === 'dual-bottom' ? 'selected' : ''}>Dual - Bottom</option>
+                            <option value="quad-top-left" ${gaugeConfig.gaugeType === 'quad-top-left' ? 'selected' : ''}>Quad - Top Left</option>
+                            <option value="quad-top-right" ${gaugeConfig.gaugeType === 'quad-top-right' ? 'selected' : ''}>Quad - Top Right</option>
+                            <option value="quad-bottom-left" ${gaugeConfig.gaugeType === 'quad-bottom-left' ? 'selected' : ''}>Quad - Bottom Left</option>
+                            <option value="quad-bottom-right" ${gaugeConfig.gaugeType === 'quad-bottom-right' ? 'selected' : ''}>Quad - Bottom Right</option>
+                            <option value="quad-left" ${gaugeConfig.gaugeType === 'quad-left' ? 'selected' : ''}>Quad - Left</option>
+                            <option value="quad-right" ${gaugeConfig.gaugeType === 'quad-right' ? 'selected' : ''}>Quad - Right</option>
+                            <option value="quad-top" ${gaugeConfig.gaugeType === 'quad-top' ? 'selected' : ''}>Quad - Top</option>
+                            <option value="quad-bottom" ${gaugeConfig.gaugeType === 'quad-bottom' ? 'selected' : ''}>Quad - Bottom</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="gauge-row">
+                    <div class="form-group">
+                        <label>Grid Position:</label>
+                        <select class="gauge-position" data-field="position">
+                            ${Array.from({length: 12}, (_, i) => i + 1).map(pos => 
+                                `<option value="${pos}" ${gaugeConfig.position === pos ? 'selected' : ''}>Position ${pos}</option>`
+                            ).join('')}
+                        </select>
                     </div>
                     <div class="form-group">
                         <label>Position X:</label>
