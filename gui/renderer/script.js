@@ -1858,12 +1858,6 @@ class GaugeForgeConfig {
     }
 
     setupModalEventListeners() {
-        // Layout modal
-        const layoutModal = document.getElementById('layout-modal');
-        const layoutOptions = document.querySelectorAll('.layout-option');
-        const layoutConfirm = document.getElementById('layout-confirm');
-        const layoutCancel = document.getElementById('layout-cancel');
-
         // Config modal
         const configModal = document.getElementById('config-modal');
         const configSave = document.getElementById('config-save');
@@ -1878,31 +1872,9 @@ class GaugeForgeConfig {
             });
         });
 
-        // Layout option selection
-        layoutOptions.forEach(option => {
-            option.addEventListener('click', () => {
-                layoutOptions.forEach(opt => opt.classList.remove('selected'));
-                option.classList.add('selected');
-            });
-        });
-
-        // Layout confirm
-        layoutConfirm.addEventListener('click', () => {
-            const selectedLayout = document.querySelector('.layout-option.selected');
-            
-            if (selectedLayout) {
-                const gaugeType = selectedLayout.dataset.layout;
-                layoutModal.style.display = 'none';
-                this.showConfigurationModal(this.currentEditingPosition, gaugeType);
-            }
-        });
-
         // Modal cancel buttons
-        [layoutCancel, configCancel].forEach(btn => {
-            btn.addEventListener('click', () => {
-                layoutModal.style.display = 'none';
-                configModal.style.display = 'none';
-            });
+        configCancel.addEventListener('click', () => {
+            configModal.style.display = 'none';
         });
 
         // Config save
@@ -1918,15 +1890,6 @@ class GaugeForgeConfig {
                 configModal.style.display = 'none';
             }
         });
-    }
-
-    showLayoutModal() {
-        const modal = document.getElementById('layout-modal');
-        modal.style.display = 'block';
-        
-        // Reset selection
-        document.querySelectorAll('.layout-option').forEach(opt => opt.classList.remove('selected'));
-        document.querySelector('.layout-option[data-layout="single"]').classList.add('selected');
     }
 
     createNewGauge(gaugeType) {
@@ -2001,11 +1964,11 @@ class GaugeForgeConfig {
         this.currentEditingGauge = null; // We're adding a new gauge
         this.currentEditingPosition = position; // Store the position where gauge will be added
         
-        // Show the layout selection modal first
-        this.showLayoutModal();
+        // Show the configuration modal directly with gauge type selection
+        this.showConfigurationModal(position);
     }
 
-    showConfigurationModal(position, gaugeType) {
+    showConfigurationModal(position, gaugeType = null) {
         const modal = document.getElementById('config-modal');
         const form = document.getElementById('gauge-config-form');
         
@@ -2017,73 +1980,90 @@ class GaugeForgeConfig {
                     `<option value="${pid}">${pid} - ${info.name || 'Unknown'}</option>`
                 ).join('');
         }
+
+        // Create gauge type options
+        const gaugeTypeOptions = `
+            <option value="single">Single - Traditional single needle gauge</option>
+            <option value="dual-left">Dual Left - Split gauge, left needle active</option>
+            <option value="dual-right">Dual Right - Split gauge, right needle active</option>
+            <option value="dual-top">Dual Top - Split gauge, top needle active</option>
+            <option value="dual-bottom">Dual Bottom - Split gauge, bottom needle active</option>
+            <option value="quad-top-left">Quad Top Left - 4-section gauge, top-left active</option>
+            <option value="quad-top-right">Quad Top Right - 4-section gauge, top-right active</option>
+            <option value="quad-bottom-left">Quad Bottom Left - 4-section gauge, bottom-left active</option>
+            <option value="quad-bottom-right">Quad Bottom Right - 4-section gauge, bottom-right active</option>
+            <option value="quad-left">Quad Left - Cross-style gauge, left needle active</option>
+            <option value="quad-right">Quad Right - Cross-style gauge, right needle active</option>
+            <option value="quad-top">Quad Top - Cross-style gauge, top needle active</option>
+            <option value="quad-bottom">Quad Bottom - Cross-style gauge, bottom needle active</option>
+        `;
         
-        // Generate form for new gauge with PID selection
+        // Generate form for new gauge with gauge type and PID selection
         form.innerHTML = `
             <div class="form-section">
-                <h4>Gauge Type: ${this.getGaugeTypeDisplayName(gaugeType)}</h4>
-                <p class="gauge-type-info">Selected layout will be applied to position ${position}</p>
-            </div>
-            
-            <div class="form-section">
-                <h4>Select PID from Database</h4>
-                <div class="form-group">
-                    <label for="gauge-pid-select">PID Selection:</label>
-                    <select id="gauge-pid-select">
-                        ${pidOptions}
-                    </select>
-                    <div id="pid-info" class="pid-info-display">
-                        Select a PID to see details
+                <h4>Add New Gauge - Position ${position}</h4>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label for="gauge-type-select">Gauge Type:</label>
+                        <select id="gauge-type-select" required>
+                            <option value="">Choose gauge type...</option>
+                            ${gaugeTypeOptions}
+                        </select>
                     </div>
+                    <div class="form-group">
+                        <label for="gauge-pid-select">PID Selection:</label>
+                        <select id="gauge-pid-select">
+                            ${pidOptions}
+                        </select>
+                    </div>
+                </div>
+                <div id="pid-info" class="pid-info-display">
+                    Select a PID to see details
                 </div>
             </div>
             
             <div class="form-section">
                 <h4>Pin Assignment</h4>
-                <div class="pin-assignment-options">
-                    <div class="pin-assignment-option">
+                <div class="form-row">
+                    <div class="form-group">
                         <button type="button" id="auto-assign-pins" class="btn btn-primary">
-                            Select Next Available Pins
+                            Auto-Assign Pins
                         </button>
-                        <p class="pin-help">This will automatically assign the next 4 sequential available pins for the stepper motor coils.</p>
+                        <small>Next 4 available pins</small>
                     </div>
-                    
-                    <div class="pin-assignment-option">
+                    <div class="form-group">
                         <button type="button" id="manual-assign-pins" class="btn btn-secondary">
-                            Set Pins Manually
+                            Manual Selection
                         </button>
-                        <p class="pin-help">Choose specific pins for each stepper motor coil connection.</p>
+                        <small>Choose specific pins</small>
                     </div>
                 </div>
                 
                 <div class="manual-pin-assignment" style="display: none;">
-                    <h5>Manual Pin Selection</h5>
                     <div class="form-row">
                         <div class="form-group">
-                            <label for="gauge-pin-a1">A1 Pin (Coil A):</label>
+                            <label for="gauge-pin-a1">A1 (Coil A):</label>
                             <select id="gauge-pin-a1">
                                 <option value="">Select pin</option>
                                 ${this.generatePinOptions()}
                             </select>
                         </div>
                         <div class="form-group">
-                            <label for="gauge-pin-a2">A2 Pin (Coil A):</label>
+                            <label for="gauge-pin-a2">A2 (Coil A):</label>
                             <select id="gauge-pin-a2">
                                 <option value="">Select pin</option>
                                 ${this.generatePinOptions()}
                             </select>
                         </div>
-                    </div>
-                    <div class="form-row">
                         <div class="form-group">
-                            <label for="gauge-pin-b1">B1 Pin (Coil B):</label>
+                            <label for="gauge-pin-b1">B1 (Coil B):</label>
                             <select id="gauge-pin-b1">
                                 <option value="">Select pin</option>
                                 ${this.generatePinOptions()}
                             </select>
                         </div>
                         <div class="form-group">
-                            <label for="gauge-pin-b2">B2 Pin (Coil B):</label>
+                            <label for="gauge-pin-b2">B2 (Coil B):</label>
                             <select id="gauge-pin-b2">
                                 <option value="">Select pin</option>
                                 ${this.generatePinOptions()}
@@ -2097,9 +2077,6 @@ class GaugeForgeConfig {
                 </div>
             </div>
         `;
-        
-        // Store the gauge type for later use
-        this.currentEditingGaugeType = gaugeType;
         
         // Set up event listeners for the new form elements
         this.setupAddGaugeEventListeners();
@@ -2390,9 +2367,18 @@ class GaugeForgeConfig {
                     const pidSelect = document.getElementById('gauge-pid-select');
                     const pid = pidSelect ? pidSelect.value : '';
                     
-                    // Validate that PID is selected
+                    // Get gauge type from the dropdown
+                    const gaugeTypeSelect = document.getElementById('gauge-type-select');
+                    const gaugeType = gaugeTypeSelect ? gaugeTypeSelect.value : '';
+                    
+                    // Validate that both PID and gauge type are selected
                     if (!pid) {
                         alert('Please select a PID from the database.');
+                        return;
+                    }
+                    
+                    if (!gaugeType) {
+                        alert('Please select a gauge type.');
                         return;
                     }
                     
@@ -2417,7 +2403,7 @@ class GaugeForgeConfig {
                         maxValue: pidInfo.maxValue || 100,
                         enabled: true,
                         position: this.currentEditingPosition,
-                        gaugeType: this.currentEditingGaugeType || 'single', // Add the selected gauge type
+                        gaugeType: gaugeType, // Use the selected gauge type from dropdown
                         pins: {}
                     };
                     
