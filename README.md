@@ -155,6 +155,8 @@ Alternative pin layout configuration for different hardware setups.
 
 ## Development
 
+Note: Internal debug and ad-hoc test scripts (e.g., dashboard-debug.js, debug-* helpers, temporary YAML duplicates test configs) have been removed to keep the repository clean. Use the validation feature in the GUI and formal examples under `gui/examples/` for reference.
+
 ### Project Structure
 ```
 gaugeforge/
