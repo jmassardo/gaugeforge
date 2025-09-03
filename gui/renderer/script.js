@@ -392,26 +392,31 @@ class GaugeForgeConfig {
         this.currentConfig = config;
         this.currentFilePath = isExample ? null : filePath;
         
-        this.markChangesSaved(); // Mark as saved since we just loaded from file
-        this.updateFormFromConfig();
-        this.renderDashboard();
-        this.updateCurrentFile(); // Update the file name display
-        
-        // Better status display
-        let status;
-        if (isExample) {
-            status = '📄 Default Configuration (unsaved)';
-        } else if (filePath) {
-            const filename = filePath.split('/').pop() || filePath.split('\\').pop();
-            status = `📄 ${filename}`;
-        } else {
-            status = '📄 Untitled Configuration';
-        }
-        
-        // Force update after a short delay to ensure DOM is ready
-        setTimeout(() => {
+        const updateUI = () => {
+            this.markChangesSaved(); // Mark as saved since we just loaded from file
+            this.updateFormFromConfig();
+            this.renderDashboard();
+            this.updateCurrentFile(); // Update the file name display
+            
+            // Better status display
+            let status;
+            if (isExample) {
+                status = '📄 Default Configuration (unsaved)';
+            } else if (filePath) {
+                const filename = filePath.split('/').pop() || filePath.split('\\').pop();
+                status = `📄 ${filename}`;
+            } else {
+                status = '📄 Untitled Configuration';
+            }
+            
             this.updateStatus(status, 'ok');
-        }, 100);
+        };
+
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', updateUI);
+        } else {
+            updateUI();
+        }
     }
 
     async reloadConfiguration() {
@@ -1313,70 +1318,92 @@ class GaugeForgeConfig {
     updateFormFromConfig() {
         if (!this.currentConfig) return;
 
-        // General settings
-        document.getElementById('version').value = this.currentConfig.version || '1.0';
-        document.getElementById('description').value = this.currentConfig.description || '';
-        
-        if (this.currentConfig.vehicle) {
-            document.getElementById('vehicle-make').value = this.currentConfig.vehicle.make || '';
-            document.getElementById('vehicle-model').value = this.currentConfig.vehicle.model || '';
-            document.getElementById('vehicle-years').value = this.currentConfig.vehicle.years || '';
-        }
-
-        // OBD settings
-        if (this.currentConfig.obd) {
-            const rxSelect = document.getElementById('obd-rx-pin');
-            const txSelect = document.getElementById('obd-tx-pin');
-            const baudSelect = document.getElementById('obd-baud-rate');
-            const timeoutInput = document.getElementById('obd-timeout');
-            
-            if (rxSelect) rxSelect.value = this.currentConfig.obd.rxPin || '2';
-            if (txSelect) txSelect.value = this.currentConfig.obd.txPin || '3';
-            if (baudSelect) baudSelect.value = this.currentConfig.obd.baudRate || '9600';
-            if (timeoutInput) timeoutInput.value = this.currentConfig.obd.timeout || 3000;
-        }
-
-        // Stepper settings
-        if (this.currentConfig.stepper) {
-            document.getElementById('steps-per-revolution').value = this.currentConfig.stepper.stepsPerRevolution || 200;
-            document.getElementById('max-angle').value = this.currentConfig.stepper.maxAngle || 270;
-            document.getElementById('motor-speed').value = this.currentConfig.stepper.speed || 60;
-            document.getElementById('microstepping').value = this.currentConfig.stepper.microstepping || 4;
-        }
-
-        // Display settings
-        if (this.currentConfig.display) {
-            document.getElementById('update-interval').value = this.currentConfig.display.updateInterval || 100;
-            document.getElementById('smooth-movement').checked = this.currentConfig.display.smoothMovement !== false;
-            document.getElementById('self-test').checked = this.currentConfig.display.selfTestOnStartup !== false;
-        }
-
-        // Update dashboard layout if configured
-        if (this.currentConfig.dashboard && this.currentConfig.dashboard.layout) {
-            currentDashboardLayout = this.currentConfig.dashboard.layout;
-        }
-
-        // RGB Illumination settings
-        if (this.currentConfig.rgb) {
-            document.getElementById('illumination-enabled').checked = this.currentConfig.rgb.enabled !== false;
-            document.getElementById('rgb-red-pin').value = this.currentConfig.rgb.redPin || '5';
-            document.getElementById('rgb-green-pin').value = this.currentConfig.rgb.greenPin || '6';
-            document.getElementById('rgb-blue-pin').value = this.currentConfig.rgb.bluePin || '7';
-            document.getElementById('rgb-brightness').value = this.currentConfig.rgb.brightness || 255;
-            
-            if (this.currentConfig.rgb.color) {
-                document.getElementById('rgb-red').value = this.currentConfig.rgb.color.red || 255;
-                document.getElementById('rgb-green').value = this.currentConfig.rgb.color.green || 255;
-                document.getElementById('rgb-blue').value = this.currentConfig.rgb.color.blue || 255;
-                document.getElementById('rgb-red-value').value = this.currentConfig.rgb.color.red || 255;
-                document.getElementById('rgb-green-value').value = this.currentConfig.rgb.color.green || 255;
-                document.getElementById('rgb-blue-value').value = this.currentConfig.rgb.color.blue || 255;
-                this.updateColorPreview();
+        try {
+            // Wait for the DOM to be fully loaded before updating form values
+            if (document.readyState === 'loading') {
+                document.addEventListener('DOMContentLoaded', () => this.updateFormFromConfig(), { once: true });
+                return;
             }
+
+            const val = (id, v, fallback='') => {
+                const el = document.getElementById(id);
+                if (el) el.value = v != null ? v : fallback;
+            };
+            const check = (id, v, defaultChecked=true) => {
+                const el = document.getElementById(id);
+                if (el) el.checked = v != null ? v : defaultChecked;
+            };
+
+            // General settings
+            val('version', this.currentConfig.version || '1.0');
+            val('description', this.currentConfig.description || '');
+            if (this.currentConfig.vehicle) {
+                val('vehicle-make', this.currentConfig.vehicle.make || '');
+                val('vehicle-model', this.currentConfig.vehicle.model || '');
+                val('vehicle-years', this.currentConfig.vehicle.years || '');
+            }
+
+            // OBD settings
+            if (this.currentConfig.obd) {
+                val('obd-rx-pin', this.currentConfig.obd.rxPin || '2');
+                val('obd-tx-pin', this.currentConfig.obd.txPin || '3');
+                val('obd-baud-rate', this.currentConfig.obd.baudRate || '9600');
+                val('obd-timeout', this.currentConfig.obd.timeout || 3000);
+            }
+
+            // Stepper settings
+            if (this.currentConfig.stepper) {
+                val('steps-per-revolution', this.currentConfig.stepper.stepsPerRevolution || 200);
+                val('max-angle', this.currentConfig.stepper.maxAngle || 270);
+                val('motor-speed', this.currentConfig.stepper.speed || 60);
+                val('microstepping', this.currentConfig.stepper.microstepping || 4);
+            }
+
+            // Display settings
+            if (this.currentConfig.display) {
+                val('update-interval', this.currentConfig.display.updateInterval || 100);
+                check('smooth-movement', this.currentConfig.display.smoothMovement !== false);
+                check('self-test', this.currentConfig.display.selfTestOnStartup !== false);
+            }
+
+            // Dashboard layout
+            if (this.currentConfig.dashboard && this.currentConfig.dashboard.layout) {
+                currentDashboardLayout = this.currentConfig.dashboard.layout;
+            }
+
+            // Illumination (supports both legacy rgb and current illumination keys)
+            const illum = this.currentConfig.illumination || this.currentConfig.rgb;
+            if (illum) {
+                check('illumination-enabled', illum.enabled !== false);
+                val('illuminator-pin', illum.illuminatorPin || illum.illuminatorPIN || 'A0');
+                if (illum.rgbPins) {
+                    val('rgb-red-pin', illum.rgbPins.red || 44);
+                    val('rgb-green-pin', illum.rgbPins.green || 45);
+                    val('rgb-blue-pin', illum.rgbPins.blue || 46);
+                } else {
+                    // Legacy flat pin fields
+                    val('rgb-red-pin', illum.redPin || 44);
+                    val('rgb-green-pin', illum.greenPin || 45);
+                    val('rgb-blue-pin', illum.bluePin || 46);
+                }
+                const color = illum.defaultColor || illum.color;
+                if (color) {
+                    val('rgb-red', color.red || 255);
+                    val('rgb-green', color.green || 255);
+                    val('rgb-blue', color.blue || 255);
+                    val('rgb-red-value', color.red || 255);
+                    val('rgb-green-value', color.green || 255);
+                    val('rgb-blue-value', color.blue || 255);
+                    this.updateColorPreview();
+                }
+            }
+
+        } catch (err) {
+            console.error('updateFormFromConfig error (non-fatal):', err);
         }
 
-        // Render the dashboard with the loaded configuration
-        this.renderDashboard();
+        // Always attempt to render dashboard even if some fields failed
+        try { this.renderDashboard(); } catch (e) { console.error('renderDashboard error:', e); }
     }
 
     updateConfigFromForm() {
@@ -1414,6 +1441,28 @@ class GaugeForgeConfig {
         this.currentConfig.display.updateInterval = parseInt(document.getElementById('update-interval').value);
         this.currentConfig.display.smoothMovement = document.getElementById('smooth-movement').checked;
         this.currentConfig.display.selfTestOnStartup = document.getElementById('self-test').checked;
+
+    // Illumination settings (unify storage under illumination)
+    if (!this.currentConfig.illumination) this.currentConfig.illumination = {};
+    const illum = this.currentConfig.illumination;
+    const illumEnabledEl = document.getElementById('illumination-enabled');
+    if (illumEnabledEl) illum.enabled = illumEnabledEl.checked;
+    const illumPinEl = document.getElementById('illuminator-pin');
+    if (illumPinEl) illum.illuminatorPin = illumPinEl.value;
+    if (!illum.rgbPins) illum.rgbPins = {};
+    const redPinEl = document.getElementById('rgb-red-pin');
+    const greenPinEl = document.getElementById('rgb-green-pin');
+    const bluePinEl = document.getElementById('rgb-blue-pin');
+    if (redPinEl) illum.rgbPins.red = parseInt(redPinEl.value) || redPinEl.value;
+    if (greenPinEl) illum.rgbPins.green = parseInt(greenPinEl.value) || greenPinEl.value;
+    if (bluePinEl) illum.rgbPins.blue = parseInt(bluePinEl.value) || bluePinEl.value;
+    if (!illum.defaultColor) illum.defaultColor = {};
+    const rEl = document.getElementById('rgb-red');
+    const gEl = document.getElementById('rgb-green');
+    const bEl = document.getElementById('rgb-blue');
+    if (rEl) illum.defaultColor.red = parseInt(rEl.value) || 255;
+    if (gEl) illum.defaultColor.green = parseInt(gEl.value) || 255;
+    if (bEl) illum.defaultColor.blue = parseInt(bEl.value) || 255;
 
         // Dashboard settings - save current layout and UI preferences
         if (!this.currentConfig.dashboard) this.currentConfig.dashboard = {};
@@ -3944,11 +3993,26 @@ class GaugeForgeConfig {
         if (!currentFileElement) {
             return;
         }
-        
+        // Debug log to verify this fires after load
+        console.log('[updateCurrentFile] currentFilePath =', this.currentFilePath);
+
         if (this.currentFilePath) {
-            currentFileElement.textContent = this.currentFilePath;
+            // Show the full path (user expectation) but shorten visually if extremely long
+            const full = this.currentFilePath;
+            const MAX_LEN = 80;
+            let display = full;
+            if (full.length > MAX_LEN) {
+                // Keep start and end portions
+                const start = full.slice(0, 30);
+                const end = full.slice(-40);
+                display = `${start}…${end}`;
+            }
+            currentFileElement.textContent = display;
+            currentFileElement.title = full; // Tooltip always has full path
         } else {
-            currentFileElement.textContent = 'No file selected';
+            // Keep wording consistent with initial HTML so change is noticeable only on actual load
+            currentFileElement.textContent = 'No file loaded';
+            currentFileElement.removeAttribute('title');
         }
     }
 }
