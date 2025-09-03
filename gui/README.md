@@ -1,215 +1,107 @@
-# Goblin Gauge Configuration GUI
+# GaugeForge Configuration GUI
 
-Cross-platform desktop application for configuring Goblin Gauge pin-to-PID associations.
+Cross-platform Electron desktop application for authoring and validating GaugeForge YAML configurations (schema v1.1).
 
-## Features
+## Feature Highlights
 
-- **Visual Configuration**: Easy-to-use graphical interface for editing gauge settings
-- **Pin Assignment**: Visual pin assignment editor with conflict detection
-- **PID Management**: Select and configure OBD-II PIDs for each gauge
-- **Real-time Validation**: Instant validation of configuration settings
-- **Cross-platform**: Works on Windows, macOS, and Linux
-- **YAML Export**: Export configurations to YAML files for Arduino use
+- Visual gauge list with enable/disable & ordering
+- Pin assignment (a1,a2,b1,b2) per X27 gauge + conflict detection
+- PID selection from `pids.yaml` (standard + enhanced examples)
+- Real-time validation (pin conflicts, range sanity, unknown PID, missing fields)
+- Illumination & RGB editor (A0 sense + RGB pins & default color)
+- Theme tokens (background, primary, secondary, danger) under `ui.colorScheme`
+- Export / Save / Save As YAML
+- Example configuration loader
 
 ## Installation
 
 ### Pre-built Releases
 
-Download the appropriate package for your operating system from the [releases page](../../releases):
+Download packages from the main project releases page (see root README).
 
-- **Windows**: `goblin-gauge-config-*-win-setup.exe` (installer) or `goblin-gauge-config-*-win-portable.exe` (portable)
-- **macOS**: `goblin-gauge-config-*-mac.dmg` or `goblin-gauge-config-*-mac.zip`
-- **Linux**: `goblin-gauge-config-*-linux.AppImage` or `goblin-gauge-config-*-linux.deb`
+### From Source
 
-### Building from Source
-
-1. **Prerequisites**:
-   - Node.js 18.x or newer
-   - npm (included with Node.js)
-
-2. **Install Dependencies**:
-   ```bash
-   cd gui/
-   npm install
-   ```
-
-3. **Development**:
-   ```bash
-   npm start  # Run in development mode
-   ```
-
-4. **Build for Production**:
-   ```bash
-   npm run build        # Build for current platform
-   npm run build:win    # Build for Windows
-   npm run build:mac    # Build for macOS  
-   npm run build:linux  # Build for Linux
-   ```
-
-## Usage
-
-### Getting Started
-
-1. **Launch the Application**: Run the installed application or use `npm start` for development
-2. **Load Configuration**: Use File > Open to load an existing config.yaml file, or start with the default
-3. **Edit Settings**: Navigate through the sections using the sidebar
-4. **Save Configuration**: Use File > Save to export your configuration
-
-### Configuration Sections
-
-#### General Settings
-- Vehicle information (make, model, years)
-- Configuration description and metadata
-
-#### Gauge Configuration
-- **Add/Remove Gauges**: Manage the number of gauges in your setup
-- **Pin Assignment**: Configure STEP and DIR pins for each gauge's stepper motor driver
-- **PID Selection**: Choose which OBD-II PID each gauge should display
-- **Value Ranges**: Set minimum and maximum values for gauge displays
-- **Position**: Set gauge position (left, center, right) for display organization
-
-#### OBD-II Settings
-- Communication pins (RX/TX)
-- Baud rate and timeout settings
-- Protocol configuration
-
-#### Stepper Motor Settings
-- Motor specifications (steps per revolution, microstepping)
-- Movement settings (speed, smoothness)
-- Update intervals and behavior
-
-#### Validation
-- **Real-time Validation**: Automatic checking for configuration errors
-- **Pin Conflict Detection**: Ensures no pin assignments conflict
-- **PID Validation**: Verifies PID assignments and ranges
-- **Export Preview**: View the generated YAML configuration
-
-### File Management
-
-- **File > Open Configuration**: Load existing YAML configuration files
-- **File > Save Configuration**: Save changes to the current file
-- **File > Save As**: Save configuration with a new name
-- **File > Load Example**: Load built-in example configurations
-
-### Tips
-
-1. **Pin Conflicts**: The application will warn you if you assign the same pin to multiple functions
-2. **PID Information**: Select a PID to see its description and units automatically
-3. **Validation**: Always validate your configuration before using it with Arduino
-4. **Examples**: Start with example configurations and modify them for your setup
-
-## Configuration File Format
-
-The GUI works with YAML configuration files that are compatible with the Arduino code:
-
-```yaml
-version: '1.0'
-description: 'Your configuration description'
-
-vehicle:
-  make: 'Chevrolet'
-  model: 'Cobalt'
-  years: '2006-2010'
-  protocol: 'GM'
-
-gauges:
-  speedometer:
-    name: 'Speedometer'
-    pid: '010D'
-    unit: 'mph'
-    minValue: 0
-    maxValue: 150
-    pins:
-      step: 4
-      dir: 5
-    position: 'left'
-
-obd:
-  rxPin: 2
-  txPin: 3
-  baudRate: 9600
-  timeout: 3000
-
-stepper:
-  stepsPerRevolution: 200
-  maxAngle: 270
-  speed: 60
-  microstepping: 4
-
-display:
-  updateInterval: 100
-  smoothMovement: true
-  selfTestOnStartup: true
+```bash
+cd gui
+npm install
+npm start
 ```
 
-## Development
+### Build Distributables
 
-### Architecture
+```bash
+npm run build        # current platform
+npm run build:win
+npm run build:mac
+npm run build:linux
+```
 
-The application is built with Electron and consists of:
+## Usage Flow
 
-- **Main Process** (`main.js`): Handles file operations, window management, and system integration
-- **Renderer Process** (`renderer/`): The user interface (HTML, CSS, JavaScript)
-- **Configuration Management** (`src/`): YAML handling and validation logic
+1. Load existing `config.yaml` or start blank
+2. Add / edit gauges (set PID, min/max, pins, gaugeType, position)
+3. Adjust global sections: `stepper`, `illumination`, `ui`, `obd`
+4. Resolve validation warnings (sidebar)
+5. Export YAML and flash firmware
 
-### Key Files
+## Configuration Notes (v1.1)
 
-- `main.js`: Electron main process, handles file I/O and system integration
-- `renderer/index.html`: Main application interface
-- `renderer/script.js`: UI logic and configuration management  
-- `renderer/styles.css`: Application styling
-- `package.json`: Dependencies and build configuration
+- `stepsPerRevolution` placeholder must be set to actual X27 value you adopt
+- `illumination` supersedes legacy root `rgb` key
+- `pidDatabase.enabled` flag allows future override layering
+- `gaugeType` must match an available layout asset (single, dual-*, quad-*)
 
-### Adding Features
 
-1. **New Configuration Options**: Add form fields to `index.html`, styling to `styles.css`, and logic to `script.js`
-2. **Validation Rules**: Extend the validation logic in both `main.js` and `script.js`
-3. **File Formats**: Modify the save/load handlers in `main.js`
+## YAML Gauge Example
+
+```yaml
+tachometer:
+  name: Tachometer
+  gaugeType: dual-top
+  pid: 010C
+  unit: rpm
+  minValue: 0
+  maxValue: 8000
+  pins: { a1: 6, a2: 7, b1: 8, b2: 9 }
+  position: 2
+  enabled: true
+```
+
+## Validation Rules
+
+- All four coil pins required per gauge
+- No duplicate pin usage across gauges
+- PID must exist in loaded `pids.yaml` (or accepted custom pattern)
+- Min < Max; ranges should be realistic
+- Color values must be valid hex or integer channel values where applicable
 
 ## Troubleshooting
 
-### Common Issues
+| Issue | Cause | Resolution |
+| ----- | ----- | ---------- |
+| Pins flagged red | Duplicate usage | Reassign conflicting pins |
+| PID warning | Unknown code | Add to `pids.yaml` or correct typo |
+| No save output | Write permission issue | Choose different location / run with access |
+| GUI blank window | Corrupt install / missing deps | Re-run `npm install` |
 
-**Application won't start**:
-- Ensure you have the correct Node.js version installed
-- Try clearing `node_modules/` and running `npm install` again
-- Check for antivirus software blocking the executable
+## Development
 
-**Configuration not saving**:
-- Verify you have write permissions to the target directory
-- Ensure the filename has a `.yaml` or `.yml` extension
+Key files:
 
-**Pin conflicts not detected**:
-- Make sure you've selected valid pins from the dropdown
-- Check that both STEP and DIR pins are assigned for each gauge
+- `main.js`: IPC + file operations
+- `renderer/index.html`: Layout & forms
+- `renderer/script.js`: State, validation, events
+- `renderer/styles.css`: Styling
 
-**Built application is large**:
-- This is normal for Electron applications as they include the entire Chromium runtime
-- Consider the portable versions for distribution
-
-### Getting Help
-
-- Check the [main project documentation](../../README.md)
-- Review [hardware setup guide](../../HARDWARE.md) for pin assignment questions
-- Open an issue on the [project repository](../../issues)
+Add fields by extending HTML + script handling; update validation where needed.
 
 ## Contributing
 
-Contributions are welcome! Please:
-
-1. Fork the repository
-2. Create a feature branch
-3. Make your changes in the `gui/` directory
-4. Test with `npm start`
-5. Submit a pull request
-
-### Code Style
-
-- Use consistent indentation (2 spaces)
-- Add comments for complex logic
-- Follow JavaScript best practices
-- Test cross-platform compatibility when possible
+1. Fork & branch
+2. Implement feature
+3. Validate on at least one additional OS if possible
+4. Submit PR
 
 ## License
 
-This GUI application is part of the Goblin Gauge project and follows the same license terms.
+See main project licensing and trademark documents under `gaugeforge-site/`.

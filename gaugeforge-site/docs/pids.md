@@ -4,15 +4,16 @@ title: PIDs
 permalink: /docs/pids/
 ---
 
-Provide your PID YAML here. Example:
+GaugeForge uses a PID database (`pids.yaml`) to define how raw OBD‑II responses are converted into engineering values.
 
+### File Structure
 ```yaml
 version: '1.0'
-description: Example PID set
+description: My Vehicle PID Database
 pids:
   010C:
     name: Engine RPM
-    description: Engine speed
+    description: Engine speed in revolutions per minute
     unit: rpm
     formula: ((A*256)+B)/4
     minValue: 0
@@ -21,4 +22,42 @@ pids:
     updateRate: fast
 ```
 
-Lorem ipsum dolor sit amet, consectetur adipiscing elit.
+### Keys Explained
+| Key | Meaning |
+| --- | ------- |
+| PID Code | Hex string (e.g. `010C` standard, `221160` enhanced) |
+| name / description | Human readable metadata |
+| unit | Display unit (e.g. `rpm`, `kPa`, `°C`) |
+| formula | Expression with bytes `A B C D` placeholders | 
+| minValue / maxValue | Expected physical range used for scaling gauge sweep |
+| responseBytes | Number of data bytes returned (before formula) |
+| updateRate | Hint: `fast`, `medium`, `slow` (used for scheduling prioritization) |
+
+### Formulas
+Use uppercase byte symbols (A,B,C,D). Operators supported by typical Arduino eval logic (implementation detail) are + - * / parentheses. Examples:
+- RPM: `((A*256)+B)/4`
+- Throttle Position: `(A*100)/255`
+- Boost (kPa): `((A*256)+B)/10`
+
+### Standard vs Enhanced
+- Standard PIDs: Mode 01 (start with `01`) – broadly supported across OBD‑II compliant vehicles.
+- Enhanced / Manufacturer: Mode 22 (start with `22`) – require manufacturer specific documentation; examples for GM (LSJ Ecotec) included.
+
+### Adding a Custom PID
+1. Pick an unused hex code (per your adapter docs)
+2. Add entry under `pids:` with formula & metadata
+3. Reference the PID code inside a gauge definition in `config.yaml`
+4. Validate in GUI (will warn if unknown or formula parse fails)
+
+### Update Rate Guidance
+- `fast`: High priority (e.g. RPM, Speed, Boost) – multiple polls per second
+- `medium`: Regular (IAT, Coolant Temp)
+- `slow`: Infrequent (Fuel Level, Battery Voltage)
+
+### Safety & Validation
+Ensure formulas cannot overflow expected ranges. Provide conservative `minValue`/`maxValue` so gauge motion remains meaningful. Out‑of‑range responses should be clamped (firmware responsibility).
+
+### Future PID Features
+- Derived virtual PIDs (math on existing values)
+- Conditional formulas (temperature unit switching)
+- Adaptive polling intervals

@@ -1,218 +1,143 @@
-# GaugeForge
+# GaugeForge (formerly Goblin Gauge)
 
-Arduino-based gauge cluster for DF Goblin sports cars. This project interfaces with the vehicle's OBD-II port to read engine parameters and displays them on analog gauges controlled by X27 stepper motors.
+Arduino / MCU driven OBD‑II stepper gauge cluster. Builds a customizable instrument panel using low‑cost X27 automotive stepper motors, a YAML configuration (schema v1.1), and optional desktop GUI for validation.
 
-## Features
+> Your dash, your data: standard + enhanced PIDs → normalized values → smooth physical needle motion.
 
-- **OBD-II Integration**: Reads PIDs from GM vehicles (Chevrolet Cobalt 2006-2010)
-- **X27 Stepper Motor Control**: Direct drive automotive gauge motors (no external drivers needed)
-- **Scalable Design**: Supports 3-12 gauges depending on Arduino platform
-- **Configurable Mappings**: YAML-based configuration for pin-to-PID associations  
-- **Self-Test Routine**: Automatic gauge calibration on startup
-- **Real-time Display**: Updates gauges every 100ms for smooth operation
-- **Serial Interface**: Debug and configuration via serial commands
-- **GUI Configuration Tool**: Visual gauge configuration and pin assignment
+## Core Features
+- Standard SAE Mode 01 PID polling + GM enhanced (Mode 22) examples
+- YAML configuration (per‑gauge: PID, unit, min/max, pins a1/a2/b1/b2, position, enable)
+- Multiple gauge layout archetypes (single, dual orientations, quad segments)
+- X27 stepper support: configurable speed, microstepping, step delay, self‑test sweep
+- RGB illumination + auto dim input (A0) with default color + theme tokens
+- GUI Editor (Electron) for visual pin assignment, PID selection, validation
+- PID database (`pids.yaml`) with formulas & range metadata (extensible)
+- Safety validation: pin conflict, missing PIDs, range sanity, formula structure
+- Offline operation after deployment (no cloud dependency)
 
-## Supported Gauges
+## What's New (Config v1.1)
+- Added `illumination` section (auto dim + RGB)
+- Added `pidDatabase.enabled` + placeholder `customPIDs`
+- Consolidated theme colors under `ui.colorScheme`
+- Expanded enhanced PID examples (boost, IAT2, knock, injector duty/pulse)
+- Completed dual & quad gauge asset set (see site pages)
 
-**Standard (3-gauge setup)**:
-- **Speedometer**: Vehicle speed (0-150 MPH)
-- **Tachometer**: Engine RPM (0-6000 RPM) 
-- **Fuel Gauge**: Fuel level percentage (0-100%)
-
-**Expanded (up to 12 gauges)**:
-- **Coolant Temperature, Intake Air Temp, Engine Oil Temp**
-- **Manifold Pressure, Throttle Position, Engine Load**  
-- **EGR Command, Accelerator Position, Battery Voltage**
-
-## Hardware Requirements
-
-### Recommended (12 Gauges)
-- **Arduino Mega 2560** (54 pins - easily supports 12 gauges)
-- **ELM327 OBD-II Interface** (UART version)
-- **X27 Stepper Motors** (automotive gauge cluster motors)
-- **5V Power Supply** (2A+ for multiple motors)
-- **Wiring and connectors**
-
-### Budget Option (4 Gauges Max)
-- **Arduino Nano** (18 pins - supports up to 4 gauges)
-- **ELM327 OBD-II Interface** 
-- **X27 Stepper Motors** 
-- **Basic wiring setup**
-
-### Key Advantages of X27 Motors
-- **No external drivers needed** (connects directly to Arduino pins)
-- **Lower power consumption** (~50-100mA vs 500mA+ for external driver setups)
-- **Automotive grade** (designed for gauge cluster environments)
-- **Cost effective** (saves $2-3 per gauge eliminating driver boards)
-- **Smooth operation** (940 steps per revolution)
-
-See [HARDWARE.md](HARDWARE.md) for detailed wiring diagrams and [QUICKSTART.md](QUICKSTART.md) for setup instructions.
-
-## Quick Start
-
-1. **Hardware Setup**
-   ```bash
-   # Connect X27 motors directly to Arduino pins (no drivers needed)
-   # See HARDWARE.md for pin assignments
-   # Arduino Mega recommended for 12 gauges
-   ```
-
-2. **Software Installation**
-   ```bash
-   # Required Arduino Libraries:
-   # - SoftwareSerial (built-in)
-   # - EEPROM (built-in)
-   # NOTE: AccelStepper no longer needed for X27 direct drive
-   ```
-
-3. **Configuration**
-   ```bash
-   # Edit config.yaml for your X27 4-pin setup
-   # Use GUI configuration tool for visual setup
-   # Example configurations available for 3, 6, and 12 gauges
-   ```
-
-4. **Testing**
-   ```bash
-   # Open Arduino Serial Monitor (9600 baud)
-   # Send "TEST" command to run self-test sweep
-   # Send "STATUS" to check current gauge positions and pins
-   # Send "CONFIG SET GAUGES 6" to enable 6 gauges
-   ```
-
-## Configuration
-
-The system uses YAML configuration files for easy customization:
-
-### Configuration GUI (Recommended)
-
-A cross-platform desktop application is available for easy configuration management:
-- **Download**: Get the GUI from the [releases page](https://github.com/jmassardo/goblin-gauge/releases)
-- **Features**: Visual pin assignment, PID selection, validation, and export
-- **Platforms**: Windows, macOS, and Linux
-- **Documentation**: See [gui/README.md](gui/README.md) for detailed usage instructions
-
-### Automated Releases
-
-Releases are automatically created when all tests pass and include:
-- **Arduino Firmware**: Pre-compiled hex files for Nano and Uno
-- **GUI Applications**: Cross-platform desktop apps for easy configuration
-- **Complete Package**: Source code, documentation, and example configurations
-- **Quality Assured**: Every release passes all automated tests
-
-See [RELEASES.md](RELEASES.md) for details on the automated release system.
-
-### Manual Configuration Files
-
-### config.yaml
-Main configuration file containing:
-- Gauge assignments and 4-pin X27 motor mappings (A1/A2/B1/B2)
-- OBD-II communication settings  
-- Stepper motor parameters
-- Display preferences
-
-### pids.yaml
-PID database with:
-- GM-specific PID definitions
-- Data parsing formulas
-- Value ranges and units
-- Update rate recommendations
-
-### examples/config-alternative.yaml
-Alternative pin layout configuration for different hardware setups.
-
-## Usage
-
-### Serial Commands
-
-- `STATUS` - Display current gauge positions
-- `TEST` - Perform gauge self-test routine
-- `CONFIG` - Configuration commands (future feature)
-
-### Gauge Operation
-
-1. **Startup Sequence**
-   - Initialize OBD-II connection
-   - Perform gauge self-test
-   - Begin reading PIDs
-
-2. **Normal Operation**
-   - Continuous PID reading every 100ms
-   - Smooth gauge movement to target positions
-   - Error handling for communication failures
-
-## Vehicle Compatibility
-
-**Primary Target**: Chevrolet Cobalt 2006-2010
-- Uses GM-specific OBD-II protocol
-- Tested PID compatibility
-- Known working configurations
-
-**Other GM Vehicles**: May work with other GM vehicles from similar era
-- Verify PID support with `0100` command
-- Test individual PIDs before deployment
-
-## Development
-
-Note: Internal debug and ad-hoc test scripts (e.g., dashboard-debug.js, debug-* helpers, temporary YAML duplicates test configs) have been removed to keep the repository clean. Use the validation feature in the GUI and formal examples under `gui/examples/` for reference.
-
-### Project Structure
+## Repository Structure
 ```
-gaugeforge/
-├── gaugeforge.ino           # Main Arduino sketch
-├── config.yaml               # System configuration
-├── pids.yaml                 # PID database
-├── gui/                      # Cross-platform configuration GUI
-│   ├── main.js               # Electron main process
-│   ├── renderer/             # GUI interface files
-│   ├── package.json          # GUI dependencies
-│   └── README.md             # GUI documentation
-├── examples/
-│   └── config-alternative.yaml # Alternative configurations
-├── HARDWARE.md               # Hardware setup guide
-└── README.md                 # This file
+config.yaml        # Active example configuration (schema v1.1)
+pids.yaml          # PID database (standard + enhanced GM examples)
+gaugeforge.ino     # Arduino / MCU firmware sketch
+gaugeforge-site/   # Documentation site (Jekyll) – /docs & /pages
+ gui/              # Desktop configuration GUI (Electron)
+ HARDWARE.md       # Legacy detailed hardware guide (retained)
+ QUICKSTART.md     # Fast hardware + firmware setup
+ RELEASES.md       # Release automation details
 ```
 
-### Adding New PIDs
+## Documentation
+Comprehensive docs now live in the site folder (served via GitHub Pages or local Jekyll):
+- Overview: `gaugeforge-site/docs/overview.md`
+- Getting Started: `gaugeforge-site/docs/getting-started.md`
+- Hardware: `gaugeforge-site/docs/hardware.md`
+- Configuration Schema: `gaugeforge-site/docs/configuration.md`
+- PIDs: `gaugeforge-site/docs/pids.md`
+- Features Page: `gaugeforge-site/pages/features.md`
 
-1. Add PID definition to `pids.yaml`
-2. Create gauge configuration in `config.yaml` 
-3. Add parsing logic to `parseOBDResponse()`
-4. Update pin assignments as needed
+## Quick Start (Abbreviated)
+1. Clone repo
+2. (Optional) Launch GUI: `cd gui && npm install && npm start`
+3. Adjust `config.yaml` (pins, PIDs, illumination)
+4. Open `gaugeforge.ino` in Arduino IDE → select board (Mega recommended) → Upload
+5. Wire X27 steppers per `gauges.<id>.pins` (a1,a2,b1,b2)
+6. Power device → observe self‑test sweep (optional)
+7. Connect OBD adapter (RX/TX per `obd` section) and verify movement
 
-### Customizing Gauges
+See `QUICKSTART.md` for full hardware shopping list & wiring tips.
 
-1. Modify gauge ranges in `config.yaml`
-2. Adjust stepper motor parameters
-3. Update X27 pin assignments for your hardware
-4. Test with self-test routine
+## Configuration Snapshot (Excerpt)
+```yaml
+version: "1.1"
+gauges:
+  tachometer:
+    gaugeType: dual-top
+    pid: 010C
+    unit: rpm
+    minValue: 0
+    maxValue: 8000
+    pins: { a1: 6, a2: 7, b1: 8, b2: 9 }
+    position: 2
+    enabled: true
+stepper:
+  type: X27
+  stepsPerRevolution: 600   # update from placeholder
+  maxAngle: 315
+  stepDelay: 2000
+  speed: 60
+  microstepping: 4
+illumination:
+  enabled: true
+  illuminatorPin: A0
+  rgbPins: { red: 44, green: 45, blue: 46 }
+  defaultColor: { red: 255, green: 255, blue: 255 }
+ui:
+  theme: dark
+  colorScheme:
+    background: "#1a1a1a"
+    primary: "#00ff41"
+    secondary: "#ff6b00"
+    danger: "#ff0000"
+```
+
+## GUI Editor Highlights
+- Visual gauge list + pin matrix
+- PID lookup (from `pids.yaml`)
+- Real‑time validation side panel
+- Export / Save As YAML
+
+## Hardware Notes
+- Mega 2560 recommended for >4 gauges (pin count)
+- Direct drive X27 coils (4 pins / gauge) – consider expanders later
+- Provide adequate 5V regulation & protection (reverse polarity, filtering, fuse)
+
+Legacy deeper guide still in `HARDWARE.md`; updated concise hardware doc in site.
+
+## PID Database
+Formulas use byte placeholders (A,B,C,D). Example boost PID (GM enhanced):
+```yaml
+221160:
+  name: Boost Pressure
+  unit: kPa
+  formula: ((A*256)+B)/10
+  minValue: 0
+  maxValue: 255
+  responseBytes: 2
+  updateRate: fast
+```
+
+## Development Workflow
+- Modify / add PIDs in `pids.yaml`
+- Update gauge definitions in `config.yaml`
+- Run GUI for validation (pin conflicts, unknown PIDs)
+- Build & flash firmware
+- Verify serial output / gauge sweep
+
+## Releases & Automation
+See `RELEASES.md` for CI release pipeline (auto tag, firmware + GUI builds, packaged docs).
 
 ## Contributing
+1. Fork and branch
+2. Keep docs in sync (update site + root if schema changes)
+3. Provide test configs or validation notes
+4. Submit PR
 
-Contributions welcome! Please:
-- Follow Arduino coding standards
-- Test on actual hardware when possible
-- Update documentation for any changes
-- Verify compatibility with target vehicles
+## Roadmap (Short Term)
+- ESP32 Wi‑Fi config push
+- Derived (virtual) PIDs
+- MCP23017 expander abstraction
+- Logging mode (serial or SD) 
 
-## License
+## License & Branding
+See `gaugeforge-site/docs/licensing.md` & trademark policy in site. Project is source‑available with planned mixed licensing strategy (review before commercial use).
 
-This project is open source. See LICENSE file for details.
-
-## Support
-
-For issues and questions:
-- Check HARDWARE.md for wiring problems
-- Use serial monitor for debugging
-- Verify vehicle compatibility
-- Test individual components separately
-
-## Future Enhancements
-
-- [x] Cross-platform configuration UI
-- [ ] Additional gauge types (oil pressure, temperature)
-- [ ] CAN-BUS direct interface
-- [ ] Data logging capabilities
-- [ ] Wireless configuration
-- [ ] Custom gauge faces
+---
+Questions? Open an issue or start with the Getting Started doc in the site.

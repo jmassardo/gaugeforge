@@ -4,6 +4,14 @@
   url: /pages/features/
 - title: Docs
   url: /docs/overview/
+- title: Getting Started
+  url: /docs/getting-started/
+- title: Hardware
+  url: /docs/hardware/
+- title: Configuration
+  url: /docs/configuration/
+- title: PIDs
+  url: /docs/pids/
 - title: Blog
   url: /blog/
 - title: Contact

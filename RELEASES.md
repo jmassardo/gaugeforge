@@ -1,6 +1,8 @@
 # Automated Release System
 
-The Goblin Gauge project now includes a fully automated release system that creates releases when all tests pass.
+(Updated for config schema v1.1 — documentation packaged from `gaugeforge-site/`.)
+
+The Goblin Gauge (GaugeForge) project now includes a fully automated release system that creates releases when all tests pass.
 
 ## How It Works
 
