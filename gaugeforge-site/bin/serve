@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# Serve GaugeForge site using Homebrew Ruby explicitly.
+set -euo pipefail
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SITE_ROOT="${SCRIPT_DIR%/bin}"
+cd "$SITE_ROOT"
+
+if ! command -v /opt/homebrew/opt/ruby/bin/bundle >/dev/null 2>&1; then
+  echo "Homebrew Ruby bundle not found. Install with: brew install ruby" >&2
+  exit 1
+fi
+
+export PATH="/opt/homebrew/opt/ruby/bin:$PATH"
+exec /opt/homebrew/opt/ruby/bin/bundle exec jekyll serve --livereload --port "${PORT:-4000}" "$@"
