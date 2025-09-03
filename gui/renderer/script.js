@@ -2803,13 +2803,18 @@ class GaugeForgeConfig {
                 Object.entries(gaugeConfig.gauges).forEach(([subGaugeKey, subGauge]) => {
                     if (subGauge.pins) {
                         ['a1', 'a2', 'b1', 'b2'].forEach(pinType => {
-                            if (subGauge.pins[pinType] && subGauge.pins[pinType].trim()) {
-                                pins.push({
-                                    pin: subGauge.pins[pinType],
-                                    gaugeId: gaugeId,
-                                    subGaugeKey: subGaugeKey,
-                                    pinType: pinType
-                                });
+                            const rawVal = subGauge.pins[pinType];
+                            if (rawVal !== undefined && rawVal !== null) {
+                                // Normalize to string (numbers allowed) and trim safely
+                                const normalized = (typeof rawVal === 'string') ? rawVal.trim() : String(rawVal);
+                                if (normalized !== '') {
+                                    pins.push({
+                                        pin: normalized,
+                                        gaugeId: gaugeId,
+                                        subGaugeKey: subGaugeKey,
+                                        pinType: pinType
+                                    });
+                                }
                             }
                         });
                     }
@@ -2818,12 +2823,16 @@ class GaugeForgeConfig {
             // Handle legacy individual gauge format
             else if (gaugeConfig.pins) {
                 ['a1', 'a2', 'b1', 'b2'].forEach(pinType => {
-                    if (gaugeConfig.pins[pinType] && gaugeConfig.pins[pinType].trim()) {
-                        pins.push({
-                            pin: gaugeConfig.pins[pinType],
-                            gaugeId: gaugeId,
-                            pinType: pinType
-                        });
+                    const rawVal = gaugeConfig.pins[pinType];
+                    if (rawVal !== undefined && rawVal !== null) {
+                        const normalized = (typeof rawVal === 'string') ? rawVal.trim() : String(rawVal);
+                        if (normalized !== '') {
+                            pins.push({
+                                pin: normalized,
+                                gaugeId: gaugeId,
+                                pinType: pinType
+                            });
+                        }
                     }
                 });
             }
