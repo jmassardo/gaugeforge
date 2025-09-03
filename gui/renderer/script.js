@@ -690,34 +690,6 @@ class GaugeForgeConfig {
         return cluster;
     }
 
-    createSingleGaugeDisplay(gaugeConfig) {
-        const gaugeDiv = document.createElement('div');
-        gaugeDiv.className = 'gauge-display';
-        
-        // Create gauge visual (simplified circle for now)
-        const visual = document.createElement('div');
-        visual.className = 'gauge-visual';
-        
-        const circle = document.createElement('div');
-        circle.className = 'gauge-circle';
-        
-        const needle = document.createElement('div');
-        needle.className = 'gauge-needle';
-        
-        circle.appendChild(needle);
-        visual.appendChild(circle);
-        
-        // Add gauge label
-        const label = document.createElement('div');
-        label.className = 'gauge-label';
-        label.textContent = gaugeConfig?.name || 'Unnamed';
-        
-        gaugeDiv.appendChild(visual);
-        gaugeDiv.appendChild(label);
-        
-        return gaugeDiv;
-    }
-
     createSimpleGaugeCluster(enabledGauges) {
         const cluster = document.createElement('div');
         cluster.className = 'gauge-cluster simple-cluster';
@@ -795,7 +767,10 @@ class GaugeForgeConfig {
         wrapper.className = 'individual-gauge single-gauge';
         
         const visual = document.createElement('div');
-        visual.className = 'gauge-visual size-5';
+        visual.className = `gauge-visual gauge-svg-container size-5`;
+        
+        // Load the single gauge SVG icon
+        visual.innerHTML = `<object data="../assets/gauge-icons/single.svg" type="image/svg+xml" class="gauge-svg"></object>`;
         
         const name = document.createElement('div');
         name.className = 'gauge-name';
@@ -817,8 +792,11 @@ class GaugeForgeConfig {
         wrapper.className = `individual-gauge dual-gauge dual-${activeSection}`;
         
         const visual = document.createElement('div');
-        // Use section-specific visual instead of full circle
-        visual.className = `gauge-visual section-${activeSection} size-5`;
+        visual.className = `gauge-visual gauge-svg-container size-5`;
+        
+        // Load the appropriate SVG icon
+        const svgPath = `../assets/gauge-icons/dual-${activeSection}.svg`;
+        visual.innerHTML = `<object data="${svgPath}" type="image/svg+xml" class="gauge-svg"></object>`;
         
         const name = document.createElement('div');
         name.className = 'gauge-name';
@@ -828,13 +806,8 @@ class GaugeForgeConfig {
         pid.className = 'gauge-pid';
         pid.textContent = gaugeConfig.pid ? `PID: ${gaugeConfig.pid}` : 'Not configured';
         
-        const sectionLabel = document.createElement('div');
-        sectionLabel.className = 'gauge-section';
-        sectionLabel.textContent = `${activeSection.charAt(0).toUpperCase() + activeSection.slice(1)} Section`;
-        
         wrapper.appendChild(visual);
         wrapper.appendChild(name);
-        wrapper.appendChild(sectionLabel);
         wrapper.appendChild(pid);
         
         return wrapper;
@@ -845,8 +818,16 @@ class GaugeForgeConfig {
         wrapper.className = `individual-gauge quad-gauge quad-${activeSection}`;
         
         const visual = document.createElement('div');
-        // Use section-specific visual instead of full circle  
-        visual.className = `gauge-visual section-${activeSection} size-5`;
+        // Use SVG container for proper visual display
+        visual.className = `gauge-visual gauge-svg-container size-5`;
+        
+        // Load the appropriate quad SVG icon based on active section
+        const iconFile = activeSection === 'top-right' ? 'quad-top-right.svg' : 
+                       activeSection === 'bottom-right' ? 'quad-bottom-right.svg' :
+                       activeSection === 'bottom-left' ? 'quad-bottom-left.svg' :
+                       'quad-top-left.svg';
+        
+        visual.innerHTML = `<object data="../assets/gauge-icons/${iconFile}" type="image/svg+xml" class="gauge-svg"></object>`;
         
         const name = document.createElement('div');
         name.className = 'gauge-name';
@@ -856,13 +837,8 @@ class GaugeForgeConfig {
         pid.className = 'gauge-pid';
         pid.textContent = gaugeConfig.pid ? `PID: ${gaugeConfig.pid}` : 'Not configured';
         
-        const sectionLabel = document.createElement('div');
-        sectionLabel.className = 'gauge-section';
-        sectionLabel.textContent = `${activeSection.charAt(0).toUpperCase() + activeSection.slice(1).replace('-', ' ')} Section`;
-        
         wrapper.appendChild(visual);
         wrapper.appendChild(name);
-        wrapper.appendChild(sectionLabel);
         wrapper.appendChild(pid);
         
         return wrapper;
@@ -873,8 +849,12 @@ class GaugeForgeConfig {
         wrapper.className = `individual-gauge quad-cross-gauge quad-${activeSection}`;
         
         const visual = document.createElement('div');
-        // Use section-specific visual for cross-style (left/right/top/bottom sections)
-        visual.className = `gauge-visual section-${activeSection} size-5`;
+        // Use SVG container for proper visual display
+        visual.className = `gauge-visual gauge-svg-container size-5`;
+        
+        // Load the appropriate quad SVG icon based on active section
+        const svgPath = `../assets/gauge-icons/quad-${activeSection}.svg`;
+        visual.innerHTML = `<object data="${svgPath}" type="image/svg+xml" class="gauge-svg"></object>`;
         
         const name = document.createElement('div');
         name.className = 'gauge-name';
@@ -884,13 +864,8 @@ class GaugeForgeConfig {
         pid.className = 'gauge-pid';
         pid.textContent = gaugeConfig.pid ? `PID: ${gaugeConfig.pid}` : 'Not configured';
         
-        const sectionLabel = document.createElement('div');
-        sectionLabel.className = 'gauge-section';
-        sectionLabel.textContent = `${activeSection.charAt(0).toUpperCase() + activeSection.slice(1)} Section`;
-        
         wrapper.appendChild(visual);
         wrapper.appendChild(name);
-        wrapper.appendChild(sectionLabel);
         wrapper.appendChild(pid);
         
         return wrapper;
@@ -989,68 +964,102 @@ class GaugeForgeConfig {
     showGaugeConfigModal(gaugeId, gaugeConfig) {
         this.currentEditingGauge = gaugeId;
         
+        console.log('Opening gauge config modal for:', gaugeId);
+        console.log('Current gauge config:', JSON.stringify(gaugeConfig, null, 2));
+        
         const modal = document.getElementById('config-modal');
         const form = document.getElementById('gauge-config-form');
         
+        // Set the header title with gauge name and make it red
+        const headerTitle = modal.querySelector('.modal-header h3');
+        const gaugeName = gaugeConfig.name || `Gauge #${gaugeId}`;
+        headerTitle.textContent = `Configure ${gaugeName}`;
+        headerTitle.style.color = '#e74c3c'; // Red color
+        
+        // Create gauge type options
+        const gaugeTypeOptions = `
+            <option value="single" ${(gaugeConfig.gaugeType || 'single') === 'single' ? 'selected' : ''}>Single - Traditional single needle gauge</option>
+            <option value="dual-left" ${gaugeConfig.gaugeType === 'dual-left' ? 'selected' : ''}>Dual Left - Split gauge, left needle active</option>
+            <option value="dual-right" ${gaugeConfig.gaugeType === 'dual-right' ? 'selected' : ''}>Dual Right - Split gauge, right needle active</option>
+            <option value="dual-top" ${gaugeConfig.gaugeType === 'dual-top' ? 'selected' : ''}>Dual Top - Split gauge, top needle active</option>
+            <option value="dual-bottom" ${gaugeConfig.gaugeType === 'dual-bottom' ? 'selected' : ''}>Dual Bottom - Split gauge, bottom needle active</option>
+            <option value="quad-top-left" ${gaugeConfig.gaugeType === 'quad-top-left' ? 'selected' : ''}>Quad Top Left - 4-section gauge, top-left active</option>
+            <option value="quad-top-right" ${gaugeConfig.gaugeType === 'quad-top-right' ? 'selected' : ''}>Quad Top Right - 4-section gauge, top-right active</option>
+            <option value="quad-bottom-left" ${gaugeConfig.gaugeType === 'quad-bottom-left' ? 'selected' : ''}>Quad Bottom Left - 4-section gauge, bottom-left active</option>
+            <option value="quad-bottom-right" ${gaugeConfig.gaugeType === 'quad-bottom-right' ? 'selected' : ''}>Quad Bottom Right - 4-section gauge, bottom-right active</option>
+            <option value="quad-left" ${gaugeConfig.gaugeType === 'quad-left' ? 'selected' : ''}>Quad Left - Cross-style gauge, left needle active</option>
+            <option value="quad-right" ${gaugeConfig.gaugeType === 'quad-right' ? 'selected' : ''}>Quad Right - Cross-style gauge, right needle active</option>
+            <option value="quad-top" ${gaugeConfig.gaugeType === 'quad-top' ? 'selected' : ''}>Quad Top - Cross-style gauge, top needle active</option>
+            <option value="quad-bottom" ${gaugeConfig.gaugeType === 'quad-bottom' ? 'selected' : ''}>Quad Bottom - Cross-style gauge, bottom needle active</option>
+        `;
+        
         // Generate configuration form for individual gauge
         form.innerHTML = `
-            <div class="form-group">
-                <label for="gauge-name">Gauge Name:</label>
-                <input type="text" id="gauge-name" value="${gaugeConfig.name || ''}" placeholder="e.g., Speedometer">
-            </div>
-            <div class="form-group">
-                <label for="gauge-pid">OBD-II PID:</label>
-                <input type="text" id="gauge-pid" value="${gaugeConfig.pid || ''}" placeholder="e.g., 010D" pattern="[0-9A-Fa-f]{4}">
-                <small>4-digit hexadecimal PID code</small>
-            </div>
-            <div class="form-group">
-                <label for="gauge-unit">Unit:</label>
-                <input type="text" id="gauge-unit" value="${gaugeConfig.unit || ''}" placeholder="e.g., mph, rpm, %">
-            </div>
             <div class="form-row">
                 <div class="form-group">
-                    <label for="gauge-min">Min Value:</label>
+                    <label for="gauge-name">Gauge Name:</label>
+                    <input type="text" id="gauge-name" value="${gaugeConfig.name || ''}" placeholder="e.g., Speedometer">
+                </div>
+                <div class="form-group">
+                    <label for="gauge-type">Gauge Type:</label>
+                    <select id="gauge-type" required>
+                        ${gaugeTypeOptions}
+                    </select>
+                </div>
+            </div>
+            
+            <div class="form-row">
+                <div class="form-group">
+                    <label for="gauge-pid">OBD-II PID:</label>
+                    <input type="text" id="gauge-pid" value="${gaugeConfig.pid || ''}" placeholder="e.g., 010D" pattern="[0-9A-Fa-f]{4}">
+                    <small>4-digit hexadecimal code</small>
+                </div>
+                <div class="form-group">
+                    <label for="gauge-unit">Unit:</label>
+                    <input type="text" id="gauge-unit" value="${gaugeConfig.unit || ''}" placeholder="mph, rpm, %">
+                </div>
+            </div>
+            
+            <div class="form-row">
+                <div class="form-group">
+                    <label for="gauge-min">Min:</label>
                     <input type="number" id="gauge-min" value="${gaugeConfig.minValue || 0}">
                 </div>
                 <div class="form-group">
-                    <label for="gauge-max">Max Value:</label>
+                    <label for="gauge-max">Max:</label>
                     <input type="number" id="gauge-max" value="${gaugeConfig.maxValue || 100}">
                 </div>
             </div>
-            <div class="form-group">
-                <h4>Stepper Motor Pins:</h4>
-                <div class="pin-group">
-                    <div class="form-row">
-                        <div class="form-group">
-                            <label for="gauge-pin-a1">A1 Pin:</label>
-                            <select id="gauge-pin-a1">
-                                <option value="">Select pin</option>
-                                ${this.generatePinOptions(gaugeConfig.pins?.a1)}
-                            </select>
-                        </div>
-                        <div class="form-group">
-                            <label for="gauge-pin-a2">A2 Pin:</label>
-                            <select id="gauge-pin-a2">
-                                <option value="">Select pin</option>
-                                ${this.generatePinOptions(gaugeConfig.pins?.a2)}
-                            </select>
-                        </div>
+            <div class="pin-group">
+                <label>Stepper Motor Pins</label>
+                <div class="form-row four-col">
+                    <div class="form-group">
+                        <label for="gauge-pin-a1">A1:</label>
+                        <select id="gauge-pin-a1">
+                            <option value="">Select pin</option>
+                            ${this.generatePinOptions(gaugeConfig.pins?.a1)}
+                        </select>
                     </div>
-                    <div class="form-row">
-                        <div class="form-group">
-                            <label for="gauge-pin-b1">B1 Pin:</label>
-                            <select id="gauge-pin-b1">
-                                <option value="">Select pin</option>
-                                ${this.generatePinOptions(gaugeConfig.pins?.b1)}
-                            </select>
-                        </div>
-                        <div class="form-group">
-                            <label for="gauge-pin-b2">B2 Pin:</label>
-                            <select id="gauge-pin-b2">
-                                <option value="">Select pin</option>
-                                ${this.generatePinOptions(gaugeConfig.pins?.b2)}
-                            </select>
-                        </div>
+                    <div class="form-group">
+                        <label for="gauge-pin-a2">A2:</label>
+                        <select id="gauge-pin-a2">
+                            <option value="">Select pin</option>
+                            ${this.generatePinOptions(gaugeConfig.pins?.a2)}
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="gauge-pin-b1">B1:</label>
+                        <select id="gauge-pin-b1">
+                            <option value="">Select pin</option>
+                            ${this.generatePinOptions(gaugeConfig.pins?.b1)}
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="gauge-pin-b2">B2:</label>
+                        <select id="gauge-pin-b2">
+                            <option value="">Select pin</option>
+                            ${this.generatePinOptions(gaugeConfig.pins?.b2)}
+                        </select>
                     </div>
                 </div>
             </div>
@@ -1079,23 +1088,52 @@ class GaugeForgeConfig {
             const gaugeConfig = this.currentConfig.gauges[gaugeId];
             const gaugeNumber = index + 1;
             
+            // Create gauge type options for this gauge
+            const gaugeTypeOptions = `
+                <option value="single" ${(gaugeConfig.gaugeType || 'single') === 'single' ? 'selected' : ''}>Single</option>
+                <option value="dual-left" ${gaugeConfig.gaugeType === 'dual-left' ? 'selected' : ''}>Dual Left</option>
+                <option value="dual-right" ${gaugeConfig.gaugeType === 'dual-right' ? 'selected' : ''}>Dual Right</option>
+                <option value="dual-top" ${gaugeConfig.gaugeType === 'dual-top' ? 'selected' : ''}>Dual Top</option>
+                <option value="dual-bottom" ${gaugeConfig.gaugeType === 'dual-bottom' ? 'selected' : ''}>Dual Bottom</option>
+                <option value="quad-top-left" ${gaugeConfig.gaugeType === 'quad-top-left' ? 'selected' : ''}>Quad Top Left</option>
+                <option value="quad-top-right" ${gaugeConfig.gaugeType === 'quad-top-right' ? 'selected' : ''}>Quad Top Right</option>
+                <option value="quad-bottom-left" ${gaugeConfig.gaugeType === 'quad-bottom-left' ? 'selected' : ''}>Quad Bottom Left</option>
+                <option value="quad-bottom-right" ${gaugeConfig.gaugeType === 'quad-bottom-right' ? 'selected' : ''}>Quad Bottom Right</option>
+                <option value="quad-left" ${gaugeConfig.gaugeType === 'quad-left' ? 'selected' : ''}>Quad Left</option>
+                <option value="quad-right" ${gaugeConfig.gaugeType === 'quad-right' ? 'selected' : ''}>Quad Right</option>
+                <option value="quad-top" ${gaugeConfig.gaugeType === 'quad-top' ? 'selected' : ''}>Quad Top</option>
+                <option value="quad-bottom" ${gaugeConfig.gaugeType === 'quad-bottom' ? 'selected' : ''}>Quad Bottom</option>
+            `;
+            
             formHTML += `
                 <div class="gauge-config-section">
                     <h4>Gauge ${gaugeNumber} (${gaugeId})</h4>
-                    <div class="form-group">
-                        <label for="gauge-name-${index}">Gauge Name:</label>
-                        <input type="text" id="gauge-name-${index}" value="${gaugeConfig.name || ''}" placeholder="e.g., Speedometer">
-                    </div>
-                    <div class="form-group">
-                        <label for="gauge-pid-${index}">OBD-II PID:</label>
-                        <input type="text" id="gauge-pid-${index}" value="${gaugeConfig.pid || ''}" placeholder="e.g., 010D" pattern="[0-9A-Fa-f]{4}">
-                        <small>4-digit hexadecimal PID code</small>
-                    </div>
                     <div class="form-row">
                         <div class="form-group">
-                            <label for="gauge-unit-${index}">Unit:</label>
-                            <input type="text" id="gauge-unit-${index}" value="${gaugeConfig.unit || ''}" placeholder="e.g., mph, rpm, %">
+                            <label for="gauge-name-${index}">Gauge Name:</label>
+                            <input type="text" id="gauge-name-${index}" value="${gaugeConfig.name || ''}" placeholder="e.g., Speedometer">
                         </div>
+                        <div class="form-group">
+                            <label for="gauge-type-${index}">Gauge Type:</label>
+                            <select id="gauge-type-${index}" required>
+                                ${gaugeTypeOptions}
+                            </select>
+                        </div>
+                    </div>
+                    
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label for="gauge-pid-${index}">OBD-II PID:</label>
+                            <input type="text" id="gauge-pid-${index}" value="${gaugeConfig.pid || ''}" placeholder="e.g., 010D" pattern="[0-9A-Fa-f]{4}">
+                            <small>4-digit hexadecimal PID code</small>
+                        </div>
+                        <div class="form-group">
+                            <label for="gauge-unit-${index}">Unit:</label>
+                            <input type="text" id="gauge-unit-${index}" value="${gaugeConfig.unit || ''}" placeholder="mph, rpm, %">
+                        </div>
+                    </div>
+                    
+                    <div class="form-row">
                         <div class="form-group">
                             <label for="gauge-min-${index}">Min:</label>
                             <input type="number" id="gauge-min-${index}" value="${gaugeConfig.minValue || 0}">
@@ -1106,8 +1144,8 @@ class GaugeForgeConfig {
                         </div>
                     </div>
                     <div class="pin-group">
-                        <label>Stepper Motor Pins:</label>
-                        <div class="form-row">
+                        <label>Stepper Motor Pins</label>
+                        <div class="form-row four-col">
                             <div class="form-group">
                                 <label for="gauge-pin-a1-${index}">A1:</label>
                                 <select id="gauge-pin-a1-${index}">
@@ -1167,23 +1205,52 @@ class GaugeForgeConfig {
         </div>`;
         
         Object.entries(clusterConfig.gauges).forEach(([gaugeKey, gaugeConfig], index) => {
+            // Create gauge type options for this gauge
+            const gaugeTypeOptions = `
+                <option value="single" ${(gaugeConfig.gaugeType || 'single') === 'single' ? 'selected' : ''}>Single</option>
+                <option value="dual-left" ${gaugeConfig.gaugeType === 'dual-left' ? 'selected' : ''}>Dual Left</option>
+                <option value="dual-right" ${gaugeConfig.gaugeType === 'dual-right' ? 'selected' : ''}>Dual Right</option>
+                <option value="dual-top" ${gaugeConfig.gaugeType === 'dual-top' ? 'selected' : ''}>Dual Top</option>
+                <option value="dual-bottom" ${gaugeConfig.gaugeType === 'dual-bottom' ? 'selected' : ''}>Dual Bottom</option>
+                <option value="quad-top-left" ${gaugeConfig.gaugeType === 'quad-top-left' ? 'selected' : ''}>Quad Top Left</option>
+                <option value="quad-top-right" ${gaugeConfig.gaugeType === 'quad-top-right' ? 'selected' : ''}>Quad Top Right</option>
+                <option value="quad-bottom-left" ${gaugeConfig.gaugeType === 'quad-bottom-left' ? 'selected' : ''}>Quad Bottom Left</option>
+                <option value="quad-bottom-right" ${gaugeConfig.gaugeType === 'quad-bottom-right' ? 'selected' : ''}>Quad Bottom Right</option>
+                <option value="quad-left" ${gaugeConfig.gaugeType === 'quad-left' ? 'selected' : ''}>Quad Left</option>
+                <option value="quad-right" ${gaugeConfig.gaugeType === 'quad-right' ? 'selected' : ''}>Quad Right</option>
+                <option value="quad-top" ${gaugeConfig.gaugeType === 'quad-top' ? 'selected' : ''}>Quad Top</option>
+                <option value="quad-bottom" ${gaugeConfig.gaugeType === 'quad-bottom' ? 'selected' : ''}>Quad Bottom</option>
+            `;
+            
             formHTML += `
                 <div class="gauge-config-section">
                     <h4>${gaugeKey.toUpperCase()}: ${gaugeConfig.name}</h4>
-                    <div class="form-group">
-                        <label for="gauge-name-${index}">Gauge Name:</label>
-                        <input type="text" id="gauge-name-${index}" data-gauge-key="${gaugeKey}" value="${gaugeConfig.name || ''}" placeholder="e.g., Speedometer">
-                    </div>
-                    <div class="form-group">
-                        <label for="gauge-pid-${index}">OBD-II PID:</label>
-                        <input type="text" id="gauge-pid-${index}" data-gauge-key="${gaugeKey}" value="${gaugeConfig.pid || ''}" placeholder="e.g., 010D" pattern="[0-9A-Fa-f]{4}">
-                        <small>4-digit hexadecimal PID code</small>
-                    </div>
                     <div class="form-row">
                         <div class="form-group">
-                            <label for="gauge-unit-${index}">Unit:</label>
-                            <input type="text" id="gauge-unit-${index}" data-gauge-key="${gaugeKey}" value="${gaugeConfig.unit || ''}" placeholder="e.g., mph, rpm, %">
+                            <label for="gauge-name-${index}">Gauge Name:</label>
+                            <input type="text" id="gauge-name-${index}" data-gauge-key="${gaugeKey}" value="${gaugeConfig.name || ''}" placeholder="e.g., Speedometer">
                         </div>
+                        <div class="form-group">
+                            <label for="gauge-type-${index}">Gauge Type:</label>
+                            <select id="gauge-type-${index}" data-gauge-key="${gaugeKey}" required>
+                                ${gaugeTypeOptions}
+                            </select>
+                        </div>
+                    </div>
+                    
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label for="gauge-pid-${index}">OBD-II PID:</label>
+                            <input type="text" id="gauge-pid-${index}" data-gauge-key="${gaugeKey}" value="${gaugeConfig.pid || ''}" placeholder="e.g., 010D" pattern="[0-9A-Fa-f]{4}">
+                            <small>4-digit hexadecimal PID code</small>
+                        </div>
+                        <div class="form-group">
+                            <label for="gauge-unit-${index}">Unit:</label>
+                            <input type="text" id="gauge-unit-${index}" data-gauge-key="${gaugeKey}" value="${gaugeConfig.unit || ''}" placeholder="mph, rpm, %">
+                        </div>
+                    </div>
+                    
+                    <div class="form-row">
                         <div class="form-group">
                             <label for="gauge-min-${index}">Min:</label>
                             <input type="number" id="gauge-min-${index}" data-gauge-key="${gaugeKey}" value="${gaugeConfig.minValue || 0}">
@@ -1194,8 +1261,8 @@ class GaugeForgeConfig {
                         </div>
                     </div>
                     <div class="pin-group">
-                        <label>Stepper Motor Pins:</label>
-                        <div class="form-row">
+                        <label>Stepper Motor Pins</label>
+                        <div class="form-row four-col">
                             <div class="form-group">
                                 <label for="gauge-pin-a1-${index}">A1:</label>
                                 <select id="gauge-pin-a1-${index}" data-gauge-key="${gaugeKey}">
@@ -2114,13 +2181,8 @@ class GaugeForgeConfig {
             return;
         }
 
-        const modal = document.getElementById('config-modal');
-        const form = document.getElementById('gauge-config-form');
-        
-        // Generate configuration form based on layout
-        form.innerHTML = this.generateConfigForm(gaugeId, gaugeConfig);
-        
-        modal.style.display = 'block';
+        // Use the same form generation as showGaugeConfigModal for consistency
+        this.showGaugeConfigModal(gaugeId, gaugeConfig);
     }
 
     generateConfigForm(gaugeId, gaugeConfig) {
@@ -2129,37 +2191,12 @@ class GaugeForgeConfig {
         
         if (isLegacyFormat) {
             // For legacy individual gauges, treat them as single layout
-            // For legacy individual gauges, treat them as single layout
-            let formHTML = `
-                <div class="form-section">
-                    <h4>Individual Gauge Configuration</h4>
-                    <div class="form-row">
-                        <div class="form-group">
-                            <label>Layout:</label>
-                            <span class="layout-display">Single Gauge</span>
-                        </div>
-                    </div>
-                </div>
-            `;
-            
             // Generate form for the single gauge using the legacy data directly
-            formHTML += this.generateSingleGaugeForm(1, gaugeConfig);
-            return formHTML;
+            return this.generateSingleGaugeForm(1, gaugeConfig);
         } else {
             // New cluster format
-            // New cluster format
             const gaugeCount = this.getGaugeCountForLayout(gaugeConfig.layout || 'single');
-            let formHTML = `
-                <div class="form-section">
-                    <h4>Cluster Configuration</h4>
-                    <div class="form-row">
-                        <div class="form-group">
-                            <label>Layout:</label>
-                            <span class="layout-display">${this.getLayoutName(gaugeConfig.layout)}</span>
-                        </div>
-                    </div>
-                </div>
-            `;
+            let formHTML = '';
 
             for (let i = 0; i < gaugeCount; i++) {
                 const gaugeData = gaugeConfig[`gauge${i + 1}`] || {};
@@ -2184,14 +2221,38 @@ class GaugeForgeConfig {
             ).join('');
         }
 
+        // Create gauge type options
+        const gaugeTypeOptions = `
+            <option value="single" ${(gaugeData.gaugeType || 'single') === 'single' ? 'selected' : ''}>Single - Traditional single needle gauge</option>
+            <option value="dual-left" ${gaugeData.gaugeType === 'dual-left' ? 'selected' : ''}>Dual Left - Split gauge, left needle active</option>
+            <option value="dual-right" ${gaugeData.gaugeType === 'dual-right' ? 'selected' : ''}>Dual Right - Split gauge, right needle active</option>
+            <option value="dual-top" ${gaugeData.gaugeType === 'dual-top' ? 'selected' : ''}>Dual Top - Split gauge, top needle active</option>
+            <option value="dual-bottom" ${gaugeData.gaugeType === 'dual-bottom' ? 'selected' : ''}>Dual Bottom - Split gauge, bottom needle active</option>
+            <option value="quad-top-left" ${gaugeData.gaugeType === 'quad-top-left' ? 'selected' : ''}>Quad Top Left - 4-section gauge, top-left active</option>
+            <option value="quad-top-right" ${gaugeData.gaugeType === 'quad-top-right' ? 'selected' : ''}>Quad Top Right - 4-section gauge, top-right active</option>
+            <option value="quad-bottom-left" ${gaugeData.gaugeType === 'quad-bottom-left' ? 'selected' : ''}>Quad Bottom Left - 4-section gauge, bottom-left active</option>
+            <option value="quad-bottom-right" ${gaugeData.gaugeType === 'quad-bottom-right' ? 'selected' : ''}>Quad Bottom Right - 4-section gauge, bottom-right active</option>
+            <option value="quad-left" ${gaugeData.gaugeType === 'quad-left' ? 'selected' : ''}>Quad Left - Cross-style gauge, left needle active</option>
+            <option value="quad-right" ${gaugeData.gaugeType === 'quad-right' ? 'selected' : ''}>Quad Right - Cross-style gauge, right needle active</option>
+            <option value="quad-top" ${gaugeData.gaugeType === 'quad-top' ? 'selected' : ''}>Quad Top - Cross-style gauge, top needle active</option>
+            <option value="quad-bottom" ${gaugeData.gaugeType === 'quad-bottom' ? 'selected' : ''}>Quad Bottom - Cross-style gauge, bottom needle active</option>
+        `;
+
         const generatedHTML = `
             <div class="form-section">
-                <h4>Gauge ${gaugeNumber}</h4>
                 <div class="form-row">
                     <div class="form-group">
                         <label>Name:</label>
                         <input type="text" data-field="gauge${gaugeNumber}.name" value="${gaugeData.name || ''}" placeholder="Gauge name">
                     </div>
+                    <div class="form-group">
+                        <label>Gauge Type:</label>
+                        <select data-field="gauge${gaugeNumber}.gaugeType" required>
+                            ${gaugeTypeOptions}
+                        </select>
+                    </div>
+                </div>
+                <div class="form-row">
                     <div class="form-group">
                         <label>PID:</label>
                         <select data-field="gauge${gaugeNumber}.pid">
@@ -2199,24 +2260,19 @@ class GaugeForgeConfig {
                             ${availablePids}
                         </select>
                     </div>
-                </div>
-                <div class="form-row">
                     <div class="form-group">
                         <label>Unit:</label>
                         <input type="text" data-field="gauge${gaugeNumber}.unit" value="${gaugeData.unit || ''}" placeholder="Unit">
                     </div>
+                </div>
+                <div class="form-row">
                     <div class="form-group">
                         <label>Min Value:</label>
                         <input type="number" data-field="gauge${gaugeNumber}.minValue" value="${gaugeData.minValue || 0}">
                     </div>
-                </div>
-                <div class="form-row">
                     <div class="form-group">
                         <label>Max Value:</label>
                         <input type="number" data-field="gauge${gaugeNumber}.maxValue" value="${gaugeData.maxValue || 100}">
-                    </div>
-                    <div class="form-group">
-                        <!-- Spacer -->
                     </div>
                 </div>
                 <div class="form-section">
@@ -2292,6 +2348,8 @@ class GaugeForgeConfig {
                 const inputId = input.id;
                 if (inputId.includes('gauge-name')) {
                     gaugeConfig.name = input.value;
+                } else if (inputId.includes('gauge-type')) {
+                    gaugeConfig.gaugeType = input.value;
                 } else if (inputId.includes('gauge-pid')) {
                     gaugeConfig.pid = input.value;
                 } else if (inputId.includes('gauge-unit')) {
@@ -2327,6 +2385,7 @@ class GaugeForgeConfig {
 
                     // Get form values for this gauge
                     const name = document.getElementById(`gauge-name-${index}`)?.value || '';
+                    const gaugeType = document.getElementById(`gauge-type-${index}`)?.value || 'single';
                     const pid = document.getElementById(`gauge-pid-${index}`)?.value || '';
                     const unit = document.getElementById(`gauge-unit-${index}`)?.value || '';
                     const minValue = parseFloat(document.getElementById(`gauge-min-${index}`)?.value || 0);
@@ -2341,6 +2400,7 @@ class GaugeForgeConfig {
 
                     // Update gauge configuration
                     gaugeConfig.name = name;
+                    gaugeConfig.gaugeType = gaugeType;
                     gaugeConfig.pid = pid;
                     gaugeConfig.unit = unit;
                     gaugeConfig.minValue = minValue;
@@ -2436,11 +2496,13 @@ class GaugeForgeConfig {
 
                     // Get form values
                     const name = document.getElementById('gauge-name')?.value || '';
+                    const gaugeType = document.getElementById('gauge-type')?.value || 'single';
                     const pid = document.getElementById('gauge-pid')?.value || '';
                     const unit = document.getElementById('gauge-unit')?.value || '';
                     const minValue = parseFloat(document.getElementById('gauge-min')?.value || 0);
                     const maxValue = parseFloat(document.getElementById('gauge-max')?.value || 100);
-                    const enabled = document.getElementById('gauge-enabled')?.checked || false;
+                    const enabledCheckbox = document.getElementById('gauge-enabled');
+                    const enabled = enabledCheckbox ? enabledCheckbox.checked : true; // Default to true if checkbox missing
 
                     // Get pin values
                     const pinA1 = document.getElementById('gauge-pin-a1')?.value || null;
@@ -2449,12 +2511,22 @@ class GaugeForgeConfig {
                     const pinB2 = document.getElementById('gauge-pin-b2')?.value || null;
 
                     // Update gauge configuration
+                    console.log(`Updating gauge ${this.currentEditingGauge}:`, {
+                        name, gaugeType, pid, unit, minValue, maxValue, enabled,
+                        pins: { a1: pinA1, a2: pinA2, b1: pinB1, b2: pinB2 }
+                    });
+                    
+                    console.log('Gauge config before update:', JSON.stringify(gaugeConfig, null, 2));
+                    
                     gaugeConfig.name = name;
+                    gaugeConfig.gaugeType = gaugeType;
                     gaugeConfig.pid = pid;
                     gaugeConfig.unit = unit;
                     gaugeConfig.minValue = minValue;
                     gaugeConfig.maxValue = maxValue;
                     gaugeConfig.enabled = enabled;
+                    
+                    console.log('Gauge config after update:', JSON.stringify(gaugeConfig, null, 2));
                     
                     // Update pins
                     if (!gaugeConfig.pins) gaugeConfig.pins = {};
@@ -2465,6 +2537,11 @@ class GaugeForgeConfig {
                 }
             }
         }
+
+        // Clear editing references after all save operations are complete
+        this.currentEditingGauge = null;
+        this.currentEditingCluster = null;
+        this.currentEditingGauges = null;
 
         this.markUnsavedChanges();
         this.renderDashboard();

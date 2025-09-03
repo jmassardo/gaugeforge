@@ -1,0 +1,17 @@
+<!-- Dual top gauge icon -->
+<svg width="60" height="60" viewBox="0 0 60 60" xmlns="http://www.w3.org/2000/svg">
+  <!-- Top half gauge arc -->
+  <path d="M 5 30 A 25 25 0 0 1 55 30" fill="none" stroke="#444" stroke-width="3"/>
+  <!-- Gauge ticks (top side only) -->
+  <g stroke="#666" stroke-width="1">
+    <line x1="30" y1="8" x2="30" y2="12" transform="rotate(270 30 30)"/>
+    <line x1="30" y1="8" x2="30" y2="12" transform="rotate(315 30 30)"/>
+    <line x1="30" y1="8" x2="30" y2="12" transform="rotate(0 30 30)"/>
+    <line x1="30" y1="8" x2="30" y2="12" transform="rotate(45 30 30)"/>
+    <line x1="30" y1="8" x2="30" y2="12" transform="rotate(90 30 30)"/>
+  </g>
+  <!-- Needle -->
+  <line x1="30" y1="30" x2="30" y2="12" stroke="#ff4d23" stroke-width="2" transform="rotate(15 30 30)"/>
+  <!-- Center dot -->
+  <circle cx="30" cy="30" r="3" fill="#999"/>
+</svg>

@@ -315,24 +315,25 @@ main {
 
 /* Form elements */
 .form-group {
-    margin-bottom: 1.5rem;
+    margin-bottom: 0.75rem;
 }
 
 .form-group label {
     display: block;
-    margin-bottom: 0.5rem;
+    margin-bottom: 0.25rem;
     font-weight: 500;
     color: var(--gf-muted);
+    font-size: 0.9rem;
 }
 
 .form-group input,
 .form-group select,
 .form-group textarea {
     width: 100%;
-    padding: 0.7rem;
+    padding: 0.5rem;
     border: 1px solid var(--gf-border);
     border-radius: 4px;
-    font-size: 1rem;
+    font-size: 0.95rem;
     transition: border-color 0.2s ease;
     color: var(--gf-text);
     background: transparent;
@@ -357,6 +358,22 @@ main {
     font-weight: 600;
     border-bottom: 1px solid var(--gf-border);
     padding-bottom: 5px;
+}
+
+.pin-group {
+    margin-top: 0.6rem;
+    padding: 0.6rem;
+    background: rgba(255, 255, 255, 0.02);
+    border-radius: 6px;
+    border: 1px solid var(--gf-border);
+}
+
+.pin-group > label {
+    display: block;
+    font-weight: 600;
+    color: var(--gf-text);
+    margin-bottom: 0.4rem;
+    font-size: 0.9rem;
 }
 
 .pin-select {
@@ -1179,228 +1196,7 @@ main {
         0 4px 15px rgba(0,0,0,0.6);
 }
 
-/* Create tick marks for full circle gauge */
-.gauge-visual::after {
-    content: '';
-    position: absolute;
-    top: 5px;
-    left: 50%;
-    width: 2px;
-    height: 8px;
-    background: #333;
-    transform: translateX(-50%);
-    box-shadow: 
-        /* 12 o'clock */
-        0 0 0 0 #333,
-        /* Around the circle */
-        11px 8px 0 0 #666,     /* 1 o'clock */
-        20px 18px 0 0 #666,    /* 2 o'clock */
-        25px 30px 0 0 #333,    /* 3 o'clock */
-        20px 42px 0 0 #666,    /* 4 o'clock */
-        11px 52px 0 0 #666,    /* 5 o'clock */
-        0 56px 0 0 #333,       /* 6 o'clock */
-        -11px 52px 0 0 #666,   /* 7 o'clock */
-        -20px 42px 0 0 #666,   /* 8 o'clock */
-        -25px 30px 0 0 #333,   /* 9 o'clock */
-        -20px 18px 0 0 #666,   /* 10 o'clock */
-        -11px 8px 0 0 #666;    /* 11 o'clock */
-}
 
-/* Primary needle - for single gauges or top half of dual */
-.gauge-visual::before {
-    content: '';
-    position: absolute;
-    top: 50%;
-    left: 50%;
-    width: 3px;
-    height: 45px;
-    background: var(--gf-accent);
-    border-radius: 2px;
-    transform-origin: bottom center;
-    transform: translate(-50%, -100%) rotate(-30deg); /* Point to upper left */
-    z-index: 2;
-    box-shadow: 0 2px 4px rgba(0,0,0,0.3);
-}
-
-/* Secondary needle for dual gauges (only shows on double layouts) */
-.gauge-visual.dual-needle {
-    position: relative;
-}
-
-/* Add center divider line for dual full-circle gauge */
-.gauge-visual.dual-needle {
-    position: relative;
-}
-
-/* Horizontal split (top/bottom) - what we just implemented */
-.gauge-visual.dual-needle.split-horizontal {
-    background-image: 
-        linear-gradient(to bottom, transparent 49%, #222 49%, #222 51%, transparent 51%);
-}
-
-/* Vertical split (left/right) */
-.gauge-visual.dual-needle.split-vertical {
-    background-image: 
-        linear-gradient(to right, transparent 49%, #222 49%, #222 51%, transparent 51%);
-}
-
-/* Quad split (4 quadrants) */
-.gauge-visual.quad-needle {
-    position: relative;
-    background-image: 
-        linear-gradient(to bottom, transparent 49%, #222 49%, #222 51%, transparent 51%),
-        linear-gradient(to right, transparent 49%, #222 49%, #222 51%, transparent 51%);
-}
-
-/* Override the ::after for dual needle to create second needle instead of some ticks */
-.gauge-visual.dual-needle.split-horizontal::after {
-    content: '';
-    position: absolute;
-    top: 50%;
-    left: 50%;
-    width: 2px;
-    height: 40px;
-    background: var(--gf-highlight);
-    border-radius: 1px;
-    transform-origin: top center;
-    transform: translate(-50%, 0%) rotate(30deg); /* Point downward to the right */
-    z-index: 2;
-    box-shadow: 0 2px 4px rgba(0,0,0,0.3);
-}
-
-/* Vertical split needles */
-.gauge-visual.dual-needle.split-vertical::after {
-    content: '';
-    position: absolute;
-    top: 50%;
-    left: 50%;
-    width: 2px;
-    height: 40px;
-    background: var(--gf-highlight);
-    border-radius: 1px;
-    transform-origin: bottom center;
-    transform: translate(-50%, -100%) rotate(60deg); /* Point to right side */
-    z-index: 2;
-    box-shadow: 0 2px 4px rgba(0,0,0,0.3);
-}
-
-/* Adjust primary needle for different splits */
-.gauge-visual.dual-needle.split-horizontal::before {
-    transform: translate(-50%, -100%) rotate(-60deg); /* Point to upper left */
-}
-
-.gauge-visual.dual-needle.split-vertical::before {
-    transform: translate(-50%, -100%) rotate(-120deg); /* Point to left side */
-}
-
-/* Quad gauge needles */
-.gauge-visual.quad-needle::before {
-    /* First needle - top left quadrant */
-    transform: translate(-50%, -100%) rotate(-45deg);
-}
-
-.gauge-visual.quad-needle::after {
-    content: '';
-    position: absolute;
-    top: 50%;
-    left: 50%;
-    width: 2px;
-    height: 35px;
-    background: var(--gf-highlight);
-    border-radius: 1px;
-    transform-origin: bottom center;
-    transform: translate(-50%, -100%) rotate(45deg); /* Top right quadrant */
-    z-index: 2;
-    box-shadow: 0 2px 4px rgba(0,0,0,0.3);
-}
-
-/* Add additional needles for quad using pseudo-elements on parent */
-.quad-gauge::before {
-    content: '';
-    position: absolute;
-    top: 50%;
-    left: 50%;
-    width: 2px;
-    height: 35px;
-    background: var(--gf-accent);
-    border-radius: 1px;
-    transform-origin: bottom center;
-    transform: translate(-50%, -100%) rotate(-135deg); /* Bottom left quadrant */
-    z-index: 2;
-    box-shadow: 0 2px 4px rgba(0,0,0,0.3);
-}
-
-/* Quad Cross Gauge - 5-section cross pattern with single active needle */
-.gauge-visual.quad-cross-needle {
-    position: relative;
-    overflow: visible;
-}
-
-/* Cross pattern background divisions */
-.gauge-visual.quad-cross-needle::before {
-    content: '';
-    position: absolute;
-    top: 50%;
-    left: 50%;
-    width: 2px;
-    height: 100%;
-    background: rgba(255, 255, 255, 0.2);
-    transform: translate(-50%, -50%);
-    z-index: 1;
-}
-
-.gauge-visual.quad-cross-needle::after {
-    content: '';
-    position: absolute;
-    top: 50%;
-    left: 50%;
-    width: 100%;
-    height: 2px;
-    background: rgba(255, 255, 255, 0.2);
-    transform: translate(-50%, -50%);
-    z-index: 1;
-}
-
-/* Active needles for different quad cross positions */
-.quad-cross-gauge.quad-top .gauge-visual::before {
-    width: 2px;
-    height: 35px;
-    background: var(--gf-highlight);
-    border-radius: 1px;
-    transform-origin: bottom center;
-    transform: translate(-50%, -100%) rotate(0deg); /* Top */
-    z-index: 3;
-}
-
-.quad-cross-gauge.quad-bottom .gauge-visual::after {
-    width: 2px;
-    height: 35px;
-    background: var(--gf-highlight);
-    border-radius: 1px;
-    transform-origin: top center;
-    transform: translate(-50%, 0%) rotate(0deg); /* Bottom */
-    z-index: 3;
-}
-
-.quad-cross-gauge.quad-left .gauge-visual::before {
-    width: 35px;
-    height: 2px;
-    background: var(--gf-highlight);
-    border-radius: 1px;
-    transform-origin: right center;
-    transform: translate(-100%, -50%) rotate(0deg); /* Left */
-    z-index: 3;
-}
-
-.quad-cross-gauge.quad-right .gauge-visual::after {
-    width: 35px;
-    height: 2px;
-    background: var(--gf-highlight);
-    border-radius: 1px;
-    transform-origin: left center;
-    transform: translate(0%, -50%) rotate(0deg); /* Right */
-    z-index: 3;
-}
 
 /* Gauge section label styling */
 .gauge-section {
@@ -1411,46 +1207,9 @@ main {
     font-style: italic;
 }
 
-.quad-gauge::after {
-    content: '';
-    position: absolute;
-    top: 50%;
-    left: 50%;
-    width: 2px;
-    height: 35px;
-    background: var(--gf-success);
-    border-radius: 1px;
-    transform-origin: bottom center;
-    transform: translate(-50%, -100%) rotate(135deg); /* Bottom right quadrant */
-    z-index: 3;
-    box-shadow: 0 2px 4px rgba(0,0,0,0.3);
-}
 
-/* Add tick marks back for dual gauge using the individual gauge wrapper */
-.dual-gauge .individual-gauge::before {
-    content: '';
-    position: absolute;
-    top: 20px;
-    left: 50%;
-    width: 2px;
-    height: 8px;
-    background: #333;
-    transform: translateX(-50%);
-    z-index: 1;
-    box-shadow: 
-        0 0 0 0 #333,
-        11px 8px 0 0 #666,
-        20px 18px 0 0 #666,
-        25px 30px 0 0 #333,
-        20px 42px 0 0 #666,
-        11px 52px 0 0 #666,
-        0 56px 0 0 #333,
-        -11px 52px 0 0 #666,
-        -20px 42px 0 0 #666,
-        -25px 30px 0 0 #333,
-        -20px 18px 0 0 #666,
-        -11px 8px 0 0 #666;
-}
+
+
 
 .gauge-visual.size-3-25 {
     width: 85px;
@@ -1459,29 +1218,7 @@ main {
     border-width: 3px;
 }
 
-.gauge-visual.size-3-25::before {
-    height: 32px;
-    width: 2px;
-}
 
-.gauge-visual.size-3-25::after {
-    top: 4px;
-    height: 6px;
-    width: 1px;
-    box-shadow: 
-        0 0 0 0 #333,
-        8px 6px 0 0 #666,
-        14px 13px 0 0 #666,
-        18px 21px 0 0 #333,
-        14px 30px 0 0 #666,
-        8px 37px 0 0 #666,
-        0 40px 0 0 #333,
-        -8px 37px 0 0 #666,
-        -14px 30px 0 0 #666,
-        -18px 21px 0 0 #333,
-        -14px 13px 0 0 #666,
-        -8px 6px 0 0 #666;
-}
 
 .gauge-visual.size-6 {
     width: 160px;
@@ -1490,29 +1227,7 @@ main {
     border-width: 5px;
 }
 
-.gauge-visual.size-6::before {
-    height: 65px;
-    width: 4px;
-}
 
-.gauge-visual.size-6::after {
-    top: 6px;
-    height: 10px;
-    width: 3px;
-    box-shadow: 
-        0 0 0 0 #333,
-        14px 11px 0 0 #666,
-        27px 24px 0 0 #666,
-        33px 40px 0 0 #333,
-        27px 56px 0 0 #666,
-        14px 69px 0 0 #666,
-        0 75px 0 0 #333,
-        -14px 69px 0 0 #666,
-        -27px 56px 0 0 #666,
-        -33px 40px 0 0 #333,
-        -27px 24px 0 0 #666,
-        -14px 11px 0 0 #666;
-}
 
 .gauge-label {
     text-align: center;
@@ -1548,31 +1263,7 @@ main {
     flex: 1;
 }
 
-/* Center hub for gauge */
-.individual-gauge::after {
-    content: '';
-    position: absolute;
-    top: 50%;  /* Center of full circle */
-    left: 50%;
-    width: 8px;
-    height: 8px;
-    background: radial-gradient(circle, #666, #333);
-    border-radius: 50%;
-    transform: translate(-50%, -50%);
-    z-index: 4;
-    box-shadow: 0 1px 3px rgba(0,0,0,0.3);
-}
 
-/* Adjust center hub for different gauge sizes */
-.individual-gauge:has(.size-3-25)::after {
-    width: 6px;
-    height: 6px;
-}
-
-.individual-gauge:has(.size-6)::after {
-    width: 12px;
-    height: 12px;
-}
 
 /* Gauge arrangement container */
 .gauge-arrangement {
@@ -1754,22 +1445,7 @@ main {
     color: #9b59b6 !important;
 }
 
-/* Add a separate center hub for quad gauges */
-.quad-gauge .gauge-visual::after {
-    /* Create center hub using gauge-visual's after pseudo-element */
-    content: '';
-    position: absolute;
-    top: 50%;
-    left: 50%;
-    width: 12px;
-    height: 12px;
-    background: radial-gradient(circle, #888, #444);
-    border: 2px solid #222;
-    border-radius: 50%;
-    transform: translate(-50%, -50%);
-    z-index: 6;
-    box-shadow: 0 2px 6px rgba(0,0,0,0.4);
-}
+
 
 /* Hide the wrapper's after element for quad gauges */
 .quad-gauge::after {
@@ -1817,22 +1493,34 @@ main {
 .modal-content {
     background-color: var(--gf-surface);
     border: 1px solid var(--gf-border);
-    margin: 5% auto;
+    margin: 3% auto;
     padding: 0;
     border-radius: 8px;
-    width: 80%;
-    max-width: 800px;
-    max-height: 85%;
+    width: 90%;
+    max-width: 850px;
+    max-height: 90%;
     overflow-y: auto;
     box-shadow: 0 10px 30px rgba(0,0,0,0.8);
 }
 
 .modal-content.large {
-    max-width: 1000px;
+    max-width: 1100px;
+}
+
+@media (max-width: 768px) {
+    .form-row.four-col {
+        grid-template-columns: 1fr 1fr;
+    }
+    
+    .modal-content {
+        width: 95%;
+        margin: 2% auto;
+        max-height: 95%;
+    }
 }
 
 .modal-header {
-    padding: 1.5rem 2rem 1rem;
+    padding: 1rem 1.75rem 0.6rem;
     border-bottom: 1px solid var(--gf-border);
     display: flex;
     justify-content: space-between;
@@ -1858,12 +1546,12 @@ main {
 }
 
 .modal-body {
-    padding: 2rem;
+    padding: 1.25rem 1.75rem;
     color: var(--gf-text);
 }
 
 .modal-footer {
-    padding: 1rem 2rem;
+    padding: 0.8rem 1.75rem;
     border-top: 1px solid var(--gf-border);
     display: flex;
     justify-content: flex-end;
@@ -2087,12 +1775,67 @@ main {
 .form-row {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 1rem;
-    margin-bottom: 1rem;
+    gap: 0.6rem;
+    margin-bottom: 0.6rem;
 }
 
 .form-row:last-child {
     margin-bottom: 0;
+}
+
+.form-row.three-col {
+    grid-template-columns: 1fr 1fr 1fr;
+}
+
+.form-row.four-col {
+    grid-template-columns: 1fr 1fr 1fr 1fr;
+    gap: 0.4rem;
+}
+
+.form-group small {
+    display: block;
+    margin-top: 0.2rem;
+    font-size: 0.8rem;
+    color: var(--gf-muted);
+    opacity: 0.8;
+}
+
+.gauge-config-section {
+    margin-bottom: 1.2rem;
+    padding-bottom: 0.8rem;
+}
+
+.gauge-config-section:not(:last-child) {
+    border-bottom: 1px solid var(--gf-border);
+}
+
+.gauge-config-section h4 {
+    margin: 0 0 0.6rem 0;
+    color: var(--gf-text);
+    font-size: 1rem;
+    font-weight: 600;
+}
+
+.form-section {
+    margin-bottom: 1rem;
+}
+
+.form-section h4 {
+    margin: 0 0 0.6rem 0;
+    color: var(--gf-text);
+    font-size: 1rem;
+    font-weight: 600;
+}
+
+.pid-info-display {
+    margin-top: 0.5rem;
+    padding: 0.6rem;
+    background: rgba(255, 255, 255, 0.02);
+    border-radius: 4px;
+    border: 1px solid var(--gf-border);
+    font-size: 0.85rem;
+    color: var(--gf-muted);
+    min-height: 2rem;
 }
 
 .layout-display,
@@ -2373,21 +2116,7 @@ main {
     background: transparent;
 }
 
-.gauge-needle {
-    position: absolute;
-    top: 50%;
-    left: 50%;
-    transform-origin: bottom center;
-    transform: translate(-50%, -100%) rotate(45deg);
-    width: 2px;
-    height: 35%;
-    background: var(--gf-accent);
-    z-index: 1;
-}
 
-.single-layout .gauge-needle {
-    height: 45%;
-}
 
 .gauge-label {
     font-size: 0.75rem;
@@ -2729,119 +2458,87 @@ a { color: var(--gf-highlight); }
     margin: 10px;
 }
 
-/* Section indicators - show which part is active */
-.gauge-visual.section-left::after {
-    content: '';
-    position: absolute;
-    top: 50%;
-    left: -2px;
-    width: 40px;
-    height: 2px;
-    background: var(--gf-accent);
-    transform: translateY(-50%);
-    box-shadow: 0 0 8px rgba(255, 77, 35, 0.8);
+/* Dual gauge sections - show as half-moons */
+.gauge-visual.section-left,
+.gauge-visual.section-right,
+.gauge-visual.section-top,
+.gauge-visual.section-bottom {
+    /* Override base gauge-visual styles for sectioned gauges */
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
 }
 
-.gauge-visual.section-right::after {
-    content: '';
-    position: absolute;
-    top: 50%;
-    right: -2px;
-    width: 40px;
-    height: 2px;
-    background: var(--gf-accent);
-    transform: translateY(-50%);
-    box-shadow: 0 0 8px rgba(255, 77, 35, 0.8);
+.gauge-visual.section-left {
+    background: conic-gradient(from 180deg, var(--gf-bg) 0deg, var(--gf-bg) 180deg, transparent 180deg, transparent 360deg) !important;
+    border: 3px solid transparent !important;
+    border-image: conic-gradient(from 180deg, var(--gf-border) 0deg, var(--gf-border) 180deg, transparent 180deg, transparent 360deg) 1 !important;
 }
 
-.gauge-visual.section-top::after {
-    content: '';
-    position: absolute;
-    top: -2px;
-    left: 50%;
-    width: 2px;
-    height: 40px;
-    background: var(--gf-accent);
-    transform: translateX(-50%);
-    box-shadow: 0 0 8px rgba(255, 77, 35, 0.8);
+.gauge-visual.section-right {
+    background: conic-gradient(from 0deg, var(--gf-bg) 0deg, var(--gf-bg) 180deg, transparent 180deg, transparent 360deg) !important;
+    border: 3px solid transparent !important;
+    border-image: conic-gradient(from 0deg, var(--gf-border) 0deg, var(--gf-border) 180deg, transparent 180deg, transparent 360deg) 1 !important;
 }
 
-.gauge-visual.section-bottom::after {
-    content: '';
-    position: absolute;
-    bottom: -2px;
-    left: 50%;
-    width: 2px;
-    height: 40px;
-    background: var(--gf-accent);
-    transform: translateX(-50%);
-    box-shadow: 0 0 8px rgba(255, 77, 35, 0.8);
+.gauge-visual.section-top {
+    background: conic-gradient(from 315deg, var(--gf-border) 0deg, var(--gf-border) 90deg, transparent 90deg, transparent 360deg);
 }
 
-.gauge-visual.section-top-left::after {
-    content: '';
-    position: absolute;
-    top: -2px;
-    left: -2px;
-    width: 30px;
-    height: 2px;
-    background: var(--gf-accent);
-    transform-origin: left;
-    transform: rotate(45deg);
-    box-shadow: 0 0 8px rgba(255, 77, 35, 0.8);
+.gauge-visual.section-bottom {
+    background: conic-gradient(from 135deg, var(--gf-border) 0deg, var(--gf-border) 90deg, transparent 90deg, transparent 360deg);
 }
 
-.gauge-visual.section-top-right::after {
-    content: '';
-    position: absolute;
-    top: -2px;
-    right: -2px;
-    width: 30px;
-    height: 2px;
-    background: var(--gf-accent);
-    transform-origin: right;
-    transform: rotate(-45deg);
-    box-shadow: 0 0 8px rgba(255, 77, 35, 0.8);
+/* Quad gauge sections - show as quarter wedges */
+.gauge-visual.section-top-left {
+    background: conic-gradient(from 225deg, var(--gf-border) 0deg, var(--gf-border) 90deg, transparent 90deg, transparent 360deg);
 }
 
-.gauge-visual.section-bottom-left::after {
-    content: '';
-    position: absolute;
-    bottom: -2px;
-    left: -2px;
-    width: 30px;
-    height: 2px;
-    background: var(--gf-accent);
-    transform-origin: left;
-    transform: rotate(-45deg);
-    box-shadow: 0 0 8px rgba(255, 77, 35, 0.8);
+.gauge-visual.section-top-right {
+    background: conic-gradient(from 315deg, var(--gf-border) 0deg, var(--gf-border) 90deg, transparent 90deg, transparent 360deg);
 }
 
-.gauge-visual.section-bottom-right::after {
-    content: '';
-    position: absolute;
-    bottom: -2px;
-    right: -2px;
-    width: 30px;
-    height: 2px;
-    background: var(--gf-accent);
-    transform-origin: right;
-    transform: rotate(45deg);
-    box-shadow: 0 0 8px rgba(255, 77, 35, 0.8);
+.gauge-visual.section-bottom-right {
+    background: conic-gradient(from 45deg, var(--gf-border) 0deg, var(--gf-border) 90deg, transparent 90deg, transparent 360deg);
 }
 
-/* Standard needle for all sections */
-.gauge-visual.section-only::before {
-    content: '';
-    position: absolute;
-    top: 50%;
-    left: 50%;
-    width: 2px;
-    height: 25px;
-    background: var(--gf-accent);
-    border-radius: 2px;
-    transform: translate(-50%, -100%) rotate(45deg);
-    transform-origin: 50% 100%;
-    box-shadow: 0 0 6px rgba(255, 77, 35, 0.8);
-    z-index: 2;
+.gauge-visual.section-bottom-left {
+    background: conic-gradient(from 135deg, var(--gf-border) 0deg, var(--gf-border) 90deg, transparent 90deg, transparent 360deg);
+}
+
+
+
+/* SVG gauge icon containers */
+.gauge-svg-container {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    background: #ffffff;
+    border: 2px solid #e0e0e0;
+    box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+    padding: 8px;
+    box-sizing: border-box;
+    transition: all 0.2s ease;
+}
+
+.gauge-svg-container:hover {
+    border-color: var(--gf-accent);
+    box-shadow: 0 3px 6px rgba(0,0,0,0.15);
+    transform: translateY(-1px);
+}
+
+.gauge-svg {
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+    display: block;
+    transform: scale(1.6);
+}
+
+.gauge-svg object {
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+    display: block;
 }

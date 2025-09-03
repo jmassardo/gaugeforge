@@ -1,0 +1,17 @@
+<!-- Quad bottom-left gauge icon -->
+<svg width="60" height="60" viewBox="0 0 60 60" xmlns="http://www.w3.org/2000/svg">
+  <!-- Bottom-left quarter gauge arc -->
+  <path d="M 30 55 A 25 25 0 0 1 5 30" fill="none" stroke="#444" stroke-width="3"/>
+  <!-- Gauge ticks (bottom-left quarter only) -->
+  <g stroke="#666" stroke-width="1">
+    <line x1="30" y1="8" x2="30" y2="12" transform="rotate(180 30 30)"/>
+    <line x1="30" y1="8" x2="30" y2="12" transform="rotate(202.5 30 30)"/>
+    <line x1="30" y1="8" x2="30" y2="12" transform="rotate(225 30 30)"/>
+    <line x1="30" y1="8" x2="30" y2="12" transform="rotate(247.5 30 30)"/>
+    <line x1="30" y1="8" x2="30" y2="12" transform="rotate(270 30 30)"/>
+  </g>
+  <!-- Needle pointing bottom-left -->
+  <line x1="30" y1="30" x2="30" y2="12" stroke="#ff4d23" stroke-width="2" transform="rotate(225 30 30)"/>
+  <!-- Center dot -->
+  <circle cx="30" cy="30" r="3" fill="#999"/>
+</svg>

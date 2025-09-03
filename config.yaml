@@ -16,18 +16,21 @@ hardware:
 gauges:
   speedometer:
     name: Speedometer
+    gaugeType: single
     pid: 010D
     unit: mph
     minValue: 0
     maxValue: 160
     pins:
-      a1: 2
-      a2: 3
-      b1: 4
-      b2: 5
+      a1: "2"
+      a2: "3"
+      b1: "4"
+      b2: "5"
     position: 1
+    enabled: true
   tachometer:
     name: Tachometer
+    gaugeType: dual-top
     pid: 010C
     unit: rpm
     minValue: 0
@@ -40,18 +43,21 @@ gauges:
     position: 2
   coolant_temp:
     name: Coolant Temp
-    pid: 105
+    gaugeType: dual-right
+    pid: "105"
     unit: °C
     minValue: -40
     maxValue: 120
     pins:
-      a1: 10
-      a2: 11
-      b1: 12
-      b2: 13
-    position: 3
+      a1: "10"
+      a2: "11"
+      b1: "12"
+      b2: "13"
+    position: 4
+    enabled: true
   map:
     name: MAP (Abs)
+    gaugeType: single
     pid: 010B
     unit: kPa
     minValue: 0
@@ -61,9 +67,10 @@ gauges:
       a2: 15
       b1: 16
       b2: 17
-    position: 4
+    position: 7
   throttle:
     name: Throttle Position
+    gaugeType: single
     pid: 111
     unit: "%"
     minValue: 0
@@ -76,6 +83,7 @@ gauges:
     position: 5
   maf:
     name: MAF Airflow
+    gaugeType: single
     pid: 110
     unit: g/s
     minValue: 0
@@ -88,6 +96,7 @@ gauges:
     position: 6
   fuel_level:
     name: Fuel Level
+    gaugeType: quad-top-left
     pid: 012F
     unit: "%"
     minValue: 0
@@ -97,38 +106,21 @@ gauges:
       a2: 27
       b1: 28
       b2: 29
-    position: 7
-  cluster8:
-    name: New Double-horizontal Cluster
-    layout: double-horizontal
-    size: "5"
-    position: 8
+    position: 3
+  gauge1:
+    name: Boost Pressure
+    pid: "221160"
+    unit: kPa
+    minValue: 0
+    maxValue: 255
     enabled: true
-    gauges:
-      gauge1:
-        name: New Speed
-        pid: ""
-        unit: ""
-        minValue: 0
-        maxValue: 100
-        pins:
-          a1: ""
-          a2: ""
-          b1: ""
-          b2: ""
-        enabled: true
-      gauge2:
-        name: New Tach
-        pid: ""
-        unit: ""
-        minValue: 0
-        maxValue: 100
-        pins:
-          a1: ""
-          a2: ""
-          b1: ""
-          b2: ""
-        enabled: true
+    position: 8
+    gaugeType: dual-top
+    pins:
+      a1: 30
+      a2: 31
+      b1: 32
+      b2: 33
 obd:
   rxPin: 2
   txPin: 3
@@ -136,10 +128,12 @@ obd:
   timeout: 3000
 stepper:
   type: X27
-  stepsPerRevolution: 940
+  stepsPerRevolution: .nan
   maxAngle: 315
   stepDelay: 2000
   controlMethod: direct
+  speed: 60
+  microstepping: 4
 display:
   updateInterval: 100
   smoothMovement: true
@@ -160,3 +154,32 @@ illumination:
     - Illumination brightness controlled by ECU 12V signal
     - RGB LEDs dim/brighten based on vehicle lighting
     - Use RGB commands to customize gauge colors
+dashboard:
+  layout: dual-split
+  theme: automotive
+  gaugeType: 180-degree
+  position:
+    x: 100
+    "y": 100
+ui:
+  theme: dark
+  gaugeStyle: automotive
+  showValues: true
+  showUnits: true
+  colorScheme:
+    background: "#1a1a1a"
+    primary: "#00ff41"
+    secondary: "#ff6b00"
+    danger: "#ff0000"
+settings:
+  autoSave: true
+  validateOnSave: true
+  showTooltips: true
+pidDatabase:
+  enabled: true
+  customPIDs: []
+rgb:
+  enabled: true
+  redPin: "44"
+  greenPin: "45"
+  bluePin: "46"
