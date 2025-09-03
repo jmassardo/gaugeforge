@@ -2,3 +2,6 @@ source "https://rubygems.org"
 gem "jekyll", "~> 4.3"
 gem "jekyll-seo-tag"
 gem "jekyll-feed"
+# Force jekyll-sass-converter v2 to avoid sass-embedded/google-protobuf runtime issue on system Ruby
+gem "jekyll-sass-converter", "~> 2.2"
+gem "bigdecimal"

@@ -4,19 +4,71 @@ A lightweight, performance-themed Jekyll site and theme for GaugeForge.
 
 ## Quick start
 
+If you have a modern user‑space Ruby (recommended):
+
 ```bash
 bundle install
 bundle exec jekyll serve
 # visit http://localhost:4000
 ```
 
-## Color palette
-- Background: `#0B0B0D`
-- Surface: `#16171A`
-- Text: `#F2F2F2`
-- Accent (red-orange): `#FF4D23`
-- Highlight (electric blue): `#2EC4FF`
-- Success (neon green): `#39D98A`
+### Using Homebrew Ruby (macOS, avoids system Ruby permissions)
+
+```bash
+brew install ruby
+echo 'export PATH="/opt/homebrew/opt/ruby/bin:$PATH"' >> ~/.zshrc
+exec zsh
+gem install bundler
+bundle install
+bundle exec jekyll serve --livereload
+```
+
+### Fresh lockfile
+If upgrading Ruby or hitting native gem issues:
+
+```bash
+mv Gemfile.lock Gemfile.lock.bak
+bundle install
+```
+
+### Build (no server)
+```bash
+bundle exec jekyll build
+```
+
+### Development conventions
+* Do not commit `_site/` (output). Ensure it stays in `.gitignore`.
+* Keep color tokens in `assets/css/gaugeforge.css` aligned with GUI (`renderer/styles.css`).
+* Prefer utility classes (`.surface`, `.muted`, `.divider`) over ad‑hoc inline styles.
+* Use semantic headings and keep hero copy concise (<160 chars primary sentence for SEO snippet).
+
+### Common issues
+| Symptom | Fix |
+| ------- | --- |
+| `cannot load such file -- bigdecimal` | Add `gem 'bigdecimal'` (already in Gemfile) + `bundle install` |
+| Permissions writing to system gems | Use Homebrew Ruby or `bundle install --path vendor/bundle` |
+| Very slow first build | Sass + cold cache; subsequent builds are faster |
+
+### Releasing site
+Typically built/deployed by GitHub Pages or a CI step:
+1. `bundle exec jekyll build`
+2. Upload `_site/` contents to hosting (Pages / static bucket). Do not commit `_site/`.
+
+---
+
+## Color palette (tokens)
+- `--gf-bg`: `#0B0B0D`
+- `--gf-surface`: `#16171A`
+- `--gf-surface-alt`: `#1E1F23`
+- `--gf-text`: `#F2F2F2`
+- `--gf-muted`: `#B6B8BB`
+- `--gf-accent`: `#FF4D23`
+- `--gf-link`: `#2EC4FF`
+- `--gf-highlight`: `#a4a4a4`
+- `--gf-success`: `#39D98A`
+- `--gf-border`: `#23252A`
+
+GUI parity: any palette drift should be intentional; update both site + app together when changing core brand colors.
 
 ## Licensing intention
 You indicated: source open, but **no third-party selling**. This is *not* OSI “open source.”
