@@ -73,6 +73,7 @@ Physically set needle to mechanical zero stop while powered off. After self‑te
 Add new gauges (e.g. Knock Retard, Injector Duty Cycle) by copying examples from `pids.yaml` into `config.yaml`.
 
 ### Troubleshooting Quick Hits
+
 | Symptom | Likely Cause | Fix |
 | ------- | ------------ | ---- |
 | Needle vibrates | Step delay too low | Increase `stepper.stepDelay` |

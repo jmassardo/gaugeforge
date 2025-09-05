@@ -7,6 +7,7 @@ permalink: /docs/configuration/
 This guide details the top‑level schema of `config.yaml` (current version 1.1).
 
 ### Top Level Keys
+
 | Key | Purpose |
 | --- | ------- |
 | version | Schema / config version (increment when structure changes) |

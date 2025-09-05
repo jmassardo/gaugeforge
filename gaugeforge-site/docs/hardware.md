@@ -12,6 +12,7 @@ This section describes physical components, wiring, and electrical consideration
 - Protection Recommended: Reverse polarity diode / MOSFET, TVS diode, input fuse (1–3A), filtering (LC or at least bulk + ceramic capacitors)
 
 ### Microcontroller Options
+
 | Platform | Pros | Constraints |
 | -------- | ---- | ----------- |
 | Mega 2560 | Many GPIO pins (great for many steppers) | 8‑bit, limited RAM/Flash |

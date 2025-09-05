@@ -10,6 +10,14 @@ plugins:
   - jekyll-feed
   - jekyll-seo-tag
 
+# Contact form (static friendly)
+# If you have a serverless endpoint or form service, set contact_form.endpoint to its URL.
+# Leave blank to fall back to a mailto: composition.
+contact_form:
+  endpoint: ""   # e.g. https://formspree.io/f/xxxxxxx or your API route
+  to: "support@gaugeforge.example"
+  subject_prefix: "GaugeForge Site"
+
 # Navigation data file
 collections:
   docs:

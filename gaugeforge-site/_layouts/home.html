@@ -1,22 +1,51 @@
 ---
 layout: default
+sidenav: true
 ---
-{% include hero.html %}
-<section class="grid features">
-  <div class="card">
-    <h3>Plug &amp; Play OBD-II</h3>
-    <p>Lorem ipsum dolor sit amet, consectetur adipiscing elit. Integer sed sem sed arcu dictum bibendum.</p>
-  </div>
-  <div class="card">
-    <h3>Custom Layouts</h3>
-    <p>Suspendisse vitae dolor pulvinar, cursus nulla non, dignissim massa. Mauris eget lacus risus.</p>
-  </div>
-  <div class="card">
-    <h3>GM Enhanced PIDs</h3>
-    <p>Morbi in urna eu lorem aliquet accumsan. Cras nec metus ac nibh mollis feugiat.</p>
-  </div>
-  <div class="card">
-    <h3>Cross-Platform</h3>
-    <p>Quisque semper, lectus a gravida convallis, ante arcu porta nunc, sit amet elementum nulla nisl ut mi.</p>
-  </div>
-</section>
+<div class="docs-shell">
+  <nav class="side-nav">
+    <div class="side-nav-inner">
+      <div class="nav-brand">
+        <img src="{{ '/assets/img/logo.png' | relative_url }}" alt="GaugeForge logo">
+      </div>
+      <ul class="nav-groups">
+        <li class="divider-label">Main</li>
+        <li><a href="{{ '/' | relative_url }}">Home</a></li>
+        <li><a href="{{ '/pages/features/' | relative_url }}">Features</a></li>
+        <li><a href="{{ '/pages/contact/' | relative_url }}">Contact</a></li>
+        <li class="divider-label">Docs</li>
+        <li><a href="{{ '/docs/overview/' | relative_url }}">Overview</a></li>
+        <li><a href="{{ '/docs/getting-started/' | relative_url }}">Getting Started</a></li>
+        <li><a href="{{ '/docs/hardware/' | relative_url }}">Hardware</a></li>
+        <li><a href="{{ '/docs/configuration/' | relative_url }}">Configuration</a></li>
+        <li><a href="{{ '/docs/pids/' | relative_url }}">PIDs</a></li>
+        <li><a href="{{ '/docs/licensing/' | relative_url }}">Licensing</a></li>
+        <li><a href="{{ '/docs/contributing/' | relative_url }}">Contributing</a></li>
+      </ul>
+    </div>
+  </nav>
+  <main class="doc-main">
+    <div class="card" style="padding:0; overflow:hidden;">
+      {% include hero.html %}
+    </div>
+    <section class="grid features">
+      <div class="card">
+        <h3>Plug &amp; Play OBD-II</h3>
+        <p>Quick integration with common ELM327 style adapters or direct OBD hardware.</p>
+      </div>
+      <div class="card">
+        <h3>Custom Layouts</h3>
+        <p>Single, dual, and quad gauge geometries; position tokens map straight to SVG assets.</p>
+      </div>
+      <div class="card">
+        <h3>Enhanced PIDs</h3>
+        <p>Standard Mode 01 plus manufacturer Mode 22 examples (GM boost, IAT2, knock, injectors).</p>
+      </div>
+      <div class="card">
+        <h3>Configuration GUI</h3>
+        <p>Desktop editor validates pins, PID ranges, and schema version before flashing.</p>
+      </div>
+    </section>
+  </main>
+  <aside class="toc" id="toc" style="display:none"></aside>
+</div>

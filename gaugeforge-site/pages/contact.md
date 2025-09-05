@@ -4,6 +4,8 @@ title: Contact
 permalink: /pages/contact/
 ---
 
-For sales and support inquiries, email **support@gaugeforge.example**.
+Need help, want to request a feature, or discuss collaboration? Use the form below or email **support@gaugeforge.example** directly.
 
-Lorem ipsum dolor sit amet, consectetur adipiscing elit. Aliquam sed sapien efficitur, faucibus neque nec, venenatis lorem.
+{% include contact_form.html %}
+
+_We typically respond within 2–3 business days. For urgent issues involving security, please clearly mark the subject line with **[SECURITY]**._

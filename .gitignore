@@ -75,3 +75,4 @@ gui/electron-builder.env
 # Local configuration overrides
 config.local.json
 *.local.*
+gaugeforge-site/_site/

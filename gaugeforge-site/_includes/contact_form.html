@@ -1,0 +1,44 @@
+<form id="contact-form" novalidate>
+  <div class="form-grid">
+    <div class="form-field">
+      <label for="cf-name">Name<span aria-hidden="true" class="req">*</span></label>
+      <input type="text" id="cf-name" name="name" autocomplete="name" required maxlength="120" />
+      <p class="field-hint">How should we address you?</p>
+    </div>
+    <div class="form-field">
+      <label for="cf-email">Email<span aria-hidden="true" class="req">*</span></label>
+      <input type="email" id="cf-email" name="email" autocomplete="email" required maxlength="190" />
+      <p class="field-hint">We'll only use this to respond.</p>
+    </div>
+    <div class="form-field full">
+      <label for="cf-reason">Reason</label>
+      <select id="cf-reason" name="reason">
+        <option value="General Question">General Question</option>
+        <option value="Support">Support</option>
+        <option value="Feature Request">Feature Request</option>
+        <option value="Partnership">Partnership</option>
+        <option value="Other">Other</option>
+      </select>
+    </div>
+    <div class="form-field full">
+      <label for="cf-subject">Subject<span aria-hidden="true" class="req">*</span></label>
+      <input type="text" id="cf-subject" name="subject" required maxlength="140" />
+    </div>
+    <div class="form-field full">
+      <label for="cf-message">Message<span aria-hidden="true" class="req">*</span></label>
+      <textarea id="cf-message" name="message" required rows="7" maxlength="5000" placeholder="Describe your question or issue..."></textarea>
+    </div>
+    <div class="form-field checkbox-row full">
+      <label class="checkbox-label">
+        <input type="checkbox" id="cf-copy" name="copy" value="1"> Send me a copy
+      </label>
+    </div>
+  </div>
+  <!-- Honeypot -->
+  <div class="hp" aria-hidden="true"><label>Website <input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>
+  <div class="form-actions">
+    <button type="submit" class="btn" id="cf-submit">Send Message</button>
+    <span class="sending-indicator" id="cf-sending" hidden>Sending…</span>
+  </div>
+  <div class="form-status" id="cf-status" aria-live="polite"></div>
+</form>

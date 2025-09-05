@@ -11,7 +11,7 @@ permalink: /docs/overview/
 GaugeForge lets you build a modern, flexible, mostly‑open instrument cluster around inexpensive X27 style automotive stepper motors, an Arduino (or similar MCU), and a simple YAML configuration. A companion desktop GUI helps you author and validate configs with zero coding.
 
 ### Core Capabilities
-- Multi‑gauge layouts (single / dual (top|bottom|left|right) / quad positional variants)
+- Multi‑gauge layouts (single / dual (top\|bottom\|left\|right) / quad positional variants)
 - Standard SAE Mode 01 PID support out of the box
 - Enhanced / manufacturer (Mode 22) PID mapping (GM examples included)
 - YAML driven configuration (versioned schema) + GUI editor with validation
@@ -32,6 +32,7 @@ GaugeForge lets you build a modern, flexible, mostly‑open instrument cluster a
 - Enhanced GM boost & charge temp (IAT2) example PIDs bundled
 
 ### File Overview
+
 | File | Purpose |
 | ---- | ------- |
 | `config.yaml` | Active device configuration consumed by firmware |
