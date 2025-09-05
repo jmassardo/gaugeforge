@@ -4,7 +4,7 @@ title: Configuration
 permalink: /docs/configuration/
 ---
 
-This guide details the top‑level schema of `config.yaml` (current version 1.1).
+This guide details the top‑level schema of `config.yaml` (current version 1.1). The Electron GUI enforces most rules in real time; manual editing is still supported.
 
 ### Top Level Keys
 
@@ -55,7 +55,7 @@ Key Notes:
 ```yaml
 stepper:
   type: X27
-  stepsPerRevolution: 600   # example value – update from `.nan`
+  stepsPerRevolution: 945   # X27: 315° usable * 3 logical steps/° = 945
   maxAngle: 315
   stepDelay: 2000           # microseconds between steps
   controlMethod: direct
@@ -63,7 +63,7 @@ stepper:
   microstepping: 4
 ```
 
-Tune `stepDelay` & `microstepping` for smoothness vs speed. Confirm actual `stepsPerRevolution` considering internal micro‑stepping.
+Tune `stepDelay` & `microstepping` for smoothness vs speed. `stepsPerRevolution` is a logical mapping constant (not hardware microstepping) used to convert normalized values to coil step pulses.
 
 ### Illumination Section
 ```yaml
@@ -107,9 +107,11 @@ ui:
 Adjust colors to match cluster lighting or brand accents.
 
 ### Validation Aids
-- Ensure no duplicate pin usage across different gauges (GUI automates this)
+- Ensure no duplicate pin usage across different gauges (GUI highlights conflicts)
 - Keep PID units consistent with gauge labeling
 - Avoid unrealistic `maxValue` ranges (prevents jittery small motions)
+- Use integer stepsPerRevolution (>0)
+- Provide minValue < maxValue
 
 ### Migration Notes
 - Some older configs used `rgb:` root key – migrate to `illumination.rgbPins`.

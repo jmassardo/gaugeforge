@@ -1,16 +1,15 @@
-# Goblin Gauge Examples
+# GaugeForge GUI Examples
 
 This directory contains example configurations for different setups and vehicles.
 
 ## Configuration Files
 
-### config-alternative.yaml
-Ford Mustang configuration with alternative pin layout:
-- Uses different X27 pin assignments (pins 32-43)
-- Demonstrates Ford protocol setup
-- Alternative OBD pins (A0/A1) for different wiring needs
-- Shows speedometer, tachometer, and coolant temperature gauges
-- Custom RGB illumination settings with orange default color
+### config-ford-mustang.yaml
+Ford Mustang configuration (alternative pin layout):
+- Uses different X27 pin assignments (pins 32–43)
+- Demonstrates Ford protocol setup with alt OBD pins (A0/A1)
+- Speedometer, tachometer, coolant temperature examples
+- Orange accent illumination
 
 ### config-honda-civic.yaml
 Honda Civic configuration example:
@@ -21,6 +20,56 @@ Honda Civic configuration example:
 - Custom green/cyan RGB illumination
 
 ### config-minimal.yaml
+### config-ford-f150.yaml
+Ford F-150 core gauge setup:
+- 0–120 mph speed, 0–6500 rpm tach
+- Standard coolant temp & fuel level
+- Blue accent illumination matching Ford themes
+
+---
+
+## Manufacturer Matrix
+
+| Manufacturer | Example File(s) | Notes |
+| ------------ | --------------- | ----- |
+| GM | `config-default.yaml` | Chevrolet Cobalt baseline (speed, tach, etc.) |
+| Ford | `config-ford-f150.yaml`, `config-ford-mustang.yaml` | Truck + performance layout variants |
+| Stellantis (Dodge) | `config-dodge-challenger.yaml` | Challenger core gauges |
+| Stellantis (Jeep) | `config-jeep-wrangler.yaml` | Wrangler offroad oriented setup |
+| Toyota | `config-toyota-camry.yaml` | Metric km/h focus |
+| Nissan | `config-nissan-altima.yaml` | Balanced SAE ranges |
+| Honda | `config-honda-civic.yaml` | Metric + oil pressure example |
+| Generic | `config-minimal.yaml` | Nano-friendly minimal 2-gauge |
+
+Add future manufacturers by creating `config-<make>-<model>.yaml` and updating this table.
+
+### config-dodge-challenger.yaml
+Dodge Challenger (Stellantis) core gauges:
+- MPH speedometer, 7k RPM tach, coolant temp, fuel level
+- Distinct orange accent illumination
+- Sequential pin mapping starting at 34
+
+### config-jeep-wrangler.yaml
+Jeep Wrangler offroad-oriented core gauges:
+- Lower max speed, moderate tach range, full fuel & coolant
+- Neutral warm backlight color
+- Example of different OBD pin pair (4/5)
+
+### config-toyota-camry.yaml
+Toyota Camry metric-oriented configuration:
+- km/h speedometer, °C temperature, 220 km/h range
+- Cool blue/green illumination palette
+
+### config-nissan-altima.yaml
+Nissan Altima sample layout:
+- Balanced gauge ranges, standard SAE PIDs only
+- White illumination default (easy to recolor)
+
+### config-tesla-model3.yaml
+Tesla Model 3 demonstration (generic Mode 01 PIDs only):
+- Uses only widely available standard PIDs (speed, coolant proxy, throttle %, SOC proxy)
+- Notes clarify limitations of proprietary EV telemetry
+
 Minimal configuration for basic 2-gauge setup:
 - Arduino Nano compatible (limited pins)
 - Basic speedometer and tachometer only
@@ -52,11 +101,11 @@ Minimal configuration for basic 2-gauge setup:
 - Verify PID support with your specific vehicle model
 
 ### X27 Motor Settings
-- X27 motors use 940 steps per revolution (315° movement)
-- Adjust stepDelay for smooth vs fast movement (1500-2000ms typical)
-- Use direct control method for X27 motors
-- Test self-calibration routine after pin changes
-- Ensure adequate power supply for multiple motors
+- Logical config uses `stepsPerRevolution: 945` (315° * 3 steps/° mapping)
+- Adjust `stepDelay` (microseconds) for smooth vs fast movement (start ~2000 and tune)
+- Use direct control method for X27 motors (no external driver)
+- Test self‑test sweep after pin changes to confirm direction
+- Provide adequate 5V supply for multiple motors (external regulator for >6)
 
 ### Update Rates
 - Faster updates (100-150ms) for speed and RPM

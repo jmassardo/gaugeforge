@@ -1,0 +1,107 @@
+version: '1.1'
+description: Dodge Challenger GaugeForge Configuration - Core Gauges
+vehicle:
+  make: Dodge
+  model: Challenger
+  years: 2015-2023
+  protocol: Chrysler
+hardware:
+  platform: Arduino Mega 2560
+  alternatives:
+    - platform: Arduino Nano
+      limitation: Max 4 gauges without I2C expansion
+      expansion: Use MCP23017 I2C expanders for 12 gauges
+    - platform: ESP32
+      note: Good alternative with ~30 GPIO pins
+gauges:
+  speedometer:
+    name: Speedometer
+    pid: 010D
+    unit: mph
+    minValue: 0
+    maxValue: 180
+    pins:
+      a1: 34
+      a2: 35
+      b1: 36
+      b2: 37
+    position: 1
+    enabled: true
+  tachometer:
+    name: Tachometer
+    pid: 010C
+    unit: rpm
+    minValue: 0
+    maxValue: 7000
+    pins:
+      a1: 38
+      a2: 39
+      b1: 40
+      b2: 41
+    position: 2
+  coolant_temp:
+    name: Coolant Temp
+    pid: 0105
+    unit: °C
+    minValue: -40
+    maxValue: 140
+    pins:
+      a1: 42
+      a2: 43
+      b1: 44
+      b2: 45
+    position: 3
+  fuel_level:
+    name: Fuel Level
+    pid: 012F
+    unit: '%'
+    minValue: 0
+    maxValue: 100
+    pins:
+      a1: 46
+      a2: 47
+      b1: 48
+      b2: 49
+    position: 4
+obd:
+  rxPin: 2
+  txPin: 3
+  baudRate: 9600
+  timeout: 3000
+stepper:
+  type: X27
+  stepsPerRevolution: 945
+  maxAngle: 315
+  stepDelay: 2000
+  controlMethod: direct
+  speed: 60
+  microstepping: 4
+display:
+  updateInterval: 120
+  smoothMovement: true
+  selfTestOnStartup: true
+  maxGauges: 12
+illumination:
+  enabled: true
+  illuminatorPin: A0
+  rgbPins:
+    red: 50
+    green: 51
+    blue: 52
+  defaultColor:
+    red: 255
+    green: 80
+    blue: 0
+ui:
+  theme: dark
+  gaugeStyle: automotive
+  showValues: true
+  showUnits: true
+  colorScheme:
+    background: '#1a1a1a'
+    primary: '#FF4D23'
+    secondary: '#ffae00'
+    danger: '#ff0000'
+pidDatabase:
+  enabled: true
+  customPIDs: []

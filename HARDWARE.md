@@ -29,12 +29,12 @@
 
 ### X27 Stepper Motors
 - **X27 Gauge Cluster Stepper Motors**
-  - 940 steps per revolution (typical)
-  - 315° rotation range
+  - Logical 945 steps per configured revolution (315° * 3 steps/° mapping)
+  - 315° rotation range (usable sweep)
   - 5V operation
-  - Low current draw (~50-100mA per coil)
-  - 4-wire bipolar configuration
-  - **NO EXTERNAL DRIVERS NEEDED**
+  - Low current draw (~50–100mA per coil)
+  - 4‑wire bipolar configuration
+  - **NO EXTERNAL DRIVERS NEEDED** (direct coil drive in current design)
 
 ### Additional Components
 - **Jumper wires** (male-to-male, male-to-female)
@@ -48,9 +48,9 @@
 - **Operating Voltage**: 5V DC
 - **Current per Coil**: 50-100mA
 - **Resistance per Coil**: 50-100Ω
-- **Steps per Revolution**: 940 (typical)
+- **Logical Steps per Revolution**: 945 (software mapping granularity)
 - **Maximum Rotation**: 315°
-- **Step Angle**: ~0.38° per step
+- **Effective Step Angle**: ~0.333° logical (firmware mapping)
 
 ### Mechanical Characteristics
 - **Torque**: Low (suitable for gauge needles)
@@ -226,10 +226,10 @@ Continue the same pattern using consecutive pins:
 - Gauge 11: Pins A10-A13
 
 ### Power Requirements
-- **X27 Current**: ~50-100mA per coil, ~200mA per motor max
-- **12 Motors Max**: ~2.4A total (well within Arduino Mega capability)
-- **Arduino Power**: Each pin can supply 40mA, total 200mA limit
-- **External 5V Supply**: Recommended for 8+ motors
+- **X27 Current**: ~50–100mA per coil (~200mA per motor peak)
+- **Aggregate Load**: Use an external regulated 5V rail for >6 active gauges to avoid stressing onboard regulator
+- **Arduino Pin Limits**: Avoid sustained simultaneous high current across many pins; future shield/driver board recommended
+- **External 5V Supply**: Strongly recommended for 8+ motors (maintain common ground)
 
 ### Connection Notes
 - **No current limiting resistors needed** - X27 motors have built-in resistance
@@ -268,8 +268,8 @@ Pin 16: Battery Power (12V)
 
 ### X27 Motor Advantages
 - **Direct Drive**: No external drivers needed
-- **Low Power**: ~50-100mA per motor
-- **Smooth Operation**: 940 steps per revolution for fine resolution
+- **Low Power**: ~50–100mA per coil
+- **Smooth Operation**: Logical 945‑step resolution across 315° sweep
 - **Automotive Grade**: Designed for gauge cluster environments
 - **Compact Size**: Fits standard gauge cluster layouts
 

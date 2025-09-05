@@ -25,12 +25,15 @@ RGB: 44 (R), 45 (G), 46 (B)
 
 ## Minimal Steps
 1. Clone repo & open in Arduino IDE
-2. (Optional) Launch GUI: `cd gui && npm install && npm start`
-3. Edit `config.yaml` (update `stepsPerRevolution`, pin mapping, enabled gauges)
-4. Upload `gaugeforge.ino` (select correct board)
-5. Wire X27 motors (a1,a2,b1,b2) per config
-6. Power device – observe self‑test (if enabled)
-7. Connect OBD adapter – verify gauge movement
+2. Launch GUI (recommended): `cd gui && npm install && npm start`
+3. Load an example config (File → Load Example) or open existing `config.yaml`
+4. Adjust gauges (PIDs, ranges, pins) & set `stepsPerRevolution: 945` under `stepper`
+5. Resolve any validation warnings (sidebar must show "All checks passed")
+6. Save / Export YAML to project root
+7. Upload `gaugeforge.ino` (select correct board)
+8. Wire X27 motors (a1,a2,b1,b2) per config
+9. Power device – observe self‑test (if enabled)
+10. Connect OBD adapter – verify gauge movement
 
 ## Serial Quick Commands (if implemented)
 ```
@@ -41,9 +44,10 @@ STATUS      # diagnostic state
 
 ## Configuration Reminders
 - Each gauge consumes 4 I/O lines
-- Keep coil pairs in order for correct direction (swap A or B pair to reverse)
+- Keep coil pairs in order for correct direction (swap a1/a2 or b1/b2 to reverse)
+- Use `stepsPerRevolution: 945` for X27 (315° * 3 steps/°)
 - Set realistic `minValue` / `maxValue` for smooth scaling
-- `illumination.enabled` controls RGB + dimming logic
+- `illumination.enabled` controls RGB + dimming logic (A0 sense)
 
 ## Troubleshooting Table
 | Symptom | Cause | Fix |

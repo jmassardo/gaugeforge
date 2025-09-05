@@ -40,7 +40,9 @@ struct IlluminationConfig {
   bool enabled;           // Whether illumination is enabled
 };
 
-IlluminationConfig illumination = {255, 255, 255, 0, true}; // Default: white, off, enabled
+// BEGIN AUTO-ILLUMINATION-DEFAULT
+IlluminationConfig illumination = {255, 255, 255, 0, true}; // {R,G,B,Brightness,Enabled}
+// END AUTO-ILLUMINATION-DEFAULT
 
 // X27 Stepper Motor Configuration
 #define X27_STEPS_PER_REVOLUTION 940  // Standard for automotive X27 motors
@@ -85,24 +87,14 @@ struct PIDConfig {
   uint8_t associatedGaugeIndex;  // Index into gauges array
 };
 
-// Common GM PIDs (updated to match config.yaml)
+// BEGIN AUTO-PID-CONFIG
 PIDConfig pidConfigs[] = {
-  {"010D", "Vehicle Speed", 0, 160, 1, 0},      // MPH -> Gauge 0 (Speedometer)
-  {"010C", "Engine RPM", 0, 8000, 2, 1},       // RPM -> Gauge 1 (Tachometer) 
-  {"0105", "Coolant Temp", -40, 120, 1, 2},    // °C -> Gauge 2 (Coolant)
-  {"010B", "Intake MAP", 0, 255, 1, 3},        // kPa -> Gauge 3 (MAP)
-  {"0111", "Throttle Position", 0, 100, 1, 4}, // % -> Gauge 4 (TPS)
-  {"0110", "MAF Airflow", 0, 400, 2, 5},       // g/s -> Gauge 5 (MAF)
-  {"012F", "Fuel Level", 0, 100, 1, 6},        // % -> Gauge 6 (Fuel)
-  // Additional PIDs for expanded gauge support
-  {"010F", "Intake Air Temp", -40, 419, 1, 7}, // °F -> Gauge 7 (Intake)
-  {"0143", "Absolute Load", 0, 25700, 2, 8},   // % -> Gauge 8 (Load)
-  {"0104", "Calculated Load", 0, 100, 1, 9},   // % -> Gauge 9 (Load %)
-  {"012C", "EGR Command", 0, 100, 1, 10},      // % -> Gauge 10 (EGR)
-  {"015C", "Engine Oil Temp", -40, 374, 1, 11} // °F -> Gauge 11 (Oil)
+  {"010D", "Vehicle Speed", 0, 160, 1, 0},
+  {"010C", "Engine RPM", 0, 8000, 2, 1},
+  {"0105", "Coolant Temp", -40, 120, 1, 2}
 };
-
 const int NUM_PIDS = sizeof(pidConfigs) / sizeof(pidConfigs[0]);
+// END AUTO-PID-CONFIG
 
 // Initialize default gauge pin assignments (Arduino Mega pin layout)
 void initializeDefaultGauges() {

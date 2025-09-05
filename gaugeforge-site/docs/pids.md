@@ -4,7 +4,7 @@ title: PIDs
 permalink: /docs/pids/
 ---
 
-GaugeForge uses a PID database (`pids.yaml`) to define how raw OBD‑II responses are converted into engineering values.
+GaugeForge uses a PID database (`pids.yaml`) to define how raw OBD‑II responses are converted into engineering values. The GUI loads this file at startup; when modified externally you may need to reload (restart GUI in current version).
 
 ### File Structure
 ```yaml
@@ -45,10 +45,11 @@ Use uppercase byte symbols (A,B,C,D). Operators supported by typical Arduino eva
 - Enhanced / Manufacturer: Mode 22 (start with `22`) – require manufacturer specific documentation; examples for GM (LSJ Ecotec) included.
 
 ### Adding a Custom PID
-1. Pick an unused hex code (per your adapter docs)
+1. Pick an unused hex code (per adapter / documentation) matching standard (`01xx`) or enhanced (`22xxxx`) formatting
 2. Add entry under `pids:` with formula & metadata
 3. Reference the PID code inside a gauge definition in `config.yaml`
-4. Validate in GUI (will warn if unknown or formula parse fails)
+4. Restart GUI (current build) or use future reload feature
+5. Confirm validation panel shows no unknown PID warning
 
 ### Update Rate Guidance
 - `fast`: High priority (e.g. RPM, Speed, Boost) – multiple polls per second
@@ -62,3 +63,4 @@ Ensure formulas cannot overflow expected ranges. Provide conservative `minValue`
 - Derived virtual PIDs (math on existing values)
 - Conditional formulas (temperature unit switching)
 - Adaptive polling intervals
+- Inline `pidDatabase.customPIDs` overlay (no separate file edit)

@@ -42,7 +42,7 @@ Validation in the sidebar will indicate:
 Open `config.yaml` in a text editor. Key sections:
 - `vehicle` – metadata & protocol
 - `gauges` – each logical gauge (PID, unit, min/max, pins a1..b2, position)
-- `stepper` – motor characteristics (set `stepsPerRevolution` to actual – e.g. 600 for X27 internal micro‑steps, adjust mapping logic accordingly)
+- `stepper` – motor characteristics (`stepsPerRevolution: 945` for X27 logical mapping; do not use older 600 placeholder)
 - `illumination` – brightness & RGB controls
 - `ui` – theme + color scheme
 
@@ -60,7 +60,7 @@ Place current‑limiting or transistor drivers if stepper current > MCU pin spec
 Expect optional self‑test sweep if `display.selfTestOnStartup: true`.
 Watch for:
 - Incorrect direction (swap a1/a2 or b1/b2)
-- Stalling (reduce speed or microstepping)
+- Stalling (increase stepDelay or reduce speed / microstepping value)
 - Overcurrent / hot components (disconnect immediately)
 
 ### 8. PID Verification

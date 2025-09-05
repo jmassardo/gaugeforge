@@ -1,17 +1,19 @@
 # GaugeForge Configuration GUI
 
-Cross-platform Electron desktop application for authoring and validating GaugeForge YAML configurations (schema v1.1).
+Cross‑platform Electron desktop application for authoring and validating GaugeForge YAML configurations (schema v1.1). This GUI is the *recommended* way to maintain `config.yaml` — manual edits are still possible, but the app enforces validation in real time.
 
 ## Feature Highlights
 
-- Visual gauge list with enable/disable & ordering
-- Pin assignment (a1,a2,b1,b2) per X27 gauge + conflict detection
-- PID selection from `pids.yaml` (standard + enhanced examples)
-- Real-time validation (pin conflicts, range sanity, unknown PID, missing fields)
-- Illumination & RGB editor (A0 sense + RGB pins & default color)
-- Theme tokens (background, primary, secondary, danger) under `ui.colorScheme`
-- Export / Save / Save As YAML
-- Example configuration loader
+- Visual gauge list (enable/disable & positional ordering)
+- Pin assignment editor (a1,a2,b1,b2) with instant duplicate conflict highlighting
+- PID search & selection (standard + enhanced GM examples from `pids.yaml`)
+- Real‑time validation (pin conflicts, min/max sanity, unknown PID, missing fields, color format)
+- Illumination & RGB editor (A0 dim sense + RGB channels + default color)
+- Theme tokens (background / primary / secondary / danger) under `ui.colorScheme` with live preview
+- Global section forms: `stepper`, `illumination`, `ui`, `obd`
+- Export / Save / Save As YAML (atomic writes)
+- Example configuration loader (`examples/` directory)
+- Unsaved changes indicator & dirty state protection on exit
 
 ## Installation
 
@@ -38,18 +40,19 @@ npm run build:linux
 
 ## Usage Flow
 
-1. Load existing `config.yaml` or start blank
-2. Add / edit gauges (set PID, min/max, pins, gaugeType, position)
+1. File → Open (existing) or File → New (blank) / Load Example
+2. Add / edit gauges (PID, unit, min/max, pins, gaugeType, position)
 3. Adjust global sections: `stepper`, `illumination`, `ui`, `obd`
-4. Resolve validation warnings (sidebar)
-5. Export YAML and flash firmware
+4. Watch validation panel; resolve warnings until "All checks passed"
+5. Save / Export YAML → commit → flash firmware
 
 ## Configuration Notes (v1.1)
 
-- `stepsPerRevolution` placeholder must be set to actual X27 value you adopt
-- `illumination` supersedes legacy root `rgb` key
-- `pidDatabase.enabled` flag allows future override layering
-- `gaugeType` must match an available layout asset (single, dual-*, quad-*)
+- Use `stepsPerRevolution: 945` for X27 (315° * 3 logical steps/°). Adjust only if firmware mapping changes.
+- `illumination` supersedes legacy root `rgb` key (migrate old configs automatically if possible).
+- `pidDatabase.enabled` flag chosen for future inline overlays (`customPIDs`).
+- `gaugeType` must match an available layout asset (single, dual-* variants, quad-* variants).
+- `microstepping` is a logical smoothing parameter; physical driver microstepping not yet abstracted.
 
 
 ## YAML Gauge Example
@@ -69,31 +72,45 @@ tachometer:
 
 ## Validation Rules
 
-- All four coil pins required per gauge
-- No duplicate pin usage across gauges
-- PID must exist in loaded `pids.yaml` (or accepted custom pattern)
-- Min < Max; ranges should be realistic
-- Color values must be valid hex or integer channel values where applicable
+- All four coil pins required per gauge (`a1,a2,b1,b2`).
+- No duplicate pin usage across different gauges.
+- PID must exist in loaded `pids.yaml` (or match enhanced pattern `^22[0-9A-Fa-f]{4}$`).
+- `minValue < maxValue` and ranges should be plausible (warn on extreme spans).
+- Color values: hex `#RRGGBB` or RGB integer channels 0‑255.
+- Steps per revolution must be a positive integer.
+- Reserved pins (future expansion) will raise warnings when implemented.
 
 ## Troubleshooting
 
 | Issue | Cause | Resolution |
 | ----- | ----- | ---------- |
-| Pins flagged red | Duplicate usage | Reassign conflicting pins |
-| PID warning | Unknown code | Add to `pids.yaml` or correct typo |
-| No save output | Write permission issue | Choose different location / run with access |
-| GUI blank window | Corrupt install / missing deps | Re-run `npm install` |
+| Pins highlighted / flagged | Duplicate usage | Reassign one gauge's pins |
+| PID warning badge | Unknown code | Add to `pids.yaml` or fix typo |
+| Save fails | Permission / readonly path | Save As to user-writable directory |
+| Window blank | Node modules missing | Delete `node_modules` & re-run `npm install` |
+| Validation never clears | Hidden field invalid | Expand all panels, check for red inputs |
+| Colors not applied | Cached style theme | Toggle theme or restart GUI |
 
 ## Development
 
 Key files:
 
-- `main.js`: IPC + file operations
-- `renderer/index.html`: Layout & forms
-- `renderer/script.js`: State, validation, events
-- `renderer/styles.css`: Styling
+- `main.js`: App lifecycle, IPC, file dialogs, persistence
+- `renderer/index.html`: Structural markup & components
+- `renderer/script.js`: State management, rendering, validation logic
+- `renderer/styles.css`: Dark theme, color tokens, layout
 
-Add fields by extending HTML + script handling; update validation where needed.
+Add new schema fields by:
+1. Extending the HTML form (group under appropriate section)
+2. Updating load/save serialization logic
+3. Adding validation rule (central validator in `script.js`)
+4. Mapping color tokens / UI preview if visual
+5. Adding example usage in `examples/`
+
+Planned internal refactors:
+- Modular validation registry
+- PID cache invalidation on file change watchers
+- Theme token synchronization with website via shared JSON manifest
 
 ## Contributing
 

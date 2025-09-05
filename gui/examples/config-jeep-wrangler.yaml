@@ -1,0 +1,107 @@
+version: '1.1'
+description: Jeep Wrangler GaugeForge Configuration - Offroad Cluster
+vehicle:
+  make: Jeep
+  model: Wrangler JL
+  years: 2018-2024
+  protocol: Chrysler
+hardware:
+  platform: Arduino Mega 2560
+  alternatives:
+    - platform: Arduino Nano
+      limitation: Max 4 gauges without I2C expansion
+      expansion: Use MCP23017 I2C expanders for 12 gauges
+    - platform: ESP32
+      note: Good alternative with ~30 GPIO pins
+gauges:
+  speedometer:
+    name: Speedometer
+    pid: 010D
+    unit: mph
+    minValue: 0
+    maxValue: 140
+    pins:
+      a1: 30
+      a2: 31
+      b1: 32
+      b2: 33
+    position: 1
+    enabled: true
+  tachometer:
+    name: Tachometer
+    pid: 010C
+    unit: rpm
+    minValue: 0
+    maxValue: 6500
+    pins:
+      a1: 26
+      a2: 27
+      b1: 28
+      b2: 29
+    position: 2
+  coolant_temp:
+    name: Coolant Temp
+    pid: 0105
+    unit: °C
+    minValue: -40
+    maxValue: 130
+    pins:
+      a1: 22
+      a2: 23
+      b1: 24
+      b2: 25
+    position: 3
+  fuel_level:
+    name: Fuel Level
+    pid: 012F
+    unit: '%'
+    minValue: 0
+    maxValue: 100
+    pins:
+      a1: 18
+      a2: 19
+      b1: 20
+      b2: 21
+    position: 4
+obd:
+  rxPin: 4
+  txPin: 5
+  baudRate: 9600
+  timeout: 3000
+stepper:
+  type: X27
+  stepsPerRevolution: 945
+  maxAngle: 315
+  stepDelay: 2100
+  controlMethod: direct
+  speed: 55
+  microstepping: 4
+display:
+  updateInterval: 150
+  smoothMovement: true
+  selfTestOnStartup: true
+  maxGauges: 12
+illumination:
+  enabled: true
+  illuminatorPin: A1
+  rgbPins:
+    red: 53
+    green: 54
+    blue: 55
+  defaultColor:
+    red: 240
+    green: 240
+    blue: 200
+ui:
+  theme: dark
+  gaugeStyle: automotive
+  showValues: true
+  showUnits: true
+  colorScheme:
+    background: '#121212'
+    primary: '#39D98A'
+    secondary: '#2EC4FF'
+    danger: '#ff0000'
+pidDatabase:
+  enabled: true
+  customPIDs: []

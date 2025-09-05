@@ -1,4 +1,4 @@
-version: '1.0'
+version: '1.1'
 description: Minimal GaugeForge Configuration - Basic Setup
 vehicle:
   make: Generic
@@ -48,10 +48,12 @@ obd:
   timeout: 3000
 stepper:
   type: X27
-  stepsPerRevolution: 940
+  stepsPerRevolution: 945
   maxAngle: 315
   stepDelay: 2000
   controlMethod: direct
+  speed: 60
+  microstepping: 4
 display:
   updateInterval: 200
   smoothMovement: true
@@ -62,3 +64,18 @@ illumination:
   notes:
     - Illumination disabled for minimal setup
     - Enable if desired and connect appropriate pins
+
+ui:
+  theme: dark
+  gaugeStyle: automotive
+  showValues: true
+  showUnits: true
+  colorScheme:
+    background: '#1a1a1a'
+    primary: '#00ff41'
+    secondary: '#ff6b00'
+    danger: '#ff0000'
+
+pidDatabase:
+  enabled: true
+  customPIDs: []

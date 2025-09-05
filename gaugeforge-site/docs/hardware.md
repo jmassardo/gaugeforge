@@ -22,11 +22,11 @@ This section describes physical components, wiring, and electrical consideration
 Future: I2C GPIO expanders (MCP23017) for >12 gauges.
 
 ### Stepper Gauges (X27)
-Automotive X27 steppers require 4 coil drive lines. In current prototype they're driven directly (one pin per coil) defined under each `gauges.<id>.pins` as `a1,a2,b1,b2`.
+Automotive X27 steppers require 4 coil drive lines. In the current prototype they're driven directly (one pin per coil) defined under each `gauges.<id>.pins` as `a1,a2,b1,b2` — no external driver required at typical current levels.
 
 Key Parameters:
 - `maxAngle`: 315° typical usable sweep
-- `stepsPerRevolution`: set to real micro‑step count (placeholder `.nan` must be updated)
+- `stepsPerRevolution`: 945 (logical mapping: 315° * 3 steps/°) used for value→angle→step conversion
 - `stepDelay`: microseconds delay between steps (tune smoothness vs speed)
 
 Wiring Tips:
@@ -54,7 +54,8 @@ Wiring Tips:
 - Optionally add ferrite bead on main 5V line
 
 ### Future Hardware Enhancements
-- Integrated PCB with grouped stepper drivers
+- Integrated PCB with grouped stepper / driver abstraction (optional offload)
 - On‑board buck + transient protection
 - Dedicated connectorization (AMP/Tyco automotive mini‑fit)
 - Ambient + internal temp sensing for derating logic
+- MCP23017 / SPI expander integration for >12 gauge scalability

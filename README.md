@@ -1,6 +1,6 @@
 # GaugeForge (formerly Goblin Gauge)
 
-Arduino / MCU driven OBD‑II stepper gauge cluster. Builds a customizable instrument panel using low‑cost X27 automotive stepper motors, a YAML configuration (schema v1.1), and optional desktop GUI for validation.
+Arduino / MCU driven OBD‑II stepper gauge cluster. Builds a customizable instrument panel using low‑cost X27 automotive stepper motors, a YAML configuration (schema v1.1), and a desktop GUI for visual editing + validation (recommended workflow).
 
 > Your dash, your data: standard + enhanced PIDs → normalized values → smooth physical needle motion.
 
@@ -8,11 +8,11 @@ Arduino / MCU driven OBD‑II stepper gauge cluster. Builds a customizable instr
 - Standard SAE Mode 01 PID polling + GM enhanced (Mode 22) examples
 - YAML configuration (per‑gauge: PID, unit, min/max, pins a1/a2/b1/b2, position, enable)
 - Multiple gauge layout archetypes (single, dual orientations, quad segments)
-- X27 stepper support: configurable speed, microstepping, step delay, self‑test sweep
+- X27 stepper support: configurable speed, step delay, (logical) microstepping, self‑test sweep
 - RGB illumination + auto dim input (A0) with default color + theme tokens
-- GUI Editor (Electron) for visual pin assignment, PID selection, validation
+- GUI Editor (Electron) for visual pin assignment, PID selection, validation & export
 - PID database (`pids.yaml`) with formulas & range metadata (extensible)
-- Safety validation: pin conflict, missing PIDs, range sanity, formula structure
+- Robust validation: pin conflicts, unknown PIDs, unrealistic ranges, formula syntax, color value checks
 - Offline operation after deployment (no cloud dependency)
 
 ## What's New (Config v1.1)
@@ -21,6 +21,7 @@ Arduino / MCU driven OBD‑II stepper gauge cluster. Builds a customizable instr
 - Consolidated theme colors under `ui.colorScheme`
 - Expanded enhanced PID examples (boost, IAT2, knock, injector duty/pulse)
 - Completed dual & quad gauge asset set (see site pages)
+- Standardized X27 step count: use `stepsPerRevolution: 945` (1/3° increments across 315° mechanical sweep)
 
 ## Repository Structure
 ```
@@ -69,7 +70,7 @@ gauges:
     enabled: true
 stepper:
   type: X27
-  stepsPerRevolution: 600   # update from placeholder
+  stepsPerRevolution: 945   # X27: 315° * 3 steps/degree = 945 logical steps
   maxAngle: 315
   stepDelay: 2000
   speed: 60
@@ -89,10 +90,25 @@ ui:
 ```
 
 ## GUI Editor Highlights
-- Visual gauge list + pin matrix
-- PID lookup (from `pids.yaml`)
-- Real‑time validation side panel
-- Export / Save As YAML
+The GUI is now the authoritative path for authoring configs (manual edits still supported).
+
+- Visual gauge list (enable/disable, reorder via position)
+- Pin matrix with conflict highlighting
+- PID search + metadata preview (unit, formula, range)
+- Real‑time validation side panel (auto updates on every change)
+- Global section editors (stepper, illumination, ui, obd)
+- Unsaved changes indicator & Save / Save As / Export
+- Example loader (ships with curated `examples/` YAMLs)
+- Color scheme live preview
+
+### Typical GUI Workflow
+1. Launch: `cd gui && npm install && npm start` (first run installs deps)
+2. Load existing `config.yaml` or select an example
+3. Add / edit gauges (PID, range, pins, gaugeType)
+4. Resolve any validation warnings (sidebar turns green when clean)
+5. Adjust global sections (illumination, ui theme, stepper tuning)
+6. Save / Export → commit updated YAML
+7. Flash firmware & test
 
 ## Hardware Notes
 - Mega 2560 recommended for >4 gauges (pin count)
@@ -115,11 +131,12 @@ Formulas use byte placeholders (A,B,C,D). Example boost PID (GM enhanced):
 ```
 
 ## Development Workflow
-- Modify / add PIDs in `pids.yaml`
-- Update gauge definitions in `config.yaml`
-- Run GUI for validation (pin conflicts, unknown PIDs)
-- Build & flash firmware
-- Verify serial output / gauge sweep
+1. Extend `pids.yaml` (or plan future `pidDatabase.customPIDs` overlay)
+2. Open GUI → reload PID list if modified
+3. Edit gauges & globals; clear validation issues
+4. Export / Save YAML
+5. Build & flash firmware
+6. Observe startup sweep & live data
 
 ## Releases & Automation
 See `RELEASES.md` for CI release pipeline (auto tag, firmware + GUI builds, packaged docs).
@@ -132,12 +149,12 @@ See `RELEASES.md` for CI release pipeline (auto tag, firmware + GUI builds, pack
 
 ## Roadmap (Short Term)
 - ESP32 Wi‑Fi config push
-- Derived (virtual) PIDs
-- MCP23017 expander abstraction
-- Logging mode (serial or SD) 
+- Derived (virtual) PIDs (GUI calculated / firmware offloaded)
+- MCP23017 expander abstraction (auto pin allocation UI)
+- Logging mode (serial or SD)
 
 ## License & Branding
 See `gaugeforge-site/docs/licensing.md` & trademark policy in site. Project is source‑available with planned mixed licensing strategy (review before commercial use).
 
 ---
-Questions? Open an issue or start with the Getting Started doc in the site.
+Questions? Open an issue or start with the Getting Started doc in the site. Feedback on GUI UX is especially welcome.

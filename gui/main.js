@@ -613,23 +613,30 @@ function generateCustomArduinoCode(templateCode, config) {
   // Generate pin assignments based on configuration
   if (config.gauges) {
     const gaugeEntries = Object.entries(config.gauges);
-    const enabledGauges = gaugeEntries.filter(([id, gauge]) => gauge.enabled !== false);
-    
-    // Generate the initializeDefaultGauges function replacement
-    const gaugeInitCode = generateGaugeInitialization(enabledGauges);
-    
-    // Replace the existing initializeDefaultGauges function
+    const enabledGauges = gaugeEntries
+      .filter(([id, gauge]) => gauge && gauge.enabled !== false)
+      .map(([id, gauge]) => ({ id, gauge }))
+      .sort((a, b) => {
+        const pa = parseInt(a.gauge.position || 0) || 0;
+        const pb = parseInt(b.gauge.position || 0) || 0;
+        if (pa !== pb) return pa - pb;
+        return a.id.localeCompare(b.id);
+      });
+    const enabledGaugeTuples = enabledGauges.map(item => [item.id, item.gauge]);
+
+    const gaugeInitCode = generateGaugeInitialization(enabledGaugeTuples);
     const functionRegex = /void initializeDefaultGauges\(\) \{[\s\S]*?\n\}/;
     customCode = customCode.replace(functionRegex, gaugeInitCode);
-    
-    // Update activeGauges count
+
     const activeGaugesRegex = /uint8_t activeGauges = \d+;/;
-    customCode = customCode.replace(activeGaugesRegex, `uint8_t activeGauges = ${enabledGauges.length};`);
-    
-    // Update configuration loading function
-    const configLoadCode = generateConfigurationLoader(enabledGauges, config);
+    customCode = customCode.replace(activeGaugesRegex, `uint8_t activeGauges = ${enabledGaugeTuples.length};`);
+
+    const configLoadCode = generateConfigurationLoader(enabledGaugeTuples, config);
     const configFunctionRegex = /void loadConfigurationFromYAML\(\) \{[\s\S]*?\n\}/;
     customCode = customCode.replace(configFunctionRegex, configLoadCode);
+
+    // PID section regeneration
+    customCode = regeneratePidConfigSection(customCode, enabledGaugeTuples, config);
   }
   
   // Update OBD pin assignments if specified
@@ -661,8 +668,53 @@ function generateCustomArduinoCode(templateCode, config) {
       }
     }
   }
+  // Stepper constants
+  if (config.stepper) {
+    if (!isNaN(parseInt(config.stepper.stepsPerRevolution))) {
+      customCode = customCode.replace(/#define X27_STEPS_PER_REVOLUTION \d+/, `#define X27_STEPS_PER_REVOLUTION ${parseInt(config.stepper.stepsPerRevolution)}`);
+    }
+    if (!isNaN(parseInt(config.stepper.maxAngle))) {
+      customCode = customCode.replace(/#define X27_MAX_ANGLE \d+/, `#define X27_MAX_ANGLE ${parseInt(config.stepper.maxAngle)}`);
+    }
+  }
+
+  // Illumination default color update
+  const illum = config.illumination || config.rgb;
+  if (illum && illum.defaultColor) {
+    const r = parseInt(illum.defaultColor.red || 255);
+    const g = parseInt(illum.defaultColor.green || 255);
+    const b = parseInt(illum.defaultColor.blue || 255);
+    customCode = customCode.replace(/\/\/ BEGIN AUTO-ILLUMINATION-DEFAULT[\s\S]*?\/\/ END AUTO-ILLUMINATION-DEFAULT/, `// BEGIN AUTO-ILLUMINATION-DEFAULT\nIlluminationConfig illumination = {${r}, ${g}, ${b}, 0, ${illum.enabled !== false ? 'true' : 'false'}}; // {R,G,B,Brightness,Enabled}\n// END AUTO-ILLUMINATION-DEFAULT`);
+  }
   
   return customCode;
+}
+
+function normalizePidCode(pid) {
+  if (!pid) return '';
+  let p = String(pid).trim().toUpperCase();
+  if (/^[0-9A-F]{3}$/.test(p)) p = '0' + p;
+  if (/^[0-9A-F]{4}$/.test(p) && !p.startsWith('01')) {
+    if (p[0] === '0') p = '01' + p.slice(2);
+  }
+  return p;
+}
+
+function regeneratePidConfigSection(customCode, enabledGaugeTuples, config) {
+  const twoByte = new Set(['010C', '0110']);
+  const lines = [];
+  enabledGaugeTuples.forEach(([id, g], idx) => {
+    const pid = normalizePidCode(g.pid);
+    if (!pid) return;
+    const name = (g.name || id).replace(/"/g, '\\"');
+    const minV = isFinite(g.minValue) ? Number(g.minValue) : 0;
+    const maxV = isFinite(g.maxValue) ? Number(g.maxValue) : (pid === '010C' ? 8000 : 100);
+    const resp = twoByte.has(pid) ? 2 : 1;
+    lines.push(`  {"${pid}", "${name}", ${minV}, ${maxV}, ${resp}, ${idx}}`);
+  });
+  if (!lines.length) return customCode;
+  const block = `// BEGIN AUTO-PID-CONFIG\nPIDConfig pidConfigs[] = {\n${lines.join(',\n')}\n};\nconst int NUM_PIDS = sizeof(pidConfigs) / sizeof(pidConfigs[0]);\n// END AUTO-PID-CONFIG`;
+  return customCode.replace(/\/\/ BEGIN AUTO-PID-CONFIG[\s\S]*?\/\/ END AUTO-PID-CONFIG/, block);
 }
 
 function generateGaugeInitialization(enabledGauges) {

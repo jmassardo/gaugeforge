@@ -1,6 +1,6 @@
 # GaugeForge Website (Jekyll)
 
-A lightweight, performance-themed Jekyll site and theme for GaugeForge.
+Documentation + marketing site for GaugeForge. Content aligns with the Electron GUI (configuration editor) and firmware schema v1.1. Keep color tokens and terminology synchronized with `gui/`.
 
 ## Quick start
 
@@ -38,9 +38,10 @@ bundle exec jekyll build
 
 ### Development conventions
 * Do not commit `_site/` (output). Ensure it stays in `.gitignore`.
-* Keep color tokens in `assets/css/gaugeforge.css` aligned with GUI (`renderer/styles.css`).
+* Keep color tokens in `assets/css/gaugeforge.css` aligned with GUI (`renderer/styles.css`). Consider generating both from a future shared JSON.
 * Prefer utility classes (`.surface`, `.muted`, `.divider`) over ad‑hoc inline styles.
 * Use semantic headings and keep hero copy concise (<160 chars primary sentence for SEO snippet).
+* When schema changes: update docs (`/docs/*`), root `README.md`, GUI form labels, and examples together.
 
 ### Common issues
 | Symptom | Fix |
@@ -68,7 +69,7 @@ Typically built/deployed by GitHub Pages or a CI step:
 - `--gf-success`: `#39D98A`
 - `--gf-border`: `#23252A`
 
-GUI parity: any palette drift should be intentional; update both site + app together when changing core brand colors.
+GUI parity: any palette drift should be intentional; update both site + app together when changing core brand colors. The GUI is source of truth for interactive schema behavior; the site is canonical narrative reference.
 
 ## Licensing intention
 You indicated: source open, but **no third-party selling**. This is *not* OSI “open source.”

@@ -1,10 +1,10 @@
 version: '1.1'
-description: GaugeForge Configuration - X27 Stepper Motor Support
+description: Ford Mustang GaugeForge Configuration - Alternative Pin Layout
 vehicle:
-  make: Chevrolet
-  model: Cobalt
-  years: 2006-2010
-  protocol: GM
+  make: Ford
+  model: Mustang
+  years: 2005-2014
+  protocol: Ford
 hardware:
   platform: Arduino Mega 2560
   alternatives:
@@ -19,99 +19,87 @@ gauges:
     pid: 010D
     unit: mph
     minValue: 0
-    maxValue: 100
+    maxValue: 120
     pins:
-      a1: 8
-      a2: 9
-      b1: 10
-      b2: 11
+      a1: 32
+      a2: 33
+      b1: 34
+      b2: 35
     position:
       x: 25
-      'y': 25
+      y: 25
+    enabled: true
   tachometer:
     name: Tachometer
     pid: 010C
     unit: rpm
     minValue: 0
-    maxValue: 6000
+    maxValue: 7000
     pins:
-      a1: 8
-      a2: 9
-      b1: 10
-      b2: 11
-    position:
-      x: 274
-      'y': 252.5625
-  fuelGauge:
-    name: Fuel Level
-    pid: 012F
-    unit: '%'
-    minValue: 0
-    maxValue: 100
-    pins:
-      a1: 12
-      a2: 13
-      b1: 22
-      b2: 23
+      a1: 36
+      a2: 37
+      b1: 38
+      b2: 39
     position:
       x: 250
-      'y': 25
+      y: 25
   coolantTemp:
     name: Coolant Temperature
     pid: '0105'
-    unit: °F
+    unit: °C
     minValue: -40
-    maxValue: 419
+    maxValue: 215
     pins:
-      a1: 24
-      a2: 25
-      b1: 26
-      b2: 27
+      a1: 40
+      a2: 41
+      b1: 42
+      b2: 43
     position:
       x: 475
-      'y': 25
-  intakeTemp:
-    name: Intake Air Temperature
-    pid: 010F
-    unit: °F
-    minValue: -40
-    maxValue: 419
-    pins:
-      a1: 28
-      a2: 29
-      b1: 30
-      b2: 31
-    position:
-      x: 25
-      'y': 250
+      y: 25
 obd:
-  rxPin: 2
-  txPin: 3
+  rxPin: A0
+  txPin: A1
   baudRate: 9600
   timeout: 3000
 stepper:
   type: X27
-  stepsPerRevolution: 940
+  stepsPerRevolution: 945
   maxAngle: 315
   stepDelay: 2000
   controlMethod: direct
+  speed: 60
+  microstepping: 4
 display:
-  updateInterval: 100
+  updateInterval: 200
   smoothMovement: true
   selfTestOnStartup: true
   maxGauges: 12
 illumination:
   enabled: true
-  illuminatorPin: A0
+  illuminatorPin: A2
   rgbPins:
-    red: 44
-    green: 45
-    blue: 46
+    red: 47
+    green: 48
+    blue: 49
   defaultColor:
     red: 255
-    green: 255
-    blue: 255
+    green: 128
+    blue: 0
   notes:
     - Illumination brightness controlled by ECU 12V signal
     - RGB LEDs dim/brighten based on vehicle lighting
     - Use RGB commands to customize gauge colors
+ui:
+  theme: dark
+  gaugeStyle: automotive
+  showValues: true
+  showUnits: true
+  colorScheme:
+    background: '#1a1a1a'
+    primary: '#FF4D23'
+    secondary: '#ffae00'
+    danger: '#ff0000'
+pidDatabase:
+  enabled: true
+  customPIDs: []

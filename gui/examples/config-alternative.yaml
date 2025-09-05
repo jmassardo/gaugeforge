@@ -63,10 +63,12 @@ obd:
   timeout: 3000
 stepper:
   type: X27
-  stepsPerRevolution: 940
+  stepsPerRevolution: 945
   maxAngle: 315
   stepDelay: 2000
   controlMethod: direct
+  speed: 60
+  microstepping: 4
 display:
   updateInterval: 200
   smoothMovement: true

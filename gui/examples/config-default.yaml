@@ -1,125 +1,180 @@
-version: '1.1'
-description: 'GaugeForge Configuration - Visual Dashboard with Stepper Motors'
-
+version: "1.1"
+description: GaugeForge Configuration - X27 Stepper Motor Support
 vehicle:
-  make: 'Chevrolet'
-  model: 'OBD-II Compatible'
-  years: '1996+'
-  protocol: 'OBD-II'
-
-# Dashboard Configuration
-dashboard:
-  layout: 'dual-split'      # Options: single, dual-split, quad
-  theme: 'automotive'       # Dark theme with realistic gauge appearance
-  gaugeType: '180-degree'   # Semi-circular automotive-style gauges
-  position:
-    x: 100                  # Dashboard X position
-    y: 100                  # Dashboard Y position
-  
-# Hardware Configuration
+  make: Chevrolet
+  model: Cobalt
+  years: 2006-2010
+  protocol: GM
 hardware:
-  platform: 'Arduino Mega 2560'  # Recommended for multiple stepper motors
+  platform: Arduino Mega 2560
   alternatives:
-    - platform: 'Arduino Uno'
-      limitation: 'Limited pins - max 2-3 gauges'
-    - platform: 'ESP32'
-      note: 'Good alternative with more GPIO pins'
-
+    - platform: Arduino Nano
+      limitation: Max 4 gauges without I2C expansion
+      expansion: Use MCP23017 I2C expanders for 12 gauges
+    - platform: ESP32
+      note: Good alternative with ~30 GPIO pins
 gauges:
-  gauge1:
-    name: 'Engine RPM'
-    pid: '010C'
-    unit: 'rpm'
+  speedometer:
+    name: Speedometer
+    gaugeType: single
+    pid: 010D
+    unit: mph
     minValue: 0
-    maxValue: 6000
+    maxValue: 160
     pins:
-      a1: '2'             # Coil A pin 1
-      a2: '3'             # Coil A pin 2
-      b1: '4'             # Coil B pin 1
-      b2: '5'             # Coil B pin 2
-    position: 'primary'
+      a1: 2
+      a2: 3
+      b1: 4
+      b2: 5
+    position: 1
     enabled: true
-    
-  gauge2:
-    name: 'Vehicle Speed'
-    pid: '010D'
-    unit: 'mph'
+  tachometer:
+    name: Tachometer
+    gaugeType: dual-top
+    pid: 010C
+    unit: rpm
     minValue: 0
+    maxValue: 8000
+    pins:
+      a1: 6
+      a2: 7
+      b1: 8
+      b2: 9
+    position: 2
+  coolant_temp:
+    name: Coolant Temp
+    gaugeType: dual-right
+  pid: 0105
+    unit: °C
+    minValue: -40
     maxValue: 120
     pins:
-      a1: '6'
-      a2: '7'
-      b1: '8'
-      b2: '9'
-    position: 'secondary'
+      a1: 10
+      a2: 11
+      b1: 12
+      b2: 13
+    position: 4
     enabled: true
-    
-  gauge3:
-    name: 'Coolant Temperature'
-    pid: '0105'
-    unit: '°C'
-    minValue: -40
-    maxValue: 215
+  map:
+    name: MAP (Abs)
+    gaugeType: single
+    pid: 010B
+    unit: kPa
+    minValue: 0
+    maxValue: 255
     pins:
-      a1: '10'
-      a2: '11'
-      b1: '12'
-      b2: '13'
-    position: 'tertiary'
-    enabled: false
-    
-  gauge4:
-    name: 'Fuel Level'
-    pid: '012F'
-    unit: '%'
+      a1: 14
+      a2: 15
+      b1: 16
+      b2: 17
+    position: 7
+  throttle:
+    name: Throttle Position
+    gaugeType: single
+  pid: 0111
+    unit: "%"
     minValue: 0
     maxValue: 100
     pins:
-      a1: 'A0'
-      a2: 'A1'
-      b1: 'A2'
-      b2: 'A3'
-    position: 'quaternary'
-    enabled: false
-
+      a1: 18
+      a2: 19
+      b1: 20
+      b2: 21
+    position: 5
+  maf:
+    name: MAF Airflow
+    gaugeType: single
+  pid: 0110
+    unit: g/s
+    minValue: 0
+    maxValue: 400
+    pins:
+      a1: 22
+      a2: 23
+      b1: 24
+      b2: 25
+    position: 6
+  fuel_level:
+    name: Fuel Level
+    gaugeType: quad-top-left
+    pid: 012F
+    unit: "%"
+    minValue: 0
+    maxValue: 100
+    pins:
+      a1: 26
+      a2: 27
+      b1: 28
+      b2: 29
+    position: 3
+  gauge1:
+    name: Boost Pressure
+    pid: "221160"
+    unit: kPa
+    minValue: 0
+    maxValue: 255
+    enabled: true
+    position: 8
+    gaugeType: dual-top
+    pins:
+      a1: 30
+      a2: 31
+      b1: 32
+      b2: 33
 obd:
-  port: 'auto'              # Auto-detect OBD port
-  baudRate: 38400           # Standard OBD-II baud rate
-  protocol: 'auto'          # Auto-detect protocol
-  timeout: 3000             # Response timeout in milliseconds
-
+  rxPin: 2
+  txPin: 3
+  baudRate: 9600
+  timeout: 3000
 stepper:
-  type: 'Direct Drive'      # Direct Arduino control (no drivers)
-  stepsPerRevolution: 200   # Standard stepper motor steps
-  controlMethod: '4-wire'   # 4-wire bipolar stepper control
-  stepDelay: 2000           # Microseconds between steps
-  maxSpeed: 500             # Maximum steps per second for direct drive
-  acceleration: 200         # Steps per second squared
-  
+  type: X27
+  stepsPerRevolution: 945
+  maxAngle: 315
+  stepDelay: 2000
+  controlMethod: direct
+  speed: 60
+  microstepping: 4
 display:
-  updateInterval: 250       # Milliseconds between gauge updates
-  smoothMovement: true      # Enable smooth gauge needle movement
-  animations: true          # Enable startup animations
-  
-# Visual Dashboard Settings
+  updateInterval: 100
+  smoothMovement: true
+  selfTestOnStartup: true
+  maxGauges: 12
+illumination:
+  enabled: true
+  illuminatorPin: A0
+  rgbPins:
+    red: 44
+    green: 45
+    blue: 46
+  defaultColor:
+    red: 255
+    green: 255
+    blue: 255
+  notes:
+    - Illumination brightness controlled by ECU 12V signal
+    - RGB LEDs dim/brighten based on vehicle lighting
+    - Use RGB commands to customize gauge colors
+dashboard:
+  layout: dual-split
+  theme: automotive
+  gaugeType: 180-degree
+  position:
+    x: 100
+    "y": 100
 ui:
-  theme: 'dark'
-  gaugeStyle: 'automotive'
-  showValues: true          # Display numeric values on gauges
-  showUnits: true           # Display units on gauges
+  theme: dark
+  gaugeStyle: automotive
+  showValues: true
+  showUnits: true
   colorScheme:
-    background: '#1a1a1a'
-    primary: '#00ff41'      # Green needles
-    secondary: '#ff6b00'    # Orange warning zones
-    danger: '#ff0000'       # Red danger zones
-
-# PID Database Integration
+    background: "#1a1a1a"
+    primary: "#00ff41"
+    secondary: "#ff6b00"
+    danger: "#ff0000"
+settings:
+  autoSave: true
+  validateOnSave: true
+  showTooltips: true
 pidDatabase:
   enabled: true
-  customPIDs: []            # Add custom PIDs here if needed
-
-# Application Settings
-settings:
-  autoSave: true            # Auto-save configuration changes
-  validateOnSave: true      # Validate configuration before saving
-  showTooltips: true        # Show help tooltips in the UI
+  customPIDs: []

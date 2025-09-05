@@ -4,14 +4,14 @@ title: Overview
 permalink: /docs/overview/
 ---
 
-**GaugeForge** is an OBD‑II based electronic gauge system. It supports customizable gauge configurations and layouts, and can map manufacturer‑specific PIDs where available.
+**GaugeForge** is an OBD‑II based electronic gauge system. It supports customizable gauge configurations and layouts, and can map manufacturer‑specific PIDs where available. The desktop GUI is the recommended path to author and validate configuration files.
 
 > *Custom OBD‑II + Stepper Gauge Cluster — Your Dash, Your Way.*
 
 GaugeForge lets you build a modern, flexible, mostly‑open instrument cluster around inexpensive X27 style automotive stepper motors, an Arduino (or similar MCU), and a simple YAML configuration. A companion desktop GUI helps you author and validate configs with zero coding.
 
 ### Core Capabilities
-- Multi‑gauge layouts (single / dual (top\|bottom\|left\|right) / quad positional variants)
+- Multi‑gauge layouts (single / dual (top|bottom|left|right) / quad positional variants)
 - Standard SAE Mode 01 PID support out of the box
 - Enhanced / manufacturer (Mode 22) PID mapping (GM examples included)
 - YAML driven configuration (versioned schema) + GUI editor with validation
@@ -42,13 +42,13 @@ GaugeForge lets you build a modern, flexible, mostly‑open instrument cluster a
 | `docs/` | Site documentation (you are here) |
 
 ### High Level Architecture
-1. GUI produces / edits `config.yaml` & optionally `pids.yaml`.
-2. Firmware parses configuration (compile‑time or via embedded resource / serial flash workflow – current prototype expects compile‑time inclusion or flashed content).
-3. Runtime loop requests OBD‑II PIDs, applies formulas, normalizes to gauge angle, drives steppers.
-4. Illumination task modulates RGB / brightness based on sensed input.
+1. GUI produces / edits `config.yaml` & (future) inline custom PIDs overlay.
+2. Firmware parses configuration (current prototype expects compile‑time inclusion; future dynamic load roadmap).
+3. Runtime loop requests OBD‑II PIDs, applies formulas, normalizes to gauge angle, maps to logical steps (0..`stepsPerRevolution`) then to coil sequencing.
+4. Illumination task modulates RGB / brightness based on sensed input (A0).
 
 ### Data Flow (Simplified)
-OBD Adapter -> UART -> MCU PID Decode -> Normalization (min/max) -> Step Mapping -> Stepper Driver Pins -> Mechanical Needle.
+OBD Adapter → UART → MCU PID Decode → Normalization (min/max) → Logical Step Mapping (0..945) → Coil Sequencing → Mechanical Needle.
 
 ### Next Planned Items (Roadmap Glimpse)
 - Optional SPI/I2C expander abstraction (MCP23017) auto‑pin allocation
