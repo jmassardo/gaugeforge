@@ -25,7 +25,7 @@ collections:
     permalink: /docs/:path/
 defaults:
   - scope: {path: "", type: "docs"}
-    values: {layout: doc}
+    values: {layout: docs}
 
 # Build settings
 exclude:
