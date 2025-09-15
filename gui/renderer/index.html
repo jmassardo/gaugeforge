@@ -99,20 +99,131 @@
                         <button id="import-pids" class="btn btn-secondary">Import PIDs</button>
                         <button id="export-pids" class="btn btn-secondary">Export PIDs</button>
                         <div class="search-filter">
-                            <input type="text" id="pid-search" placeholder="Search PIDs by code or name..." class="search-input">
+                            <input type="text" id="pid-search" placeholder="Search PIDs by code, name, or description..." class="search-input">
+                            <button id="clear-filters" class="btn btn-secondary btn-small">Clear All Filters</button>
                         </div>
                     </div>
                     <div class="table-container">
-                        <table id="pid-table" class="data-table">
+                        <table id="pid-table" class="data-table sortable-table">
                             <thead>
                                 <tr>
-                                    <th>PID Code</th>
-                                    <th>Name</th>
-                                    <th>Description</th>
-                                    <th>Unit</th>
-                                    <th>Min Value</th>
-                                    <th>Max Value</th>
-                                    <th>Update Rate</th>
+                                    <th class="filterable sortable" data-column="code">
+                                        <div class="header-content">
+                                            <span class="header-text">PID Code</span>
+                                            <div class="header-controls">
+                                                <button class="sort-btn sort-asc" data-direction="asc" title="Sort ascending">▲</button>
+                                                <button class="sort-btn sort-desc" data-direction="desc" title="Sort descending">▼</button>
+                                                <button class="filter-btn" title="Filter">🔽</button>
+                                            </div>
+                                        </div>
+                                        <div class="column-filter" data-column="code">
+                                            <input type="text" class="filter-input" placeholder="Filter PID codes...">
+                                        </div>
+                                    </th>
+                                    <th class="filterable sortable" data-column="name">
+                                        <div class="header-content">
+                                            <span class="header-text">Name</span>
+                                            <div class="header-controls">
+                                                <button class="sort-btn sort-asc" data-direction="asc" title="Sort ascending">▲</button>
+                                                <button class="sort-btn sort-desc" data-direction="desc" title="Sort descending">▼</button>
+                                                <button class="filter-btn" title="Filter">🔽</button>
+                                            </div>
+                                        </div>
+                                        <div class="column-filter" data-column="name">
+                                            <input type="text" class="filter-input" placeholder="Filter names...">
+                                        </div>
+                                    </th>
+                                    <th class="filterable sortable" data-column="description">
+                                        <div class="header-content">
+                                            <span class="header-text">Description</span>
+                                            <div class="header-controls">
+                                                <button class="sort-btn sort-asc" data-direction="asc" title="Sort ascending">▲</button>
+                                                <button class="sort-btn sort-desc" data-direction="desc" title="Sort descending">▼</button>
+                                                <button class="filter-btn" title="Filter">🔽</button>
+                                            </div>
+                                        </div>
+                                        <div class="column-filter" data-column="description">
+                                            <input type="text" class="filter-input" placeholder="Filter descriptions...">
+                                        </div>
+                                    </th>
+                                    <th class="filterable sortable" data-column="manufacturer">
+                                        <div class="header-content">
+                                            <span class="header-text">Manufacturer</span>
+                                            <div class="header-controls">
+                                                <button class="sort-btn sort-asc" data-direction="asc" title="Sort ascending">▲</button>
+                                                <button class="sort-btn sort-desc" data-direction="desc" title="Sort descending">▼</button>
+                                                <button class="filter-btn" title="Filter">🔽</button>
+                                            </div>
+                                        </div>
+                                        <div class="column-filter" data-column="manufacturer">
+                                            <select class="filter-select">
+                                                <option value="">All Manufacturers</option>
+                                                <option value="Universal">Universal</option>
+                                                <option value="GM">GM</option>
+                                                <option value="Ford">Ford</option>
+                                                <option value="Dodge">Dodge</option>
+                                                <option value="Honda">Honda</option>
+                                                <option value="Nissan">Nissan</option>
+                                                <option value="Toyota">Toyota</option>
+                                                <option value="BMW">BMW</option>
+                                                <option value="Mercedes">Mercedes</option>
+                                                <option value="Subaru">Subaru</option>
+                                                <option value="Volkswagen">Volkswagen</option>
+                                                <option value="Hyundai">Hyundai</option>
+                                                <option value="Mazda">Mazda</option>
+                                                <option value="Mitsubishi">Mitsubishi</option>
+                                            </select>
+                                        </div>
+                                    </th>
+                                    <th class="filterable sortable" data-column="unit">
+                                        <div class="header-content">
+                                            <span class="header-text">Unit</span>
+                                            <div class="header-controls">
+                                                <button class="sort-btn sort-asc" data-direction="asc" title="Sort ascending">▲</button>
+                                                <button class="sort-btn sort-desc" data-direction="desc" title="Sort descending">▼</button>
+                                                <button class="filter-btn" title="Filter">🔽</button>
+                                            </div>
+                                        </div>
+                                        <div class="column-filter" data-column="unit">
+                                            <input type="text" class="filter-input" placeholder="Filter units...">
+                                        </div>
+                                    </th>
+                                    <th class="sortable" data-column="minValue">
+                                        <div class="header-content">
+                                            <span class="header-text">Min Value</span>
+                                            <div class="header-controls">
+                                                <button class="sort-btn sort-asc" data-direction="asc" title="Sort ascending">▲</button>
+                                                <button class="sort-btn sort-desc" data-direction="desc" title="Sort descending">▼</button>
+                                            </div>
+                                        </div>
+                                    </th>
+                                    <th class="sortable" data-column="maxValue">
+                                        <div class="header-content">
+                                            <span class="header-text">Max Value</span>
+                                            <div class="header-controls">
+                                                <button class="sort-btn sort-asc" data-direction="asc" title="Sort ascending">▲</button>
+                                                <button class="sort-btn sort-desc" data-direction="desc" title="Sort descending">▼</button>
+                                            </div>
+                                        </div>
+                                    </th>
+                                    <th class="filterable sortable" data-column="updateRate">
+                                        <div class="header-content">
+                                            <span class="header-text">Update Rate</span>
+                                            <div class="header-controls">
+                                                <button class="sort-btn sort-asc" data-direction="asc" title="Sort ascending">▲</button>
+                                                <button class="sort-btn sort-desc" data-direction="desc" title="Sort descending">▼</button>
+                                                <button class="filter-btn" title="Filter">🔽</button>
+                                            </div>
+                                        </div>
+                                        <div class="column-filter" data-column="updateRate">
+                                            <select class="filter-select">
+                                                <option value="">All Update Rates</option>
+                                                <option value="fast">Fast</option>
+                                                <option value="medium">Medium</option>
+                                                <option value="slow">Slow</option>
+                                            </select>
+                                        </div>
+                                    </th>
                                     <th>Actions</th>
                                 </tr>
                             </thead>
@@ -380,9 +491,31 @@
                     </div>
                     <div class="form-row">
                         <div class="form-group">
+                            <label for="pid-manufacturer">Manufacturer:</label>
+                            <select id="pid-manufacturer" required>
+                                <option value="Universal">Universal</option>
+                                <option value="GM">GM</option>
+                                <option value="Ford">Ford</option>
+                                <option value="Dodge">Dodge</option>
+                                <option value="Honda">Honda</option>
+                                <option value="Nissan">Nissan</option>
+                                <option value="Toyota">Toyota</option>
+                                <option value="Hyundai">Hyundai</option>
+                                <option value="BMW">BMW</option>
+                                <option value="Mercedes">Mercedes</option>
+                                <option value="Audi">Audi</option>
+                                <option value="Volkswagen">Volkswagen</option>
+                                <option value="Mazda">Mazda</option>
+                                <option value="Subaru">Subaru</option>
+                                <option value="Mitsubishi">Mitsubishi</option>
+                                <option value="Kia">Kia</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
                             <label for="pid-unit">Unit:</label>
                             <input type="text" id="pid-unit" placeholder="e.g., rpm, km/h, %" required>
                         </div>
+                    </div>
                         <div class="form-group">
                             <label for="pid-formula">Formula:</label>
                             <input type="text" id="pid-formula" placeholder="e.g., ((A*256)+B)/4" required>

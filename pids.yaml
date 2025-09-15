@@ -1,9 +1,10 @@
-version: '1.0'
-description: GM OBD-II PID Database for 2007 Chevrolet Cobalt SS 2.0L LSJ Supercharged
+version: '1.1'
+description: Multi-Manufacturer OBD-II PID Database
 pids:
   010C:
     name: Engine RPM
     description: Engine speed in revolutions per minute
+    manufacturer: Universal
     unit: rpm
     formula: ((A*256)+B)/4
     minValue: 0
@@ -14,6 +15,7 @@ pids:
   010D:
     name: Vehicle Speed
     description: Vehicle speed from VSS
+    manufacturer: Universal
     unit: km/h
     formula: A
     minValue: 0
@@ -24,6 +26,7 @@ pids:
   0105:
     name: Coolant Temperature
     description: Engine coolant temperature
+    manufacturer: Universal
     unit: °C
     formula: A-40
     minValue: -40
@@ -34,6 +37,7 @@ pids:
   010F:
     name: Intake Air Temperature
     description: Intake air temperature pre-supercharger
+    manufacturer: Universal
     unit: °C
     formula: A-40
     minValue: -40
@@ -44,6 +48,7 @@ pids:
   0110:
     name: MAF Airflow
     description: Mass Air Flow sensor rate
+    manufacturer: Universal
     unit: g/s
     formula: ((A*256)+B)/100
     minValue: 0
@@ -54,6 +59,7 @@ pids:
   0111:
     name: Throttle Position
     description: Throttle plate opening
+    manufacturer: Universal
     unit: "%"
     formula: (A*100)/255
     minValue: 0
@@ -64,6 +70,7 @@ pids:
   012F:
     name: Fuel Level
     description: Fuel tank level input
+    manufacturer: Universal
     unit: "%"
     formula: (A*100)/255
     minValue: 0
@@ -75,6 +82,7 @@ pids:
   221160:
     name: Boost Pressure
     description: Manifold Absolute Pressure (post-supercharger, pre-throttle)
+    manufacturer: GM
     unit: kPa
     formula: ((A*256)+B)/10
     minValue: 0
@@ -85,6 +93,7 @@ pids:
   22114D:
     name: Intake Air Temperature 2
     description: Charge air temp after intercooler
+    manufacturer: GM
     unit: °C
     formula: A-40
     minValue: -40
@@ -95,6 +104,7 @@ pids:
   22113B:
     name: Knock Retard
     description: Degrees of ignition timing pulled due to knock
+    manufacturer: GM
     unit: °
     formula: A*0.35
     minValue: 0
@@ -105,6 +115,7 @@ pids:
   221118:
     name: Ignition Advance
     description: Spark advance timing
+    manufacturer: GM
     unit: °
     formula: A*0.5-64
     minValue: -64
@@ -115,6 +126,7 @@ pids:
   22122C:
     name: Injector Pulse Width
     description: Injector pulse width in milliseconds
+    manufacturer: GM
     unit: ms
     formula: ((A*256)+B)/1000
     minValue: 0
@@ -125,6 +137,7 @@ pids:
   22122D:
     name: Injector Duty Cycle
     description: Percentage of time injectors are open
+    manufacturer: GM
     unit: "%"
     formula: (A*100)/255
     minValue: 0
@@ -132,12 +145,1796 @@ pids:
     responseBytes: 1
     updateRate: fast
 
+  221234:
+    name: Transmission Fluid Temperature
+    description: Automatic transmission fluid temperature
+    manufacturer: GM
+    unit: °C
+    formula: A-40
+    minValue: -40
+    maxValue: 215
+    responseBytes: 1
+    updateRate: medium
+
+  221235:
+    name: Torque Converter Clutch
+    description: Torque converter clutch status
+    manufacturer: GM
+    unit: "%"
+    formula: (A*100)/255
+    minValue: 0
+    maxValue: 100
+    responseBytes: 1
+    updateRate: medium
+
+  221236:
+    name: Fuel Rail Pressure High
+    description: High pressure fuel rail pressure (direct injection)
+    manufacturer: GM
+    unit: kPa
+    formula: ((A*256)+B)*10
+    minValue: 0
+    maxValue: 655350
+    responseBytes: 2
+    updateRate: medium
+
+  221237:
+    name: Wastegate Position
+    description: Turbo wastegate position
+    manufacturer: GM
+    unit: "%"
+    formula: (A*100)/255
+    minValue: 0
+    maxValue: 100
+    responseBytes: 1
+    updateRate: fast
+
+  221238:
+    name: Intercooler Temperature
+    description: Air-to-air intercooler temperature
+    manufacturer: GM
+    unit: °C
+    formula: A-40
+    minValue: -40
+    maxValue: 215
+    responseBytes: 1
+    updateRate: medium
+
+  221239:
+    name: Oil Pressure
+    description: Engine oil pressure
+    manufacturer: GM
+    unit: kPa
+    formula: A*4
+    minValue: 0
+    maxValue: 1020
+    responseBytes: 1
+    updateRate: medium
+
+  0104:
+    name: Engine Load
+    description: Calculated engine load value
+    manufacturer: Universal
+    unit: "%"
+    formula: (A*100)/255
+    minValue: 0
+    maxValue: 100
+    responseBytes: 1
+    updateRate: fast
+
+  0106:
+    name: Short Term Fuel Trim Bank 1
+    description: Short term fuel trim - Bank 1
+    manufacturer: Universal
+    unit: "%"
+    formula: (A-128)*100/128
+    minValue: -100
+    maxValue: 99.2
+    responseBytes: 1
+    updateRate: medium
+
+  0107:
+    name: Long Term Fuel Trim Bank 1
+    description: Long term fuel trim - Bank 1
+    manufacturer: Universal
+    unit: "%"
+    formula: (A-128)*100/128
+    minValue: -100
+    maxValue: 99.2
+    responseBytes: 1
+    updateRate: medium
+
+  0108:
+    name: Short Term Fuel Trim Bank 2
+    description: Short term fuel trim - Bank 2
+    manufacturer: Universal
+    unit: "%"
+    formula: (A-128)*100/128
+    minValue: -100
+    maxValue: 99.2
+    responseBytes: 1
+    updateRate: medium
+
+  0109:
+    name: Long Term Fuel Trim Bank 2
+    description: Long term fuel trim - Bank 2
+    manufacturer: Universal
+    unit: "%"
+    formula: (A-128)*100/128
+    minValue: -100
+    maxValue: 99.2
+    responseBytes: 1
+    updateRate: medium
+
+  010A:
+    name: Fuel Pressure
+    description: Fuel pressure (gauge)
+    manufacturer: Universal
+    unit: kPa
+    formula: A*3
+    minValue: 0
+    maxValue: 765
+    responseBytes: 1
+    updateRate: medium
+
+  010B:
+    name: Intake Manifold Pressure
+    description: Intake manifold absolute pressure
+    manufacturer: Universal
+    unit: kPa
+    formula: A
+    minValue: 0
+    maxValue: 255
+    responseBytes: 1
+    updateRate: fast
+
+  010E:
+    name: Timing Advance
+    description: Timing advance (cylinder #1)
+    manufacturer: Universal
+    unit: °
+    formula: (A-128)/2
+    minValue: -64
+    maxValue: 63.5
+    responseBytes: 1
+    updateRate: fast
+
+  0113:
+    name: O2 Sensor B1S1
+    description: O2 sensors present (in 2 banks)
+    manufacturer: Universal
+    unit: V
+    formula: A/200
+    minValue: 0
+    maxValue: 1.275
+    responseBytes: 1
+    updateRate: medium
+
+  0114:
+    name: O2 Sensor B1S2
+    description: Oxygen sensor Bank 1 - Sensor 2
+    manufacturer: Universal
+    unit: V
+    formula: A/200
+    minValue: 0
+    maxValue: 1.275
+    responseBytes: 1
+    updateRate: medium
+
+  0115:
+    name: O2 Sensor B1S3
+    description: Oxygen sensor Bank 1 - Sensor 3
+    manufacturer: Universal
+    unit: V
+    formula: A/200
+    minValue: 0
+    maxValue: 1.275
+    responseBytes: 1
+    updateRate: medium
+
+  0116:
+    name: O2 Sensor B1S4
+    description: Oxygen sensor Bank 1 - Sensor 4
+    manufacturer: Universal
+    unit: V
+    formula: A/200
+    minValue: 0
+    maxValue: 1.275
+    responseBytes: 1
+    updateRate: medium
+
+  0117:
+    name: O2 Sensor B2S1
+    description: Oxygen sensor Bank 2 - Sensor 1
+    manufacturer: Universal
+    unit: V
+    formula: A/200
+    minValue: 0
+    maxValue: 1.275
+    responseBytes: 1
+    updateRate: medium
+
+  0118:
+    name: O2 Sensor B2S2
+    description: Oxygen sensor Bank 2 - Sensor 2
+    manufacturer: Universal
+    unit: V
+    formula: A/200
+    minValue: 0
+    maxValue: 1.275
+    responseBytes: 1
+    updateRate: medium
+
+  0119:
+    name: O2 Sensor B2S3
+    description: Oxygen sensor Bank 2 - Sensor 3
+    manufacturer: Universal
+    unit: V
+    formula: A/200
+    minValue: 0
+    maxValue: 1.275
+    responseBytes: 1
+    updateRate: medium
+
+  011A:
+    name: O2 Sensor B2S4
+    description: Oxygen sensor Bank 2 - Sensor 4
+    manufacturer: Universal
+    unit: V
+    formula: A/200
+    minValue: 0
+    maxValue: 1.275
+    responseBytes: 1
+    updateRate: medium
+
+  011C:
+    name: OBD Standard
+    description: OBD standards this vehicle conforms to
+    manufacturer: Universal
+    unit: ""
+    formula: A
+    minValue: 0
+    maxValue: 255
+    responseBytes: 1
+    updateRate: slow
+
+  011E:
+    name: Auxiliary Input Status
+    description: Auxiliary input status (power take off)
+    manufacturer: Universal
+    unit: ""
+    formula: A
+    minValue: 0
+    maxValue: 1
+    responseBytes: 1
+    updateRate: slow
+
+  011F:
+    name: Runtime Since Start
+    description: Run time since engine start
+    manufacturer: Universal
+    unit: sec
+    formula: (A*256)+B
+    minValue: 0
+    maxValue: 65535
+    responseBytes: 2
+    updateRate: slow
+
+  0121:
+    name: Distance With MIL
+    description: Distance traveled with MIL on
+    manufacturer: Universal
+    unit: km
+    formula: (A*256)+B
+    minValue: 0
+    maxValue: 65535
+    responseBytes: 2
+    updateRate: slow
+
+  0122:
+    name: Fuel Rail Pressure
+    description: Fuel rail pressure (relative to manifold vacuum)
+    manufacturer: Universal
+    unit: kPa
+    formula: ((A*256)+B)*0.079
+    minValue: 0
+    maxValue: 5177
+    responseBytes: 2
+    updateRate: medium
+
+  0123:
+    name: Fuel Rail Pressure Absolute
+    description: Fuel rail absolute pressure
+    manufacturer: Universal
+    unit: kPa
+    formula: ((A*256)+B)*10
+    minValue: 0
+    maxValue: 655350
+    responseBytes: 2
+    updateRate: medium
+
+  0124:
+    name: O2 Sensor B1S1 Wide
+    description: Oxygen sensor Bank 1 Sensor 1 (wide range)
+    manufacturer: Universal
+    unit: ratio
+    formula: ((A*256)+B)/32768
+    minValue: 0
+    maxValue: 2
+    responseBytes: 2
+    updateRate: medium
+
+  0125:
+    name: O2 Sensor B1S2 Wide
+    description: Oxygen sensor Bank 1 Sensor 2 (wide range)
+    manufacturer: Universal
+    unit: ratio
+    formula: ((A*256)+B)/32768
+    minValue: 0
+    maxValue: 2
+    responseBytes: 2
+    updateRate: medium
+
+  0126:
+    name: O2 Sensor B1S3 Wide
+    description: Oxygen sensor Bank 1 Sensor 3 (wide range)
+    manufacturer: Universal
+    unit: ratio
+    formula: ((A*256)+B)/32768
+    minValue: 0
+    maxValue: 2
+    responseBytes: 2
+    updateRate: medium
+
+  0127:
+    name: O2 Sensor B1S4 Wide
+    description: Oxygen sensor Bank 1 Sensor 4 (wide range)
+    manufacturer: Universal
+    unit: ratio
+    formula: ((A*256)+B)/32768
+    minValue: 0
+    maxValue: 2
+    responseBytes: 2
+    updateRate: medium
+
+  0128:
+    name: O2 Sensor B2S1 Wide
+    description: Oxygen sensor Bank 2 Sensor 1 (wide range)
+    manufacturer: Universal
+    unit: ratio
+    formula: ((A*256)+B)/32768
+    minValue: 0
+    maxValue: 2
+    responseBytes: 2
+    updateRate: medium
+
+  0129:
+    name: O2 Sensor B2S2 Wide
+    description: Oxygen sensor Bank 2 Sensor 2 (wide range)
+    manufacturer: Universal
+    unit: ratio
+    formula: ((A*256)+B)/32768
+    minValue: 0
+    maxValue: 2
+    responseBytes: 2
+    updateRate: medium
+
+  012A:
+    name: O2 Sensor B2S3 Wide
+    description: Oxygen sensor Bank 2 Sensor 3 (wide range)
+    manufacturer: Universal
+    unit: ratio
+    formula: ((A*256)+B)/32768
+    minValue: 0
+    maxValue: 2
+    responseBytes: 2
+    updateRate: medium
+
+  012B:
+    name: O2 Sensor B2S4 Wide
+    description: Oxygen sensor Bank 2 Sensor 4 (wide range)
+    manufacturer: Universal
+    unit: ratio
+    formula: ((A*256)+B)/32768
+    minValue: 0
+    maxValue: 2
+    responseBytes: 2
+    updateRate: medium
+
+  012C:
+    name: Commanded EGR
+    description: Commanded EGR
+    manufacturer: Universal
+    unit: "%"
+    formula: (A*100)/255
+    minValue: 0
+    maxValue: 100
+    responseBytes: 1
+    updateRate: medium
+
+  012D:
+    name: EGR Error
+    description: EGR Error
+    manufacturer: Universal
+    unit: "%"
+    formula: (A-128)*100/128
+    minValue: -100
+    maxValue: 99.2
+    responseBytes: 1
+    updateRate: medium
+
+  012E:
+    name: Commanded Evap Purge
+    description: Commanded evaporative purge
+    manufacturer: Universal
+    unit: "%"
+    formula: (A*100)/255
+    minValue: 0
+    maxValue: 100
+    responseBytes: 1
+    updateRate: medium
+
+  0130:
+    name: Warm-ups Since Clear
+    description: Warm-ups since codes cleared
+    manufacturer: Universal
+    unit: count
+    formula: A
+    minValue: 0
+    maxValue: 255
+    responseBytes: 1
+    updateRate: slow
+
+  0131:
+    name: Distance Since Clear
+    description: Distance traveled since codes cleared
+    manufacturer: Universal
+    unit: km
+    formula: (A*256)+B
+    minValue: 0
+    maxValue: 65535
+    responseBytes: 2
+    updateRate: slow
+
+  0132:
+    name: Evap Vapor Pressure
+    description: Evap system vapor pressure
+    manufacturer: Universal
+    unit: Pa
+    formula: ((A*256)+B)/4
+    minValue: -8192
+    maxValue: 8191.75
+    responseBytes: 2
+    updateRate: medium
+
+  0133:
+    name: Atmospheric Pressure
+    description: Absolute barometric pressure
+    manufacturer: Universal
+    unit: kPa
+    formula: A
+    minValue: 0
+    maxValue: 255
+    responseBytes: 1
+    updateRate: slow
+
+  0134:
+    name: O2 Sensor B1S1 Current
+    description: O2 sensor Bank 1 Sensor 1 current
+    manufacturer: Universal
+    unit: mA
+    formula: ((A*256)+B)/256-128
+    minValue: -128
+    maxValue: 127.996
+    responseBytes: 2
+    updateRate: medium
+
+  0135:
+    name: O2 Sensor B1S2 Current
+    description: O2 sensor Bank 1 Sensor 2 current
+    manufacturer: Universal
+    unit: mA
+    formula: ((A*256)+B)/256-128
+    minValue: -128
+    maxValue: 127.996
+    responseBytes: 2
+    updateRate: medium
+
+  0136:
+    name: O2 Sensor B1S3 Current
+    description: O2 sensor Bank 1 Sensor 3 current
+    manufacturer: Universal
+    unit: mA
+    formula: ((A*256)+B)/256-128
+    minValue: -128
+    maxValue: 127.996
+    responseBytes: 2
+    updateRate: medium
+
+  0137:
+    name: O2 Sensor B1S4 Current
+    description: O2 sensor Bank 1 Sensor 4 current
+    manufacturer: Universal
+    unit: mA
+    formula: ((A*256)+B)/256-128
+    minValue: -128
+    maxValue: 127.996
+    responseBytes: 2
+    updateRate: medium
+
+  0138:
+    name: O2 Sensor B2S1 Current
+    description: O2 sensor Bank 2 Sensor 1 current
+    manufacturer: Universal
+    unit: mA
+    formula: ((A*256)+B)/256-128
+    minValue: -128
+    maxValue: 127.996
+    responseBytes: 2
+    updateRate: medium
+
+  0139:
+    name: O2 Sensor B2S2 Current
+    description: O2 sensor Bank 2 Sensor 2 current
+    manufacturer: Universal
+    unit: mA
+    formula: ((A*256)+B)/256-128
+    minValue: -128
+    maxValue: 127.996
+    responseBytes: 2
+    updateRate: medium
+
+  013A:
+    name: O2 Sensor B2S3 Current
+    description: O2 sensor Bank 2 Sensor 3 current
+    manufacturer: Universal
+    unit: mA
+    formula: ((A*256)+B)/256-128
+    minValue: -128
+    maxValue: 127.996
+    responseBytes: 2
+    updateRate: medium
+
+  013B:
+    name: O2 Sensor B2S4 Current
+    description: O2 sensor Bank 2 Sensor 4 current
+    manufacturer: Universal
+    unit: mA
+    formula: ((A*256)+B)/256-128
+    minValue: -128
+    maxValue: 127.996
+    responseBytes: 2
+    updateRate: medium
+
+  013C:
+    name: Catalyst Temp B1S1
+    description: Catalyst temperature Bank 1 Sensor 1
+    manufacturer: Universal
+    unit: °C
+    formula: ((A*256)+B)/10-40
+    minValue: -40
+    maxValue: 6513.5
+    responseBytes: 2
+    updateRate: medium
+
+  013D:
+    name: Catalyst Temp B2S1
+    description: Catalyst temperature Bank 2 Sensor 1
+    manufacturer: Universal
+    unit: °C
+    formula: ((A*256)+B)/10-40
+    minValue: -40
+    maxValue: 6513.5
+    responseBytes: 2
+    updateRate: medium
+
+  013E:
+    name: Catalyst Temp B1S2
+    description: Catalyst temperature Bank 1 Sensor 2
+    manufacturer: Universal
+    unit: °C
+    formula: ((A*256)+B)/10-40
+    minValue: -40
+    maxValue: 6513.5
+    responseBytes: 2
+    updateRate: medium
+
+  013F:
+    name: Catalyst Temp B2S2
+    description: Catalyst temperature Bank 2 Sensor 2
+    manufacturer: Universal
+    unit: °C
+    formula: ((A*256)+B)/10-40
+    minValue: -40
+    maxValue: 6513.5
+    responseBytes: 2
+    updateRate: medium
+
   0142:
     name: Control Module Voltage
     description: Battery / alternator voltage at ECU
+    manufacturer: Universal
     unit: V
     formula: ((A*256)+B)/1000
     minValue: 0
-    maxValue: 18
+    maxValue: 65.535
     responseBytes: 2
     updateRate: slow
+
+  0143:
+    name: Absolute Load Value
+    description: Absolute load value
+    manufacturer: Universal
+    unit: "%"
+    formula: ((A*256)+B)*100/255
+    minValue: 0
+    maxValue: 25700
+    responseBytes: 2
+    updateRate: fast
+
+  0144:
+    name: Fuel Air Commanded
+    description: Fuel-Air commanded equivalence ratio
+    manufacturer: Universal
+    unit: ratio
+    formula: ((A*256)+B)/32768
+    minValue: 0
+    maxValue: 2
+    responseBytes: 2
+    updateRate: medium
+
+  0145:
+    name: Relative Throttle Position
+    description: Relative throttle position
+    manufacturer: Universal
+    unit: "%"
+    formula: (A*100)/255
+    minValue: 0
+    maxValue: 100
+    responseBytes: 1
+    updateRate: fast
+
+  0146:
+    name: Ambient Air Temperature
+    description: Ambient air temperature
+    manufacturer: Universal
+    unit: °C
+    formula: A-40
+    minValue: -40
+    maxValue: 215
+    responseBytes: 1
+    updateRate: slow
+
+  0147:
+    name: Absolute Throttle Position B
+    description: Absolute throttle position B
+    manufacturer: Universal
+    unit: "%"
+    formula: (A*100)/255
+    minValue: 0
+    maxValue: 100
+    responseBytes: 1
+    updateRate: fast
+
+  0148:
+    name: Absolute Throttle Position C
+    description: Absolute throttle position C
+    manufacturer: Universal
+    unit: "%"
+    formula: (A*100)/255
+    minValue: 0
+    maxValue: 100
+    responseBytes: 1
+    updateRate: fast
+
+  0149:
+    name: Accelerator Pedal Position D
+    description: Accelerator pedal position D
+    manufacturer: Universal
+    unit: "%"
+    formula: (A*100)/255
+    minValue: 0
+    maxValue: 100
+    responseBytes: 1
+    updateRate: fast
+
+  014A:
+    name: Accelerator Pedal Position E
+    description: Accelerator pedal position E
+    manufacturer: Universal
+    unit: "%"
+    formula: (A*100)/255
+    minValue: 0
+    maxValue: 100
+    responseBytes: 1
+    updateRate: fast
+
+  014B:
+    name: Accelerator Pedal Position F
+    description: Accelerator pedal position F
+    manufacturer: Universal
+    unit: "%"
+    formula: (A*100)/255
+    minValue: 0
+    maxValue: 100
+    responseBytes: 1
+    updateRate: fast
+
+  014C:
+    name: Commanded Throttle Actuator
+    description: Commanded throttle actuator
+    manufacturer: Universal
+    unit: "%"
+    formula: (A*100)/255
+    minValue: 0
+    maxValue: 100
+    responseBytes: 1
+    updateRate: fast
+
+  014D:
+    name: Time With MIL On
+    description: Time run with MIL on
+    manufacturer: Universal
+    unit: min
+    formula: (A*256)+B
+    minValue: 0
+    maxValue: 65535
+    responseBytes: 2
+    updateRate: slow
+
+  014E:
+    name: Time Since Clear
+    description: Time since trouble codes cleared
+    manufacturer: Universal
+    unit: min
+    formula: (A*256)+B
+    minValue: 0
+    maxValue: 65535
+    responseBytes: 2
+    updateRate: slow
+
+  0151:
+    name: Fuel Type
+    description: Fuel Type
+    manufacturer: Universal
+    unit: ""
+    formula: A
+    minValue: 0
+    maxValue: 23
+    responseBytes: 1
+    updateRate: slow
+
+  0152:
+    name: Ethanol Fuel Percentage
+    description: Ethanol fuel percentage
+    manufacturer: Universal
+    unit: "%"
+    formula: (A*100)/255
+    minValue: 0
+    maxValue: 100
+    responseBytes: 1
+    updateRate: medium
+
+  # Ford Enhanced PIDs
+  220120:
+    name: Turbo Boost Pressure
+    description: Ford EcoBoost turbo manifold pressure
+    manufacturer: Ford
+    unit: psi
+    formula: A*0.25
+    minValue: 0
+    maxValue: 30
+    responseBytes: 1
+    updateRate: fast
+
+  220130:
+    name: Exhaust Gas Temperature
+    description: EGT sensor reading
+    manufacturer: Ford
+    unit: °C
+    formula: ((A*256)+B)-273.15
+    minValue: 0
+    maxValue: 1000
+    responseBytes: 2
+    updateRate: medium
+
+  220140:
+    name: Transmission Temperature
+    description: Automatic transmission temperature
+    manufacturer: Ford
+    unit: °C
+    formula: A-40
+    minValue: -40
+    maxValue: 215
+    responseBytes: 1
+    updateRate: medium
+
+  220150:
+    name: Turbo Speed
+    description: Turbocharger shaft speed
+    manufacturer: Ford
+    unit: rpm
+    formula: ((A*256)+B)*10
+    minValue: 0
+    maxValue: 655350
+    responseBytes: 2
+    updateRate: fast
+
+  220160:
+    name: Intercooler Pressure
+    description: Charge air cooler pressure
+    manufacturer: Ford
+    unit: kPa
+    formula: ((A*256)+B)/10
+    minValue: 0
+    maxValue: 6553.5
+    responseBytes: 2
+    updateRate: fast
+
+  220170:
+    name: Oil Temperature
+    description: Engine oil temperature
+    manufacturer: Ford
+    unit: °C
+    formula: A-40
+    minValue: -40
+    maxValue: 215
+    responseBytes: 1
+    updateRate: medium
+
+  220180:
+    name: DPF Pressure Differential
+    description: Diesel particulate filter pressure differential
+    manufacturer: Ford
+    unit: kPa
+    formula: ((A*256)+B)/100
+    minValue: 0
+    maxValue: 655.35
+    responseBytes: 2
+    updateRate: medium
+
+  220190:
+    name: DEF Level
+    description: Diesel exhaust fluid level
+    manufacturer: Ford
+    unit: "%"
+    formula: (A*100)/255
+    minValue: 0
+    maxValue: 100
+    responseBytes: 1
+    updateRate: slow
+
+  2201A0:
+    name: Boost Control Solenoid
+    description: Turbo boost control solenoid duty cycle
+    manufacturer: Ford
+    unit: "%"
+    formula: (A*100)/255
+    minValue: 0
+    maxValue: 100
+    responseBytes: 1
+    updateRate: fast
+
+  2201B0:
+    name: VGT Position
+    description: Variable geometry turbo position
+    manufacturer: Ford
+    unit: "%"
+    formula: (A*100)/255
+    minValue: 0
+    maxValue: 100
+    responseBytes: 1
+    updateRate: fast
+
+  # Honda Enhanced PIDs
+  221001:
+    name: VTEC Status
+    description: VTEC engagement status
+    manufacturer: Honda
+    unit: bool
+    formula: A>0
+    minValue: 0
+    maxValue: 1
+    responseBytes: 1
+    updateRate: fast
+
+  221002:
+    name: Oil Pressure Switch
+    description: Engine oil pressure switch status
+    manufacturer: Honda
+    unit: bool
+    formula: A>0
+    minValue: 0
+    maxValue: 1
+    responseBytes: 1
+    updateRate: medium
+
+  221003:
+    name: Battery Current
+    description: IMA battery current (hybrid models)
+    manufacturer: Honda
+    unit: A
+    formula: ((A*256)+B)/10-3276.8
+    minValue: -327.68
+    maxValue: 3276.7
+    responseBytes: 2
+    updateRate: fast
+
+  221004:
+    name: Battery Voltage
+    description: IMA battery voltage (hybrid models)
+    manufacturer: Honda
+    unit: V
+    formula: ((A*256)+B)/10
+    minValue: 0
+    maxValue: 6553.5
+    responseBytes: 2
+    updateRate: fast
+
+  221005:
+    name: Motor Temperature
+    description: Electric motor temperature (hybrid models)
+    manufacturer: Honda
+    unit: °C
+    formula: A-40
+    minValue: -40
+    maxValue: 215
+    responseBytes: 1
+    updateRate: medium
+
+  221006:
+    name: CVT Fluid Temperature
+    description: CVT transmission fluid temperature
+    manufacturer: Honda
+    unit: °C
+    formula: A-40
+    minValue: -40
+    maxValue: 215
+    responseBytes: 1
+    updateRate: medium
+
+  221007:
+    name: AC Compressor RPM
+    description: Air conditioning compressor speed
+    manufacturer: Honda
+    unit: rpm
+    formula: ((A*256)+B)*10
+    minValue: 0
+    maxValue: 655350
+    responseBytes: 2
+    updateRate: medium
+
+  221008:
+    name: Alternator Load
+    description: Alternator load percentage
+    manufacturer: Honda
+    unit: "%"
+    formula: (A*100)/255
+    minValue: 0
+    maxValue: 100
+    responseBytes: 1
+    updateRate: medium
+
+  221009:
+    name: Fuel Injector Timing
+    description: Fuel injection timing advance
+    manufacturer: Honda
+    unit: °
+    formula: (A*0.5)-30
+    minValue: -30
+    maxValue: 97.5
+    responseBytes: 1
+    updateRate: fast
+
+  22100A:
+    name: Knock Sensor Voltage
+    description: Knock sensor voltage reading
+    manufacturer: Honda
+    unit: V
+    formula: A*0.02
+    minValue: 0
+    maxValue: 5.1
+    responseBytes: 1
+    updateRate: fast
+
+  # Toyota Enhanced PIDs
+  2101C0:
+    name: Hybrid Battery SOC
+    description: Hybrid battery state of charge
+    manufacturer: Toyota
+    unit: "%"
+    formula: A*0.5
+    minValue: 0
+    maxValue: 100
+    responseBytes: 1
+    updateRate: medium
+
+  2101C1:
+    name: Hybrid Battery Temperature
+    description: Hybrid battery pack temperature
+    manufacturer: Toyota
+    unit: °C
+    formula: A-40
+    minValue: -40
+    maxValue: 215
+    responseBytes: 1
+    updateRate: medium
+
+  2101C2:
+    name: Motor Generator Speed
+    description: Motor generator rotational speed
+    manufacturer: Toyota
+    unit: rpm
+    formula: ((A*256)+B)-16384
+    minValue: -16384
+    maxValue: 49151
+    responseBytes: 2
+    updateRate: fast
+
+  2101C3:
+    name: Inverter Temperature
+    description: Power inverter temperature
+    manufacturer: Toyota
+    unit: °C
+    formula: A-40
+    minValue: -40
+    maxValue: 215
+    responseBytes: 1
+    updateRate: medium
+
+  2101C4:
+    name: Electric Power Consumption
+    description: Instantaneous electric power consumption
+    manufacturer: Toyota
+    unit: kW
+    formula: ((A*256)+B)/100-327.68
+    minValue: -327.68
+    maxValue: 327.67
+    responseBytes: 2
+    updateRate: fast
+
+  2101C5:
+    name: Regeneration Power
+    description: Regenerative braking power
+    manufacturer: Toyota
+    unit: kW
+    formula: ((A*256)+B)/100
+    minValue: 0
+    maxValue: 655.35
+    responseBytes: 2
+    updateRate: fast
+
+  2101C6:
+    name: Electric Drive Ratio
+    description: Electric drive system gear ratio
+    manufacturer: Toyota
+    unit: ratio
+    formula: ((A*256)+B)/1000
+    minValue: 0
+    maxValue: 65.535
+    responseBytes: 2
+    updateRate: medium
+
+  2101C7:
+    name: Hybrid System Mode
+    description: Current hybrid system operating mode
+    manufacturer: Toyota
+    unit: ""
+    formula: A
+    minValue: 0
+    maxValue: 15
+    responseBytes: 1
+    updateRate: medium
+
+  2101C8:
+    name: EV Mode Status
+    description: Electric vehicle mode status
+    manufacturer: Toyota
+    unit: bool
+    formula: A>0
+    minValue: 0
+    maxValue: 1
+    responseBytes: 1
+    updateRate: medium
+
+  2101C9:
+    name: Fuel Consumption Rate
+    description: Instantaneous fuel consumption rate
+    manufacturer: Toyota
+    unit: L/h
+    formula: ((A*256)+B)/100
+    minValue: 0
+    maxValue: 655.35
+    responseBytes: 2
+    updateRate: medium
+
+  2101CA:
+    name: CVT Ratio
+    description: Continuously Variable Transmission ratio
+    manufacturer: Toyota
+    unit: ratio
+    formula: ((A*256)+B)/1000
+    minValue: 0
+    maxValue: 65.535
+    responseBytes: 2
+    updateRate: fast
+
+  # Dodge Enhanced PIDs
+  223100:
+    name: Supercharger RPM
+    description: Supercharger speed for SRT applications
+    manufacturer: Dodge
+    unit: rpm
+    formula: ((A*256)+B)*10
+    minValue: 0
+    maxValue: 25000
+    responseBytes: 2
+    updateRate: fast
+
+  223101:
+    name: Supercharger Boost
+    description: Supercharger manifold pressure
+    manufacturer: Dodge
+    unit: psi
+    formula: ((A*256)+B)/100
+    minValue: 0
+    maxValue: 50
+    responseBytes: 2
+    updateRate: fast
+
+  223102:
+    name: Intercooler Temperature
+    description: Air-to-liquid intercooler temperature
+    manufacturer: Dodge
+    unit: °C
+    formula: A-40
+    minValue: -40
+    maxValue: 215
+    responseBytes: 1
+    updateRate: medium
+
+  223103:
+    name: Supercharger Belt Slip
+    description: Supercharger belt slip percentage
+    manufacturer: Dodge
+    unit: "%"
+    formula: (A*100)/255
+    minValue: 0
+    maxValue: 100
+    responseBytes: 1
+    updateRate: fast
+
+  223104:
+    name: Oil Temperature
+    description: Engine oil temperature
+    manufacturer: Dodge
+    unit: °C
+    formula: A-40
+    minValue: -40
+    maxValue: 215
+    responseBytes: 1
+    updateRate: medium
+
+  223105:
+    name: Transmission Temperature
+    description: Automatic transmission fluid temperature
+    manufacturer: Dodge
+    unit: °C
+    formula: A-40
+    minValue: -40
+    maxValue: 215
+    responseBytes: 1
+    updateRate: medium
+
+  223106:
+    name: Differential Temperature
+    description: Rear differential oil temperature
+    manufacturer: Dodge
+    unit: °C
+    formula: A-40
+    minValue: -40
+    maxValue: 215
+    responseBytes: 1
+    updateRate: medium
+
+  223107:
+    name: Launch Control Status
+    description: Launch control system status
+    manufacturer: Dodge
+    unit: bool
+    formula: A>0
+    minValue: 0
+    maxValue: 1
+    responseBytes: 1
+    updateRate: fast
+
+  223108:
+    name: Line Lock Status
+    description: Line lock system status
+    manufacturer: Dodge
+    unit: bool
+    formula: A>0
+    minValue: 0
+    maxValue: 1
+    responseBytes: 1
+    updateRate: fast
+
+  223109:
+    name: Nitrous Oxide Pressure
+    description: Nitrous oxide system pressure
+    manufacturer: Dodge
+    unit: psi
+    formula: ((A*256)+B)/10
+    minValue: 0
+    maxValue: 2000
+    responseBytes: 2
+    updateRate: fast
+
+  22310A:
+    name: Wastegate Position
+    description: Turbo wastegate actuator position
+    manufacturer: Dodge
+    unit: "%"
+    formula: (A*100)/255
+    minValue: 0
+    maxValue: 100
+    responseBytes: 1
+    updateRate: fast
+
+  # Nissan Enhanced PIDs
+  222200:
+    name: CVT Ratio
+    description: Continuously Variable Transmission ratio
+    manufacturer: Nissan
+    unit: ratio
+    formula: ((A*256)+B)/1000
+    minValue: 0.5
+    maxValue: 4.0
+    responseBytes: 2
+    updateRate: medium
+
+  222201:
+    name: CVT Fluid Temperature
+    description: CVT transmission fluid temperature
+    manufacturer: Nissan
+    unit: °C
+    formula: A-40
+    minValue: -40
+    maxValue: 215
+    responseBytes: 1
+    updateRate: medium
+
+  222202:
+    name: Turbo Boost Pressure
+    description: Turbocharger boost pressure
+    manufacturer: Nissan
+    unit: kPa
+    formula: ((A*256)+B)/10
+    minValue: 0
+    maxValue: 300
+    responseBytes: 2
+    updateRate: fast
+
+  222203:
+    name: Intercooler Temperature
+    description: Intercooler air temperature
+    manufacturer: Nissan
+    unit: °C
+    formula: A-40
+    minValue: -40
+    maxValue: 215
+    responseBytes: 1
+    updateRate: medium
+
+  222204:
+    name: Oil Temperature
+    description: Engine oil temperature
+    manufacturer: Nissan
+    unit: °C
+    formula: A-40
+    minValue: -40
+    maxValue: 215
+    responseBytes: 1
+    updateRate: medium
+
+  222205:
+    name: VVT Position Intake
+    description: Variable valve timing position (intake)
+    manufacturer: Nissan
+    unit: °
+    formula: (A*0.5)-30
+    minValue: -30
+    maxValue: 97.5
+    responseBytes: 1
+    updateRate: fast
+
+  222206:
+    name: VVT Position Exhaust
+    description: Variable valve timing position (exhaust)
+    manufacturer: Nissan
+    unit: °
+    formula: (A*0.5)-30
+    minValue: -30
+    maxValue: 97.5
+    responseBytes: 1
+    updateRate: fast
+
+  222207:
+    name: AWD Torque Distribution
+    description: All-wheel drive torque distribution
+    manufacturer: Nissan
+    unit: "%"
+    formula: (A*100)/255
+    minValue: 0
+    maxValue: 100
+    responseBytes: 1
+    updateRate: fast
+
+  222208:
+    name: DTC Launch RPM
+    description: Dual-clutch transmission launch RPM
+    manufacturer: Nissan
+    unit: rpm
+    formula: ((A*256)+B)*10
+    minValue: 0
+    maxValue: 655350
+    responseBytes: 2
+    updateRate: fast
+
+  # BMW Enhanced PIDs
+  221300:
+    name: Turbo Boost Actual
+    description: Actual turbocharger boost pressure
+    manufacturer: BMW
+    unit: mbar
+    formula: ((A*256)+B)/10
+    minValue: 0
+    maxValue: 6553.5
+    responseBytes: 2
+    updateRate: fast
+
+  221301:
+    name: Turbo Boost Requested
+    description: Requested turbocharger boost pressure
+    manufacturer: BMW
+    unit: mbar
+    formula: ((A*256)+B)/10
+    minValue: 0
+    maxValue: 6553.5
+    responseBytes: 2
+    updateRate: fast
+
+  221302:
+    name: Oil Temperature
+    description: Engine oil temperature
+    manufacturer: BMW
+    unit: °C
+    formula: A-40
+    minValue: -40
+    maxValue: 215
+    responseBytes: 1
+    updateRate: medium
+
+  221303:
+    name: Transmission Temperature
+    description: Automatic transmission temperature
+    manufacturer: BMW
+    unit: °C
+    formula: A-40
+    minValue: -40
+    maxValue: 215
+    responseBytes: 1
+    updateRate: medium
+
+  221304:
+    name: DPF Pressure
+    description: Diesel particulate filter pressure
+    manufacturer: BMW
+    unit: mbar
+    formula: ((A*256)+B)/10
+    minValue: 0
+    maxValue: 6553.5
+    responseBytes: 2
+    updateRate: medium
+
+  221305:
+    name: AdBlue Level
+    description: AdBlue (DEF) fluid level
+    manufacturer: BMW
+    unit: "%"
+    formula: (A*100)/255
+    minValue: 0
+    maxValue: 100
+    responseBytes: 1
+    updateRate: slow
+
+  # Mercedes Enhanced PIDs
+  221400:
+    name: Turbo Boost Pressure
+    description: Turbocharger boost pressure
+    manufacturer: Mercedes
+    unit: mbar
+    formula: ((A*256)+B)/10
+    minValue: 0
+    maxValue: 3000
+    responseBytes: 2
+    updateRate: fast
+
+  221401:
+    name: Oil Level
+    description: Engine oil level sensor
+    manufacturer: Mercedes
+    unit: "%"
+    formula: (A*100)/255
+    minValue: 0
+    maxValue: 100
+    responseBytes: 1
+    updateRate: slow
+
+  221402:
+    name: AdBlue Level
+    description: AdBlue (DEF) fluid level
+    manufacturer: Mercedes
+    unit: "%"
+    formula: (A*100)/255
+    minValue: 0
+    maxValue: 100
+    responseBytes: 1
+    updateRate: slow
+
+  221403:
+    name: DPF Regeneration Status
+    description: Diesel particulate filter regeneration status
+    manufacturer: Mercedes
+    unit: bool
+    formula: A>0
+    minValue: 0
+    maxValue: 1
+    responseBytes: 1
+    updateRate: medium
+
+  221404:
+    name: Suspension Height Front
+    description: Air suspension height (front)
+    manufacturer: Mercedes
+    unit: mm
+    formula: A*2-256
+    minValue: -256
+    maxValue: 254
+    responseBytes: 1
+    updateRate: medium
+
+  221405:
+    name: Suspension Height Rear
+    description: Air suspension height (rear)
+    manufacturer: Mercedes
+    unit: mm
+    formula: A*2-256
+    minValue: -256
+    maxValue: 254
+    responseBytes: 1
+    updateRate: medium
+
+  # Subaru Enhanced PIDs
+  221500:
+    name: Turbo Boost Pressure
+    description: Turbocharger boost pressure
+    manufacturer: Subaru
+    unit: psi
+    formula: ((A*256)+B)/100
+    minValue: 0
+    maxValue: 30
+    responseBytes: 2
+    updateRate: fast
+
+  221501:
+    name: Intercooler Temperature
+    description: Intercooler air temperature
+    manufacturer: Subaru
+    unit: °C
+    formula: A-40
+    minValue: -40
+    maxValue: 215
+    responseBytes: 1
+    updateRate: medium
+
+  221502:
+    name: Oil Temperature
+    description: Engine oil temperature
+    manufacturer: Subaru
+    unit: °C
+    formula: A-40
+    minValue: -40
+    maxValue: 215
+    responseBytes: 1
+    updateRate: medium
+
+  221503:
+    name: AWD Center Diff Lock
+    description: All-wheel drive center differential lock status
+    manufacturer: Subaru
+    unit: bool
+    formula: A>0
+    minValue: 0
+    maxValue: 1
+    responseBytes: 1
+    updateRate: medium
+
+  221504:
+    name: VVT Position
+    description: Variable valve timing position
+    manufacturer: Subaru
+    unit: °
+    formula: (A*0.5)-30
+    minValue: -30
+    maxValue: 97.5
+    responseBytes: 1
+    updateRate: fast
+
+  221505:
+    name: Wastegate Duty Cycle
+    description: Turbo wastegate solenoid duty cycle
+    manufacturer: Subaru
+    unit: "%"
+    formula: (A*100)/255
+    minValue: 0
+    maxValue: 100
+    responseBytes: 1
+    updateRate: fast
+
+  # Volkswagen/Audi Enhanced PIDs
+  221600:
+    name: Turbo Boost Actual
+    description: Actual turbocharger boost pressure
+    manufacturer: Volkswagen
+    unit: mbar
+    formula: ((A*256)+B)/10
+    minValue: 0
+    maxValue: 3000
+    responseBytes: 2
+    updateRate: fast
+
+  221601:
+    name: Turbo Boost Specified
+    description: Specified turbocharger boost pressure
+    manufacturer: Volkswagen
+    unit: mbar
+    formula: ((A*256)+B)/10
+    minValue: 0
+    maxValue: 3000
+    responseBytes: 2
+    updateRate: fast
+
+  221602:
+    name: Oil Temperature
+    description: Engine oil temperature
+    manufacturer: Volkswagen
+    unit: °C
+    formula: A-40
+    minValue: -40
+    maxValue: 215
+    responseBytes: 1
+    updateRate: medium
+
+  221603:
+    name: DPF Status
+    description: Diesel particulate filter status
+    manufacturer: Volkswagen
+    unit: ""
+    formula: A
+    minValue: 0
+    maxValue: 15
+    responseBytes: 1
+    updateRate: medium
+
+  221604:
+    name: AdBlue Level
+    description: AdBlue (DEF) fluid level
+    manufacturer: Volkswagen
+    unit: "%"
+    formula: (A*100)/255
+    minValue: 0
+    maxValue: 100
+    responseBytes: 1
+    updateRate: slow
+
+  221605:
+    name: DSG Temperature
+    description: Direct shift gearbox temperature
+    manufacturer: Volkswagen
+    unit: °C
+    formula: A-40
+    minValue: -40
+    maxValue: 215
+    responseBytes: 1
+    updateRate: medium
+
+  # Mazda Enhanced PIDs
+  221700:
+    name: Oil Pressure
+    description: Engine oil pressure
+    manufacturer: Mazda
+    unit: kPa
+    formula: A*4
+    minValue: 0
+    maxValue: 1020
+    responseBytes: 1
+    updateRate: medium
+
+  221701:
+    name: Oil Temperature
+    description: Engine oil temperature
+    manufacturer: Mazda
+    unit: °C
+    formula: A-40
+    minValue: -40
+    maxValue: 215
+    responseBytes: 1
+    updateRate: medium
+
+  221702:
+    name: Turbo Boost Pressure
+    description: Turbocharger boost pressure (SkyActiv-G turbo)
+    manufacturer: Mazda
+    unit: kPa
+    formula: ((A*256)+B)/10
+    minValue: 0
+    maxValue: 200
+    responseBytes: 2
+    updateRate: fast
+
+  221703:
+    name: VVT Position Intake
+    description: Variable valve timing position (intake)
+    manufacturer: Mazda
+    unit: °
+    formula: (A*0.5)-30
+    minValue: -30
+    maxValue: 97.5
+    responseBytes: 1
+    updateRate: fast
+
+  221704:
+    name: VVT Position Exhaust
+    description: Variable valve timing position (exhaust)
+    manufacturer: Mazda
+    unit: °
+    formula: (A*0.5)-30
+    minValue: -30
+    maxValue: 97.5
+    responseBytes: 1
+    updateRate: fast
+
+  221705:
+    name: AWD Torque Split
+    description: All-wheel drive torque distribution
+    manufacturer: Mazda
+    unit: "%"
+    formula: (A*100)/255
+    minValue: 0
+    maxValue: 100
+    responseBytes: 1
+    updateRate: fast
+
+  # Hyundai/Kia Enhanced PIDs
+  221800:
+    name: Turbo Boost Pressure
+    description: Turbocharger boost pressure
+    manufacturer: Hyundai
+    unit: kPa
+    formula: ((A*256)+B)/10
+    minValue: 0
+    maxValue: 250
+    responseBytes: 2
+    updateRate: fast
+
+  221801:
+    name: Oil Temperature
+    description: Engine oil temperature
+    manufacturer: Hyundai
+    unit: °C
+    formula: A-40
+    minValue: -40
+    maxValue: 215
+    responseBytes: 1
+    updateRate: medium
+
+  221802:
+    name: DCT Temperature
+    description: Dual-clutch transmission temperature
+    manufacturer: Hyundai
+    unit: °C
+    formula: A-40
+    minValue: -40
+    maxValue: 215
+    responseBytes: 1
+    updateRate: medium
+
+  221803:
+    name: Electric Motor Power
+    description: Electric motor power (hybrid models)
+    manufacturer: Hyundai
+    unit: kW
+    formula: ((A*256)+B)/10-3276.8
+    minValue: -327.68
+    maxValue: 3276.7
+    responseBytes: 2
+    updateRate: fast
+
+  221804:
+    name: Battery SOC
+    description: High voltage battery state of charge
+    manufacturer: Hyundai
+    unit: "%"
+    formula: (A*100)/255
+    minValue: 0
+    maxValue: 100
+    responseBytes: 1
+    updateRate: medium
+
+  221805:
+    name: GDI Fuel Rail Pressure
+    description: Gasoline direct injection fuel rail pressure
+    manufacturer: Hyundai
+    unit: bar
+    formula: ((A*256)+B)/10
+    minValue: 0
+    maxValue: 200
+    responseBytes: 2
+    updateRate: medium
+
+  # Mitsubishi Enhanced PIDs
+  221900:
+    name: Turbo Boost Pressure
+    description: Turbocharger boost pressure
+    manufacturer: Mitsubishi
+    unit: kPa
+    formula: ((A*256)+B)/10
+    minValue: 0
+    maxValue: 300
+    responseBytes: 2
+    updateRate: fast
+
+  221901:
+    name: Oil Temperature
+    description: Engine oil temperature
+    manufacturer: Mitsubishi
+    unit: °C
+    formula: A-40
+    minValue: -40
+    maxValue: 215
+    responseBytes: 1
+    updateRate: medium
+
+  221902:
+    name: AWC Torque Split
+    description: All-wheel control torque distribution
+    manufacturer: Mitsubishi
+    unit: "%"
+    formula: (A*100)/255
+    minValue: 0
+    maxValue: 100
+    responseBytes: 1
+    updateRate: fast
+
+  221903:
+    name: MIVEC Position
+    description: MIVEC variable valve timing position
+    manufacturer: Mitsubishi
+    unit: °
+    formula: (A*0.5)-30
+    minValue: -30
+    maxValue: 97.5
+    responseBytes: 1
+    updateRate: fast
+
+  221904:
+    name: ACD Lock Status
+    description: Active center differential lock status
+    manufacturer: Mitsubishi
+    unit: bool
+    formula: A>0
+    minValue: 0
+    maxValue: 1
+    responseBytes: 1
+    updateRate: medium

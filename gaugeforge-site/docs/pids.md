@@ -8,12 +8,13 @@ GaugeForge uses a PID database (`pids.yaml`) to define how raw OBD‑II response
 
 ### File Structure
 ```yaml
-version: '1.0'
-description: My Vehicle PID Database
+version: '1.1'
+description: Multi-Manufacturer OBD-II PID Database
 pids:
   010C:
     name: Engine RPM
     description: Engine speed in revolutions per minute
+    manufacturer: Universal
     unit: rpm
     formula: ((A*256)+B)/4
     minValue: 0
@@ -28,6 +29,7 @@ pids:
 | --- | ------- |
 | PID Code | Hex string (e.g. `010C` standard, `221160` enhanced) |
 | name / description | Human readable metadata |
+| manufacturer | Vehicle manufacturer or "Universal" for standard OBD-II PIDs |
 | unit | Display unit (e.g. `rpm`, `kPa`, `°C`) |
 | formula | Expression with bytes `A B C D` placeholders | 
 | minValue / maxValue | Expected physical range used for scaling gauge sweep |
@@ -41,8 +43,27 @@ Use uppercase byte symbols (A,B,C,D). Operators supported by typical Arduino eva
 - Boost (kPa): `((A*256)+B)/10`
 
 ### Standard vs Enhanced
-- Standard PIDs: Mode 01 (start with `01`) – broadly supported across OBD‑II compliant vehicles.
-- Enhanced / Manufacturer: Mode 22 (start with `22`) – require manufacturer specific documentation; examples for GM (LSJ Ecotec) included.
+- Standard PIDs: Mode 01 (start with `01`) – broadly supported across OBD‑II compliant vehicles. Use `manufacturer: Universal` for these.
+- Enhanced / Manufacturer: Mode 22 (start with `22`) – require manufacturer specific documentation; examples for GM (LSJ Ecotec) included. Use appropriate manufacturer value (GM, Ford, Dodge, Honda, Nissan, Toyota, etc.).
+
+### Supported Manufacturers
+The PID database supports the following manufacturer values:
+- **Universal** - Standard OBD-II PIDs that work across all manufacturers
+- **GM** - General Motors (Chevrolet, GMC, Buick, Cadillac)
+- **Ford** - Ford Motor Company (Ford, Lincoln, Mercury)
+- **Dodge** - Stellantis (Dodge, Chrysler, Jeep, Ram)
+- **Honda** - Honda Motor Company (Honda, Acura)
+- **Nissan** - Nissan Motor Company (Nissan, Infiniti)
+- **Toyota** - Toyota Motor Corporation (Toyota, Lexus, Scion)
+- **Hyundai** - Hyundai Motor Group (Hyundai, Genesis)
+- **BMW** - BMW Group (BMW, MINI)
+- **Mercedes** - Mercedes-Benz Group
+- **Audi** - Audi AG
+- **Volkswagen** - Volkswagen Group
+- **Mazda** - Mazda Motor Corporation
+- **Subaru** - Subaru Corporation
+- **Mitsubishi** - Mitsubishi Motors
+- **Kia** - Kia Corporation
 
 ### Adding a Custom PID
 1. Pick an unused hex code (per adapter / documentation) matching standard (`01xx`) or enhanced (`22xxxx`) formatting

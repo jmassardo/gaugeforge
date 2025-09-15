@@ -122,6 +122,7 @@ Formulas use byte placeholders (A,B,C,D). Example boost PID (GM enhanced):
 ```yaml
 221160:
   name: Boost Pressure
+  manufacturer: GM
   unit: kPa
   formula: ((A*256)+B)/10
   minValue: 0
@@ -129,6 +130,8 @@ Formulas use byte placeholders (A,B,C,D). Example boost PID (GM enhanced):
   responseBytes: 2
   updateRate: fast
 ```
+
+The database now supports manufacturer-specific PIDs with appropriate tagging for Universal (standard OBD-II) and manufacturer-specific enhanced PIDs.
 
 ## Development Workflow
 1. Extend `pids.yaml` (or plan future `pidDatabase.customPIDs` overlay)

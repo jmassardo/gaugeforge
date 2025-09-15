@@ -2542,3 +2542,303 @@ a { color: var(--gf-highlight); }
     border-radius: 50%;
     display: block;
 }
+
+/* Manufacturer Badge Styles */
+.manufacturer-badge {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 12px;
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    border: 1px solid;
+}
+
+.manufacturer-badge.universal {
+    background-color: rgba(180, 180, 180, 0.15);
+    color: var(--gf-muted);
+    border-color: var(--gf-muted);
+}
+
+.manufacturer-badge.gm {
+    background-color: rgba(0, 102, 204, 0.15);
+    color: #4d9fff;
+    border-color: #4d9fff;
+}
+
+.manufacturer-badge.ford {
+    background-color: rgba(0, 51, 160, 0.15);
+    color: #4d8aff;
+    border-color: #4d8aff;
+}
+
+.manufacturer-badge.dodge {
+    background-color: rgba(220, 38, 38, 0.15);
+    color: #ff5c5c;
+    border-color: #ff5c5c;
+}
+
+.manufacturer-badge.honda {
+    background-color: rgba(220, 38, 38, 0.15);
+    color: #ff5c5c;
+    border-color: #ff5c5c;
+}
+
+.manufacturer-badge.nissan {
+    background-color: rgba(139, 69, 19, 0.15);
+    color: #cd853f;
+    border-color: #cd853f;
+}
+
+.manufacturer-badge.toyota {
+    background-color: rgba(220, 38, 38, 0.15);
+    color: #ff5c5c;
+    border-color: #ff5c5c;
+}
+
+.manufacturer-badge.hyundai {
+    background-color: rgba(30, 144, 255, 0.15);
+    color: #6db3ff;
+    border-color: #6db3ff;
+}
+
+.manufacturer-badge.bmw {
+    background-color: rgba(0, 51, 160, 0.15);
+    color: #4d8aff;
+    border-color: #4d8aff;
+}
+
+.manufacturer-badge.mercedes {
+    background-color: rgba(105, 105, 105, 0.15);
+    color: #a9a9a9;
+    border-color: #a9a9a9;
+}
+
+.manufacturer-badge.audi {
+    background-color: rgba(139, 0, 0, 0.15);
+    color: #ff4d4d;
+    border-color: #ff4d4d;
+}
+
+.manufacturer-badge.volkswagen {
+    background-color: rgba(30, 144, 255, 0.15);
+    color: #6db3ff;
+    border-color: #6db3ff;
+}
+
+.manufacturer-badge.mazda {
+    background-color: rgba(220, 38, 38, 0.15);
+    color: #ff5c5c;
+    border-color: #ff5c5c;
+}
+
+.manufacturer-badge.subaru {
+    background-color: rgba(0, 51, 160, 0.15);
+    color: #4d8aff;
+    border-color: #4d8aff;
+}
+
+.manufacturer-badge.mitsubishi {
+    background-color: rgba(220, 38, 38, 0.15);
+    color: #ff5c5c;
+    border-color: #ff5c5c;
+}
+
+.manufacturer-badge.kia {
+    background-color: rgba(220, 38, 38, 0.15);
+    color: #ff5c5c;
+    border-color: #ff5c5c;
+}
+
+/* Sortable Table Styles */
+.sortable-table th {
+    position: relative;
+    vertical-align: top;
+}
+
+.header-content {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 8px 12px;
+    min-height: 40px;
+}
+
+.header-text {
+    font-weight: 600;
+    flex: 1;
+}
+
+.header-controls {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
+}
+
+.sort-btn, .filter-btn {
+    background: none;
+    border: none;
+    color: var(--gf-muted);
+    cursor: pointer;
+    padding: 2px 4px;
+    border-radius: 2px;
+    transition: all 0.2s ease;
+    font-size: 10px;
+    line-height: 1;
+}
+
+.sort-btn:hover, .filter-btn:hover {
+    color: var(--gf-text);
+    background-color: rgba(255, 255, 255, 0.1);
+}
+
+.sort-btn.active {
+    color: var(--gf-accent);
+    background-color: rgba(255, 77, 35, 0.2);
+}
+
+.filter-btn.active {
+    color: var(--gf-accent);
+    background-color: rgba(255, 77, 35, 0.2);
+}
+
+/* Column Filter Styles */
+.column-filter {
+    display: none;
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    background: var(--gf-surface);
+    border: 1px solid var(--gf-border);
+    border-top: none;
+    padding: 8px;
+    z-index: 1000;
+    box-shadow: 0 4px 8px rgba(0, 0, 0, 0.3);
+}
+
+.column-filter.show {
+    display: block;
+}
+
+.column-filter .filter-input,
+.column-filter .filter-select {
+    width: 100%;
+    padding: 6px 8px;
+    border: 1px solid var(--gf-border);
+    border-radius: 4px;
+    background-color: var(--gf-bg);
+    color: var(--gf-text);
+    font-size: 12px;
+}
+
+.column-filter .filter-input:focus,
+.column-filter .filter-select:focus {
+    outline: none;
+    border-color: var(--gf-accent);
+    box-shadow: 0 0 0 2px rgba(255, 77, 35, 0.2);
+}
+
+/* Remove old sort indicator styles */
+.sort-indicator {
+    display: none;
+}
+
+/* Enhanced Filter Controls */
+.search-filter {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    flex-wrap: wrap;
+}
+
+.search-input {
+    flex: 1;
+    min-width: 250px;
+}
+
+/* Active filter indication */
+.filterable.has-filter .filter-btn {
+    color: var(--gf-accent);
+    background-color: rgba(255, 77, 35, 0.2);
+}
+
+.filterable.has-filter .header-text {
+    color: var(--gf-accent);
+}
+
+/* Enhanced Filter Controls */
+.search-filter {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    flex-wrap: wrap;
+}
+
+.filter-select {
+    padding: 8px 12px;
+    border: 1px solid var(--gf-border);
+    border-radius: 4px;
+    background-color: var(--gf-surface);
+    color: var(--gf-text);
+    font-size: 14px;
+    min-width: 150px;
+}
+
+.filter-select:focus {
+    outline: none;
+    border-color: var(--gf-accent);
+    box-shadow: 0 0 0 2px rgba(255, 77, 35, 0.2);
+}
+
+.search-input {
+    flex: 1;
+    min-width: 250px;
+}
+
+/* Table responsiveness improvements */
+@media (max-width: 1200px) {
+    .search-filter {
+        flex-direction: column;
+        align-items: stretch;
+    }
+    
+    .filter-select {
+        min-width: auto;
+    }
+}
+
+/* PID Count Display */
+.pid-count-display {
+    color: var(--gf-muted);
+    font-size: 14px;
+    margin-bottom: 10px;
+    text-align: right;
+}
+
+/* Enhanced table row hover effects */
+.data-table tbody tr:hover {
+    background-color: rgba(255, 77, 35, 0.05);
+}
+
+/* Active sort column styling */
+.sortable-table th.sortable[data-sort] {
+    background-color: rgba(255, 77, 35, 0.1);
+    color: var(--gf-text);
+}
+
+/* Filter active state */
+.filter-select:not([value=""]), .search-input:not(:placeholder-shown) {
+    border-color: var(--gf-accent);
+    box-shadow: 0 0 0 1px rgba(255, 77, 35, 0.2);
+}
+
+/* Small button improvements */
+.btn-small {
+    padding: 6px 12px;
+    font-size: 12px;
+    white-space: nowrap;
+}

@@ -3743,7 +3743,41 @@ class GaugeForgeConfig {
         document.getElementById('add-pid').addEventListener('click', () => this.showPidModal());
         document.getElementById('import-pids').addEventListener('click', () => this.importPids());
         document.getElementById('export-pids').addEventListener('click', () => this.exportPids());
-        document.getElementById('pid-search').addEventListener('input', (e) => this.filterPidTable(e.target.value));
+        
+        // Global search handler
+        document.getElementById('pid-search').addEventListener('input', (e) => this.applyFiltersAndSort());
+        document.getElementById('clear-filters').addEventListener('click', () => this.clearAllFilters());
+        
+        // Sort button handlers
+        document.querySelectorAll('.sort-btn').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                const direction = btn.dataset.direction;
+                const column = btn.closest('th').dataset.column;
+                this.handleSort(column, direction);
+            });
+        });
+        
+        // Filter button handlers
+        document.querySelectorAll('.filter-btn').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                this.toggleColumnFilter(btn.closest('th'));
+            });
+        });
+        
+        // Column filter input handlers
+        document.querySelectorAll('.column-filter input, .column-filter select').forEach(input => {
+            input.addEventListener('input', () => this.applyFiltersAndSort());
+            input.addEventListener('change', () => this.applyFiltersAndSort());
+        });
+        
+        // Close filters when clicking outside
+        document.addEventListener('click', (e) => {
+            if (!e.target.closest('.column-filter') && !e.target.closest('.filter-btn')) {
+                this.closeAllColumnFilters();
+            }
+        });
         
         // PID modal handlers
         const pidModal = document.getElementById('pid-modal');
@@ -3753,6 +3787,10 @@ class GaugeForgeConfig {
         document.getElementById('pid-cancel').addEventListener('click', () => this.hidePidModal());
         document.getElementById('pid-save').addEventListener('click', () => this.savePid());
         document.getElementById('pid-delete').addEventListener('click', () => this.deletePid());
+        
+        // Initialize sorting state
+        this.currentSort = { column: 'code', direction: 'asc' };
+        this.columnFilters = {};
         
         // Initial PID table population
         this.refreshPidTable();
@@ -3776,6 +3814,7 @@ class GaugeForgeConfig {
                 document.getElementById('pid-code').value = pidCode;
                 document.getElementById('pid-name').value = pid.name || '';
                 document.getElementById('pid-description').value = pid.description || '';
+                document.getElementById('pid-manufacturer').value = pid.manufacturer || 'Universal';
                 document.getElementById('pid-unit').value = pid.unit || '';
                 document.getElementById('pid-formula').value = pid.formula || '';
                 document.getElementById('pid-min-value').value = pid.minValue || 0;
@@ -3811,6 +3850,7 @@ class GaugeForgeConfig {
         const pidData = {
             name: document.getElementById('pid-name').value,
             description: document.getElementById('pid-description').value,
+            manufacturer: document.getElementById('pid-manufacturer').value,
             unit: document.getElementById('pid-unit').value,
             formula: document.getElementById('pid-formula').value,
             minValue: parseInt(document.getElementById('pid-min-value').value),
@@ -3840,7 +3880,7 @@ class GaugeForgeConfig {
 
             if (result.success) {
                 this.updateStatus('PID saved successfully', 'ok');
-                this.refreshPidTable();
+                this.applyFiltersAndSort();
                 this.hidePidModal();
                 this.populatePidDropdowns(); // Update gauge creation dropdowns
             } else {
@@ -3881,39 +3921,158 @@ class GaugeForgeConfig {
     }
 
     refreshPidTable(filter = '') {
+        this.applyFiltersAndSort();
+    }
+
+    applyFiltersAndSort() {
         const tableBody = document.getElementById('pid-table-body');
         
         if (!this.pidDatabase || !this.pidDatabase.pids) {
-            tableBody.innerHTML = '<tr><td colspan="8" class="empty-state"><h3>No PIDs Available</h3><p>Click "Add New PID" to get started.</p></td></tr>';
+            tableBody.innerHTML = '<tr><td colspan="9" class="empty-state"><h3>No PIDs Available</h3><p>Click "Add New PID" to get started.</p></td></tr>';
             return;
         }
 
         const pids = this.pidDatabase.pids;
-        const pidCodes = Object.keys(pids).sort();
+        let pidEntries = Object.entries(pids);
+
+        // Apply global search filter
+        const globalSearch = document.getElementById('pid-search').value.toLowerCase();
         
-        let filteredPids = pidCodes;
-        if (filter) {
-            const lowerFilter = filter.toLowerCase();
-            filteredPids = pidCodes.filter(code => {
-                const pid = pids[code];
-                return code.toLowerCase().includes(lowerFilter) ||
-                       (pid.name && pid.name.toLowerCase().includes(lowerFilter)) ||
-                       (pid.description && pid.description.toLowerCase().includes(lowerFilter));
+        // Collect column filters
+        this.columnFilters = this.columnFilters || {};
+        const currentFilters = {};
+        document.querySelectorAll('.column-filter input, .column-filter select').forEach(input => {
+            const column = input.closest('.column-filter').dataset.column;
+            const value = input.value.toLowerCase().trim();
+            if (value) {
+                currentFilters[column] = value;
+            }
+        });
+        this.columnFilters = currentFilters;
+
+        // Apply all filters
+        if (globalSearch || Object.keys(this.columnFilters).length > 0) {
+            pidEntries = pidEntries.filter(([code, pid]) => {
+                // Global search filter
+                if (globalSearch) {
+                    const matchesSearch = code.toLowerCase().includes(globalSearch) ||
+                                        (pid.name && pid.name.toLowerCase().includes(globalSearch)) ||
+                                        (pid.description && pid.description.toLowerCase().includes(globalSearch));
+                    if (!matchesSearch) return false;
+                }
+                
+                // Column-specific filters
+                for (const [column, filterValue] of Object.entries(this.columnFilters)) {
+                    let cellValue = '';
+                    switch (column) {
+                        case 'code':
+                            cellValue = code.toLowerCase();
+                            break;
+                        case 'name':
+                            cellValue = (pid.name || '').toLowerCase();
+                            break;
+                        case 'description':
+                            cellValue = (pid.description || '').toLowerCase();
+                            break;
+                        case 'manufacturer':
+                            cellValue = (pid.manufacturer || 'Universal').toLowerCase();
+                            break;
+                        case 'unit':
+                            cellValue = (pid.unit || '').toLowerCase();
+                            break;
+                        case 'updateRate':
+                            cellValue = (pid.updateRate || 'medium').toLowerCase();
+                            break;
+                    }
+                    
+                    if (column === 'manufacturer' || column === 'updateRate') {
+                        // Exact match for dropdowns
+                        if (cellValue !== filterValue) return false;
+                    } else {
+                        // Partial match for text inputs
+                        if (!cellValue.includes(filterValue)) return false;
+                    }
+                }
+                
+                return true;
             });
         }
 
-        if (filteredPids.length === 0) {
-            tableBody.innerHTML = '<tr><td colspan="8" class="empty-state"><h3>No Matching PIDs</h3><p>Try adjusting your search terms.</p></td></tr>';
+        // Update filter indicators
+        this.updateFilterIndicators();
+
+        // Apply sorting
+        pidEntries.sort((a, b) => {
+            const [codeA, pidA] = a;
+            const [codeB, pidB] = b;
+            
+            let valueA, valueB;
+            
+            switch (this.currentSort.column) {
+                case 'code':
+                    valueA = codeA;
+                    valueB = codeB;
+                    break;
+                case 'name':
+                    valueA = pidA.name || '';
+                    valueB = pidB.name || '';
+                    break;
+                case 'description':
+                    valueA = pidA.description || '';
+                    valueB = pidB.description || '';
+                    break;
+                case 'manufacturer':
+                    valueA = pidA.manufacturer || 'Universal';
+                    valueB = pidB.manufacturer || 'Universal';
+                    break;
+                case 'unit':
+                    valueA = pidA.unit || '';
+                    valueB = pidB.unit || '';
+                    break;
+                case 'minValue':
+                    valueA = pidA.minValue !== undefined ? pidA.minValue : -Infinity;
+                    valueB = pidB.minValue !== undefined ? pidB.minValue : -Infinity;
+                    break;
+                case 'maxValue':
+                    valueA = pidA.maxValue !== undefined ? pidA.maxValue : -Infinity;
+                    valueB = pidB.maxValue !== undefined ? pidB.maxValue : -Infinity;
+                    break;
+                case 'updateRate':
+                    const rateOrder = { 'fast': 3, 'medium': 2, 'slow': 1 };
+                    valueA = rateOrder[pidA.updateRate] || 2;
+                    valueB = rateOrder[pidB.updateRate] || 2;
+                    break;
+                default:
+                    valueA = codeA;
+                    valueB = codeB;
+            }
+            
+            // Handle numeric vs string comparison
+            if (typeof valueA === 'number' && typeof valueB === 'number') {
+                return this.currentSort.direction === 'asc' ? valueA - valueB : valueB - valueA;
+            } else {
+                const stringA = String(valueA).toLowerCase();
+                const stringB = String(valueB).toLowerCase();
+                if (this.currentSort.direction === 'asc') {
+                    return stringA.localeCompare(stringB);
+                } else {
+                    return stringB.localeCompare(stringA);
+                }
+            }
+        });
+
+        if (pidEntries.length === 0) {
+            tableBody.innerHTML = '<tr><td colspan="9" class="empty-state"><h3>No Matching PIDs</h3><p>Try adjusting your search terms or filters.</p></td></tr>';
             return;
         }
 
-        tableBody.innerHTML = filteredPids.map(code => {
-            const pid = pids[code];
+        tableBody.innerHTML = pidEntries.map(([code, pid]) => {
             return `
                 <tr>
                     <td><span class="pid-code">${code}</span></td>
                     <td>${pid.name || 'N/A'}</td>
                     <td>${pid.description || 'N/A'}</td>
+                    <td><span class="manufacturer-badge ${(pid.manufacturer || 'Universal').toLowerCase().replace(' ', '-')}">${pid.manufacturer || 'Universal'}</span></td>
                     <td>${pid.unit || 'N/A'}</td>
                     <td>${pid.minValue !== undefined ? pid.minValue : 'N/A'}</td>
                     <td>${pid.maxValue !== undefined ? pid.maxValue : 'N/A'}</td>
@@ -3925,10 +4084,106 @@ class GaugeForgeConfig {
                 </tr>
             `;
         }).join('');
+
+        // Update row count
+        this.updatePidCount(pidEntries.length, Object.keys(pids).length);
     }
 
-    filterPidTable(searchTerm) {
-        this.refreshPidTable(searchTerm);
+    clearAllFilters() {
+        // Clear global search
+        document.getElementById('pid-search').value = '';
+        
+        // Clear all column filters
+        document.querySelectorAll('.column-filter input, .column-filter select').forEach(input => {
+            input.value = '';
+        });
+        
+        // Close all filter dropdowns
+        this.closeAllColumnFilters();
+        
+        // Clear filter state
+        this.columnFilters = {};
+        
+        // Refresh table
+        this.applyFiltersAndSort();
+    }
+
+    handleSort(column, direction) {
+        this.currentSort = { column, direction };
+        
+        // Update sort button states
+        document.querySelectorAll('.sort-btn').forEach(btn => btn.classList.remove('active'));
+        document.querySelector(`th[data-column="${column}"] .sort-btn[data-direction="${direction}"]`).classList.add('active');
+        
+        // Refresh table with new sort
+        this.applyFiltersAndSort();
+    }
+
+    toggleColumnFilter(headerElement) {
+        const column = headerElement.dataset.column;
+        const filterElement = headerElement.querySelector('.column-filter');
+        const filterBtn = headerElement.querySelector('.filter-btn');
+        
+        // Close all other filters first
+        document.querySelectorAll('.column-filter.show').forEach(filter => {
+            if (filter !== filterElement) {
+                filter.classList.remove('show');
+                filter.parentElement.querySelector('.filter-btn').classList.remove('active');
+            }
+        });
+        
+        // Toggle this filter
+        if (filterElement.classList.contains('show')) {
+            filterElement.classList.remove('show');
+            filterBtn.classList.remove('active');
+        } else {
+            filterElement.classList.add('show');
+            filterBtn.classList.add('active');
+            // Focus the input
+            const input = filterElement.querySelector('input, select');
+            if (input) {
+                setTimeout(() => input.focus(), 50);
+            }
+        }
+    }
+
+    closeAllColumnFilters() {
+        document.querySelectorAll('.column-filter.show').forEach(filter => {
+            filter.classList.remove('show');
+            filter.parentElement.querySelector('.filter-btn').classList.remove('active');
+        });
+    }
+
+    updateFilterIndicators() {
+        // Update header visual indicators for active filters
+        document.querySelectorAll('.filterable').forEach(header => {
+            const column = header.dataset.column;
+            const hasFilter = this.columnFilters && this.columnFilters[column];
+            
+            if (hasFilter) {
+                header.classList.add('has-filter');
+            } else {
+                header.classList.remove('has-filter');
+            }
+        });
+    }
+
+    updatePidCount(filtered, total) {
+        // Add or update a count display
+        let countDisplay = document.getElementById('pid-count-display');
+        if (!countDisplay) {
+            countDisplay = document.createElement('div');
+            countDisplay.id = 'pid-count-display';
+            countDisplay.className = 'pid-count-display';
+            const tableContainer = document.querySelector('.table-container');
+            tableContainer.parentNode.insertBefore(countDisplay, tableContainer);
+        }
+        
+        if (filtered === total) {
+            countDisplay.textContent = `Showing ${total} PIDs`;
+        } else {
+            countDisplay.textContent = `Showing ${filtered} of ${total} PIDs`;
+        }
     }
 
     async deletePidConfirm(pidCode) {
@@ -3945,7 +4200,7 @@ class GaugeForgeConfig {
 
             if (result.success) {
                 this.updateStatus('PID deleted successfully', 'ok');
-                this.refreshPidTable();
+                this.applyFiltersAndSort();
                 this.populatePidDropdowns();
             } else {
                 this.updateStatus(`Failed to delete PID: ${result.error}`, 'error');
@@ -3961,7 +4216,7 @@ class GaugeForgeConfig {
             const result = await ipcRenderer.invoke('import-pids');
             if (result.success) {
                 this.pidDatabase = result.data;
-                this.refreshPidTable();
+                this.applyFiltersAndSort();
                 this.populatePidDropdowns();
                 this.updateStatus('PIDs imported successfully', 'ok');
             } else if (!result.cancelled) {

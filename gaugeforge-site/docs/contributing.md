@@ -49,6 +49,7 @@ When adding PIDs in `pids.yaml`:
 - Provide realistic `minValue` / `maxValue`
 - Ensure formula uses uppercase A,B,C,D
 - Include `responseBytes`
+- Set appropriate `manufacturer` value (Universal for standard OBD-II, specific manufacturer for enhanced PIDs)
 - Add a note in PR description if value range is vehicle-specific
 
 ## Security & Safety

@@ -44,7 +44,7 @@ gauges:
   coolant_temp:
     name: Coolant Temp
     gaugeType: dual-right
-  pid: 0105
+    pid: 0105
     unit: °C
     minValue: -40
     maxValue: 120
@@ -71,7 +71,7 @@ gauges:
   throttle:
     name: Throttle Position
     gaugeType: single
-  pid: 0111
+    pid: 0111
     unit: "%"
     minValue: 0
     maxValue: 100
@@ -84,7 +84,7 @@ gauges:
   maf:
     name: MAF Airflow
     gaugeType: single
-  pid: 0110
+    pid: 0110
     unit: g/s
     minValue: 0
     maxValue: 400
@@ -160,7 +160,7 @@ dashboard:
   gaugeType: 180-degree
   position:
     x: 100
-    "y": 100
+    y: 100
 ui:
   theme: dark
   gaugeStyle: automotive
