@@ -1147,6 +1147,25 @@ ipcMain.handle('test-pin-pwm', async (event, { pin, value }) => {
 // END LIVE DATA IPC HANDLERS
 // =============================================
 
+// File operations for data export
+ipcMain.handle('save-file', async (event, options) => {
+  try {
+    const result = await dialog.showSaveDialog(mainWindow, options);
+    return result;
+  } catch (error) {
+    return { error: error.message };
+  }
+});
+
+ipcMain.handle('write-file', async (event, filePath, content) => {
+  try {
+    fs.writeFileSync(filePath, content, 'utf8');
+    return { success: true };
+  } catch (error) {
+    return { error: error.message };
+  }
+});
+
 app.whenReady().then(createWindow);
 
 app.on('window-all-closed', () => {

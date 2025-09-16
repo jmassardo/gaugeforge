@@ -4264,6 +4264,14 @@ class GaugeForgeConfig {
         this.currentPort = null;
         this.monitoringInterval = null;
         this.activePIDs = [];
+        
+        // Data logging properties
+        this.isRecording = false;
+        this.recordingStartTime = null;
+        this.sessionData = [];
+        this.minMaxValues = new Map();
+        this.sessionTimer = null;
+        this.dataPointCounter = 0;
 
         // Setup tab switching
         this.setupLiveDataTabs();
@@ -4337,6 +4345,43 @@ class GaugeForgeConfig {
         document.getElementById('clear-log').addEventListener('click', () => {
             this.clearDataLog();
         });
+        
+        // Data logging controls
+        document.getElementById('start-recording').addEventListener('click', () => {
+            this.startRecording();
+        });
+
+        document.getElementById('stop-recording').addEventListener('click', () => {
+            this.stopRecording();
+        });
+
+        document.getElementById('export-csv').addEventListener('click', () => {
+            this.exportToCSV();
+        });
+
+        document.getElementById('reset-minmax').addEventListener('click', () => {
+            this.resetMinMaxValues();
+        });
+        
+        // Log controls
+        document.getElementById('auto-scroll').addEventListener('change', (e) => {
+            this.autoScroll = e.target.checked;
+        });
+        
+        document.getElementById('show-timestamps').addEventListener('change', (e) => {
+            this.showTimestamps = e.target.checked;
+            this.refreshLogDisplay();
+        });
+        
+        document.getElementById('log-filter').addEventListener('change', (e) => {
+            this.logFilter = e.target.value;
+            this.refreshLogDisplay();
+        });
+        
+        // Initialize settings
+        this.autoScroll = true;
+        this.showTimestamps = true;
+        this.logFilter = 'all';
     }
 
     setupSimulationTab() {
@@ -4633,19 +4678,179 @@ class GaugeForgeConfig {
         }
         
         this.isMonitoring = false;
+        
+        // Also stop recording if active
+        if (this.isRecording) {
+            this.stopRecording();
+        }
+        
         document.getElementById('start-monitoring').disabled = !this.isOBDConnected;
         document.getElementById('stop-monitoring').disabled = true;
         
         this.addLogEntry('Stopped PID monitoring', 'info');
     }
 
+    startRecording() {
+        if (!this.isMonitoring) {
+            this.showNotification('Cannot start recording - monitoring is not active', 'error');
+            return;
+        }
+
+        if (this.isRecording) {
+            this.showNotification('Recording is already active', 'warning');
+            return;
+        }
+
+        this.isRecording = true;
+        this.sessionData.startTime = Date.now();
+        this.sessionData.data = [];
+        this.resetMinMaxValues();
+
+        // Update UI
+        document.getElementById('recording-status').textContent = 'Recording';
+        document.getElementById('recording-status').className = 'status-indicator recording';
+        document.getElementById('start-recording').disabled = true;
+        document.getElementById('stop-recording').disabled = false;
+
+        const startTime = new Date().toLocaleTimeString();
+        document.getElementById('session-start-time').textContent = startTime;
+        document.getElementById('session-duration').textContent = '00:00:00';
+        document.getElementById('session-count').textContent = '0';
+
+        // Start session timer
+        this.sessionTimer = setInterval(() => {
+            this.updateSessionDuration();
+        }, 1000);
+
+        this.addLogEntry('Data recording started', 'info');
+        this.showNotification('Data recording started', 'success');
+    }
+
+    stopRecording() {
+        if (!this.isRecording) return;
+
+        this.isRecording = false;
+
+        // Clear session timer
+        if (this.sessionTimer) {
+            clearInterval(this.sessionTimer);
+            this.sessionTimer = null;
+        }
+
+        // Update UI
+        document.getElementById('recording-status').textContent = 'Not Recording';
+        document.getElementById('recording-status').className = 'status-indicator';
+        document.getElementById('start-recording').disabled = false;
+        document.getElementById('stop-recording').disabled = true;
+
+        this.addLogEntry(`Data recording stopped - ${this.sessionData.data.length} samples recorded`, 'info');
+        this.showNotification(`Recording stopped - ${this.sessionData.data.length} samples saved`, 'success');
+    }
+
+    async exportToCSV() {
+        if (!this.sessionData.data || this.sessionData.data.length === 0) {
+            this.showNotification('No data to export', 'warning');
+            return;
+        }
+
+        try {
+            // Create CSV content
+            const headers = ['Timestamp', 'Time_ISO', ...this.activePIDs];
+            const csvRows = [headers.join(',')];
+
+            for (const dataPoint of this.sessionData.data) {
+                const row = [
+                    dataPoint.timestamp,
+                    new Date(dataPoint.timestamp).toISOString(),
+                    ...this.activePIDs.map(pid => dataPoint.values[pid] || '')
+                ];
+                csvRows.push(row.join(','));
+            }
+
+            const csvContent = csvRows.join('\n');
+            const filename = `gaugeforge_data_${new Date().toISOString().replace(/[:.]/g, '-')}.csv`;
+            
+            // Use Electron's save dialog
+            const result = await ipcRenderer.invoke('save-file', {
+                defaultPath: filename,
+                filters: [
+                    { name: 'CSV Files', extensions: ['csv'] },
+                    { name: 'All Files', extensions: ['*'] }
+                ]
+            });
+
+            if (result && !result.canceled) {
+                await ipcRenderer.invoke('write-file', result.filePath, csvContent);
+                this.showNotification(`Data exported to ${result.filePath}`, 'success');
+                this.addLogEntry(`Exported ${this.sessionData.data.length} data points to ${result.filePath}`, 'info');
+            }
+        } catch (error) {
+            this.showNotification(`Export failed: ${error.message}`, 'error');
+            this.addLogEntry(`Export error: ${error.message}`, 'error');
+        }
+    }
+
+    resetMinMaxValues() {
+        for (const pid of this.activePIDs) {
+            this.minMaxValues[pid] = {
+                min: { value: null, timestamp: null },
+                max: { value: null, timestamp: null }
+            };
+        }
+        this.updateMinMaxDisplay();
+        this.addLogEntry('Min/Max values reset', 'info');
+    }
+
+    updateSessionDuration() {
+        if (!this.isRecording || !this.sessionData.startTime) return;
+
+        const duration = Date.now() - this.sessionData.startTime;
+        const hours = Math.floor(duration / 3600000);
+        const minutes = Math.floor((duration % 3600000) / 60000);
+        const seconds = Math.floor((duration % 60000) / 1000);
+
+        const timeString = `${hours.toString().padStart(2, '0')}:${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
+        document.getElementById('session-duration').textContent = timeString;
+    }
+
+    updateMinMaxDisplay() {
+        const container = document.getElementById('minmax-values');
+        if (!container) return;
+
+        container.innerHTML = '';
+
+        for (const pid of this.activePIDs) {
+            const minMax = this.minMaxValues[pid];
+            if (!minMax || (minMax.min.value === null && minMax.max.value === null)) continue;
+
+            const pidDiv = document.createElement('div');
+            pidDiv.className = 'minmax-pid';
+            pidDiv.innerHTML = `
+                <div class="minmax-header">${pid}</div>
+                <div class="minmax-values">
+                    <span class="minmax-min">Min: ${minMax.min.value !== null ? minMax.min.value : 'N/A'}</span>
+                    <span class="minmax-max">Max: ${minMax.max.value !== null ? minMax.max.value : 'N/A'}</span>
+                </div>
+            `;
+            container.appendChild(pidDiv);
+        }
+    }
+
     async monitorPIDs() {
+        const timestamp = Date.now();
+        const sessionData = {};
+        
         for (const pidCode of this.activePIDs) {
             try {
                 const result = await ipcRenderer.invoke('read-pid', pidCode);
                 
                 if (result.success) {
                     this.updatePIDValue(pidCode, result.value, result.units);
+                    sessionData[pidCode] = result.value;
+                    
+                    // Track min/max values
+                    this.updateMinMaxValue(pidCode, result.value, timestamp);
+                    
                     this.addLogEntry(`${pidCode}: ${result.value} ${result.units || ''}`, 'data');
                 } else {
                     this.addLogEntry(`${pidCode}: Error - ${result.error}`, 'error');
@@ -4653,6 +4858,52 @@ class GaugeForgeConfig {
             } catch (error) {
                 this.addLogEntry(`${pidCode}: Exception - ${error.message}`, 'error');
             }
+        }
+        
+        // Record data if recording is active
+        if (this.isRecording) {
+            this.sessionData.data.push({
+                timestamp: timestamp,
+                values: sessionData
+            });
+            
+            // Update session count
+            document.getElementById('session-count').textContent = this.sessionData.data.length.toString();
+        }
+    }
+
+    updateMinMaxValue(pidCode, value, timestamp) {
+        if (!this.minMaxValues[pidCode]) {
+            this.minMaxValues[pidCode] = {
+                min: { value: null, timestamp: null },
+                max: { value: null, timestamp: null }
+            };
+        }
+
+        const numValue = parseFloat(value);
+        if (isNaN(numValue)) return;
+
+        const pidMinMax = this.minMaxValues[pidCode];
+        
+        // Update minimum
+        if (pidMinMax.min.value === null || numValue < pidMinMax.min.value) {
+            pidMinMax.min.value = numValue;
+            pidMinMax.min.timestamp = timestamp;
+        }
+        
+        // Update maximum
+        if (pidMinMax.max.value === null || numValue > pidMinMax.max.value) {
+            pidMinMax.max.value = numValue;
+            pidMinMax.max.timestamp = timestamp;
+        }
+        
+        // Update display if needed (throttled to avoid excessive updates)
+        if (!this.minMaxUpdatePending) {
+            this.minMaxUpdatePending = true;
+            setTimeout(() => {
+                this.updateMinMaxDisplay();
+                this.minMaxUpdatePending = false;
+            }, 1000);
         }
     }
 

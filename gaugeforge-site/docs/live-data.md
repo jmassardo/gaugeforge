@@ -13,9 +13,11 @@ The **Live Data & Testing** section is the powerhouse feature introduced in Gaug
 The Live Data section is organized into four main tabs:
 
 1. **Connection** - OBD-II adapter setup and connection testing
-2. **PID Monitor** - Real-time data stream monitoring
+2. **PID Monitor** - Real-time data stream monitoring with data logging
 3. **Gauge Sim** - Live gauge simulation and needle testing
 4. **Hardware Test** - Stepper motor and pin output verification
+
+> 📊 **New in v1.1:** The PID Monitor tab now includes comprehensive [Data Logging & Recording](/docs/data-logging/) capabilities for professional data capture and CSV export.
 
 ---
 
@@ -56,7 +58,7 @@ Once connected, test your adapter functionality:
 
 ## PID Monitor Tab
 
-Real-time monitoring of all PIDs configured in your current setup.
+Real-time monitoring of all PIDs configured in your current setup with comprehensive data logging capabilities.
 
 ### Active PID Detection
 The monitor automatically discovers PIDs from your current configuration:
@@ -75,6 +77,22 @@ Monitor PID values in real-time:
 - **▶️ Start Monitoring** - Begin real-time data collection
 - **⏹️ Stop Monitoring** - Pause data collection
 - **🗑️ Clear Log** - Reset the data stream log
+
+### Data Logging Features
+**New in v1.1:** Professional data recording and analysis capabilities:
+
+- **📊 Start Recording** - Begin session-based data capture
+- **⏹️ Stop Recording** - End data capture session
+- **📥 Export CSV** - Professional data export for analysis
+- **🔄 Reset Min/Max** - Clear extreme value tracking
+
+**Session Information:**
+- **Recording Status** - Live recording state indicator
+- **Session Timer** - Precise duration tracking (HH:MM:SS)
+- **Data Point Counter** - Real-time count of captured samples
+- **Min/Max Values** - Automatic extreme value detection per PID
+
+> 📊 **Learn More:** See the complete [Data Logging & Recording](/docs/data-logging/) documentation for detailed usage instructions, CSV format specifications, and analysis workflows.
 
 **Log Format:**
 ```

@@ -516,6 +516,33 @@ main {
     filter: brightness(0.9);
 }
 
+.btn-success {
+    background-color: var(--gf-success);
+    color: #000;
+}
+
+.btn-success:hover {
+    filter: brightness(0.9);
+}
+
+.btn-info {
+    background-color: #2196F3;
+    color: var(--gf-text);
+}
+
+.btn-info:hover {
+    filter: brightness(0.9);
+}
+
+.btn-warning {
+    background-color: #FF9800;
+    color: #000;
+}
+
+.btn-warning:hover {
+    filter: brightness(0.9);
+}
+
 /* Help text styling */
 .help-text {
     font-size: 0.9rem;
@@ -2960,9 +2987,165 @@ a { color: var(--gf-highlight); }
 /* PID Monitor */
 .monitor-controls {
     display: flex;
-    gap: 12px;
+    flex-direction: column;
+    gap: 1rem;
     margin-bottom: 1.5rem;
 }
+
+.control-group, .recording-controls {
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+
+.recording-controls {
+    border-top: 1px solid var(--gf-border);
+    padding-top: 1rem;
+}
+
+.session-info {
+    background: var(--gf-surface);
+    padding: 1rem;
+    border-radius: 6px;
+    border: 1px solid var(--gf-border);
+}
+
+.session-status {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 1rem;
+    flex-wrap: wrap;
+}
+
+#recording-status {
+    padding: 0.3rem 0.8rem;
+    border-radius: 4px;
+    font-size: 0.9rem;
+    font-weight: bold;
+}
+
+#recording-status.inactive {
+    background: rgba(108, 117, 125, 0.2);
+    color: var(--gf-muted);
+}
+
+#recording-status.active {
+    background: rgba(40, 167, 69, 0.3);
+    color: var(--gf-success);
+    animation: pulse-recording 2s infinite;
+}
+
+@keyframes pulse-recording {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.7; }
+}
+
+.session-timer, .data-counter {
+    font-family: 'Courier New', monospace;
+    font-size: 0.95rem;
+    padding: 0.3rem 0.8rem;
+    background: var(--gf-bg);
+    border-radius: 4px;
+    border: 1px solid var(--gf-border);
+}
+
+.log-controls {
+    display: flex;
+    gap: 1rem;
+    margin-bottom: 1rem;
+    align-items: center;
+    flex-wrap: wrap;
+}
+
+.log-controls label {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 0.9rem;
+    color: var(--gf-muted);
+}
+
+.log-controls select {
+    padding: 0.3rem 0.6rem;
+    background: var(--gf-bg);
+    border: 1px solid var(--gf-border);
+    border-radius: 4px;
+    color: var(--gf-text);
+    font-size: 0.9rem;
+}
+
+.minmax-section {
+    background: var(--gf-surface);
+    padding: 1.5rem;
+    border-radius: 8px;
+    margin-top: 1.5rem;
+}
+
+.minmax-section h4 {
+    color: var(--gf-accent);
+    margin-bottom: 1rem;
+    border-bottom: 1px solid var(--gf-border);
+    padding-bottom: 0.5rem;
+}
+
+#minmax-display {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+    gap: 1rem;
+}
+
+.minmax-item {
+    background: var(--gf-bg);
+    padding: 1rem;
+    border-radius: 6px;
+    border: 1px solid var(--gf-border);
+}
+
+.minmax-item-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 0.8rem;
+}
+
+.minmax-pid-name {
+    font-weight: bold;
+    color: var(--gf-text);
+}
+
+.minmax-pid-code {
+    font-size: 0.8rem;
+    color: var(--gf-muted);
+    font-family: 'Courier New', monospace;
+}
+
+.minmax-values {
+    display: flex;
+    justify-content: space-between;
+    text-align: center;
+}
+
+.minmax-value {
+    flex: 1;
+}
+
+.minmax-label {
+    font-size: 0.8rem;
+    color: var(--gf-muted);
+    text-transform: uppercase;
+}
+
+.minmax-number {
+    font-size: 1.2rem;
+    font-weight: bold;
+    font-family: 'Courier New', monospace;
+    margin-top: 0.2rem;
+}
+
+.minmax-min { color: #2196F3; }
+.minmax-max { color: var(--gf-accent); }
+.minmax-current { color: var(--gf-success); }
 
 .pid-monitor-grid {
     display: grid;
@@ -3232,4 +3415,35 @@ a { color: var(--gf-highlight); }
     .connection-buttons, .simulation-buttons {
         flex-wrap: wrap;
     }
+}
+
+/* Min/Max Value Display */
+.minmax-pid {
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 4px;
+    padding: 8px;
+    margin-bottom: 8px;
+}
+
+.minmax-header {
+    font-weight: bold;
+    margin-bottom: 4px;
+    color: var(--primary-color);
+    font-size: 0.9em;
+}
+
+.minmax-values {
+    display: flex;
+    justify-content: space-between;
+    font-family: 'Courier New', monospace;
+    font-size: 0.85em;
+}
+
+.minmax-min {
+    color: #4CAF50; /* Green for min */
+}
+
+.minmax-max {
+    color: #FF5722; /* Red for max */
 }

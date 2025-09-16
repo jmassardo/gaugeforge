@@ -14,6 +14,7 @@ GaugeForge provides a flexible path from raw OBD‑II data to physical moving ne
 - YAML Configuration: Human readable, versioned, easily diffed
 - Desktop GUI Editor: Visual pin assignment, PID selection, validation
 - **🔴 Live Data & Testing**: Real-time OBD-II monitoring, gauge simulation, hardware testing
+- **📊 Data Logging & Recording**: Professional data capture with CSV export and analysis
 - Stepper Control: X27 support with configurable speed, microstepping, self‑test sweep
 - Illumination & RGB: Auto dim hook + customizable color scheme
 - Themeable UI: Dark mode and color tokens (background, primary, secondary, danger)
@@ -23,6 +24,7 @@ GaugeForge provides a flexible path from raw OBD‑II data to physical moving ne
 
 ### Recent Improvements
 - **🔴 Live Data & Testing Suite** - Complete real-time testing environment
+- **📊 Data Logging & Recording** - Professional data capture and CSV export capabilities
 - Added illumination section with RGB + brightness sensing
 - Expanded enhanced PID examples (knock, injector pulse/duty)
 - Layout asset set completed (all dual/quad orientations)
@@ -48,6 +50,14 @@ The new Live Data section provides comprehensive testing capabilities:
 - Visual SVG-based gauge rendering
 - Test value injection
 - Real-time gauge animation
+
+**Data Logging & Recording:**
+- Session-based data recording
+- Real-time timestamp capture
+- Min/max value tracking per PID
+- Professional CSV export for analysis
+- Session timing and data point counting
+- Integration with Excel, Python, MATLAB, and more
 
 **Development Tools:**
 - Hardware-in-the-loop testing

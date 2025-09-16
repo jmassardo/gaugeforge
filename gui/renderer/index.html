@@ -291,9 +291,26 @@
                             <h3>Real-Time PID Monitoring</h3>
                             
                             <div class="monitor-controls">
-                                <button id="start-monitoring" class="btn primary" disabled>▶️ Start Monitoring</button>
-                                <button id="stop-monitoring" class="btn secondary" disabled>⏹️ Stop Monitoring</button>
-                                <button id="clear-log" class="btn secondary">🗑️ Clear Log</button>
+                                <div class="control-group">
+                                    <button id="start-monitoring" class="btn primary" disabled>▶️ Start Monitoring</button>
+                                    <button id="stop-monitoring" class="btn secondary" disabled>⏹️ Stop Monitoring</button>
+                                    <button id="clear-log" class="btn secondary">🗑️ Clear Log</button>
+                                </div>
+                                
+                                <div class="recording-controls">
+                                    <button id="start-recording" class="btn success" disabled>📊 Start Recording</button>
+                                    <button id="stop-recording" class="btn warning" disabled>⏹️ Stop Recording</button>
+                                    <button id="export-csv" class="btn info" disabled>📥 Export CSV</button>
+                                    <button id="reset-minmax" class="btn secondary" disabled>🔄 Reset Min/Max</button>
+                                </div>
+                                
+                                <div class="session-info">
+                                    <div class="session-status">
+                                        <span id="recording-status" class="status inactive">Not Recording</span>
+                                        <span id="session-time" class="session-timer">00:00:00</span>
+                                        <span id="data-points" class="data-counter">0 data points</span>
+                                    </div>
+                                </div>
                             </div>
                             
                             <div class="pid-monitor-grid">
@@ -306,9 +323,30 @@
                                 
                                 <div class="monitor-log">
                                     <h4>Data Stream Log</h4>
+                                    <div class="log-controls">
+                                        <label>
+                                            <input type="checkbox" id="auto-scroll" checked> Auto-scroll
+                                        </label>
+                                        <label>
+                                            <input type="checkbox" id="show-timestamps" checked> Timestamps
+                                        </label>
+                                        <select id="log-filter">
+                                            <option value="all">All Data</option>
+                                            <option value="errors">Errors Only</option>
+                                            <option value="recent">Recent Only</option>
+                                        </select>
+                                    </div>
                                     <div id="data-stream-log">
                                         <p class="no-data">Connect to OBD-II and start monitoring to see live data</p>
                                     </div>
+                                </div>
+                            </div>
+                            
+                            <!-- Min/Max Values Section -->
+                            <div class="minmax-section">
+                                <h4>Min/Max Values (Current Session)</h4>
+                                <div id="minmax-display">
+                                    <p class="no-data">Start recording to track min/max values</p>
                                 </div>
                             </div>
                         </div>

@@ -118,4 +118,12 @@ The Live Data section provides powerful debugging tools:
 Always use Live Data testing before building and deploying firmware to avoid hardware issues.
 
 ### Next Steps
-Proceed to the **Live Data & Testing** documentation for detailed testing procedures, or explore the Hardware and PID docs for deeper detail, or the Configuration guide for full schema coverage.
+Once you have your gauges working, explore these advanced features:
+
+- **[Live Data & Testing](/docs/live-data/)** - Real-time monitoring and hardware testing
+- **[Data Logging & Recording](/docs/data-logging/)** - Professional data capture and CSV export
+- **[Hardware](/docs/hardware/)** - Detailed wiring and component specifications
+- **[Configuration](/docs/configuration/)** - Complete YAML schema reference
+- **[PIDs](/docs/pids/)** - Understanding OBD-II parameters and custom PIDs
+
+**Pro Tip:** Use the Live Data section to test everything thoroughly before deploying firmware to avoid hardware issues. The Data Logging feature is invaluable for troubleshooting, performance analysis, and sharing diagnostic data.

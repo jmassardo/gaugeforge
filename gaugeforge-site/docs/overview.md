@@ -16,6 +16,7 @@ GaugeForge lets you build a modern, flexible, mostly‑open instrument cluster a
 - Enhanced / manufacturer (Mode 22) PID mapping (GM examples included)
 - YAML driven configuration (versioned schema) + GUI editor with validation
 - **🔴 Live Data & Testing** - Real-time OBD-II monitoring, gauge simulation, hardware testing
+- **📊 Data Logging & Recording** - Professional data capture, CSV export, min/max tracking
 - Per‑gauge: PID, unit, min/max, position, stepper pin bundle, enable/disable
 - Global dashboard + UI theming (dark theme, color scheme, automotive gauge style)
 - RGB illumination & auto‑dimming hook (A0 analog sense + configurable RGB pins)
@@ -26,6 +27,7 @@ GaugeForge lets you build a modern, flexible, mostly‑open instrument cluster a
 
 ### Recent Highlights (v1.1 config)
 - **🔴 Live Data & Testing Suite** - Real-time OBD-II monitoring, gauge simulation, and hardware testing
+- **📊 Data Logging & Recording** - Professional data capture with CSV export, session timing, and min/max value tracking
 - Added X27 stepper motor profile & microstepping parameter
 - Expanded gauge layout types (all dual/quad positional SVG assets)
 - Added illumination section (auto brightness & RGB color overrides)

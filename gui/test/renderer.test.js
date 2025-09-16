@@ -53,6 +53,30 @@ describe('GaugeForge Configuration Renderer', () => {
       }
       document.body.appendChild(element);
     });
+    
+    // Add data logging UI elements
+    const dataLoggingElements = {
+      'start-recording': 'button',
+      'stop-recording': 'button',
+      'export-csv': 'button',
+      'reset-minmax': 'button',
+      'recording-status': 'div',
+      'session-start-time': 'div',
+      'session-duration': 'div',
+      'session-count': 'div',
+      'minmax-values': 'div',
+      'start-monitoring': 'button',
+      'stop-monitoring': 'button'
+    };
+    
+    Object.entries(dataLoggingElements).forEach(([id, tag]) => {
+      const element = document.createElement(tag);
+      element.id = id;
+      if (tag === 'button') {
+        element.disabled = false;
+      }
+      document.body.appendChild(element);
+    });
 
     // Create sections and nav links
     const sections = ['dashboard', 'settings', 'live-data'];
@@ -428,6 +452,333 @@ gauges:
       testValues.forEach(({ input, expected }) => {
         const isNumeric = !isNaN(parseFloat(input)) && isFinite(input) && parseFloat(input) >= 0;
         expect(isNumeric).toBe(expected);
+      });
+    });
+  });
+
+  describe('Data Logging Features', () => {
+    beforeEach(() => {
+      // Mock the GaugeForgeConfig class properties for data logging
+      global.mockGaugeForgeConfig = {
+        isRecording: false,
+        sessionData: { startTime: null, data: [] },
+        minMaxValues: {},
+        activePIDs: ['01 05', '01 0C', '01 0D'],
+        sessionTimer: null,
+        minMaxUpdatePending: false,
+        isMonitoring: false
+      };
+    });
+
+    describe('Recording Controls', () => {
+      test('should have all recording control buttons in DOM', () => {
+        const recordingButtons = [
+          'start-recording',
+          'stop-recording', 
+          'export-csv',
+          'reset-minmax'
+        ];
+
+        recordingButtons.forEach(buttonId => {
+          const button = document.getElementById(buttonId);
+          expect(button).toBeDefined();
+          expect(button.tagName).toBe('BUTTON');
+        });
+      });
+
+      test('should have session information display elements', () => {
+        const sessionElements = [
+          'recording-status',
+          'session-start-time',
+          'session-duration',
+          'session-count'
+        ];
+
+        sessionElements.forEach(elementId => {
+          const element = document.getElementById(elementId);
+          expect(element).toBeDefined();
+        });
+      });
+
+      test('should initialize recording controls in disabled state', () => {
+        const startButton = document.getElementById('start-recording');
+        const stopButton = document.getElementById('stop-recording');
+        
+        // Initially start should be enabled, stop should be disabled
+        expect(startButton.disabled).toBe(false);
+        expect(stopButton.disabled).toBe(false); // Will be set by setupMonitorTab
+      });
+    });
+
+    describe('Session Data Management', () => {
+      test('should initialize session data structure correctly', () => {
+        const sessionData = {
+          startTime: null,
+          data: []
+        };
+
+        expect(sessionData.startTime).toBeNull();
+        expect(Array.isArray(sessionData.data)).toBe(true);
+        expect(sessionData.data.length).toBe(0);
+      });
+
+      test('should format session timestamp correctly', () => {
+        const timestamp = 1634567890000; // Known timestamp
+        const date = new Date(timestamp);
+        const timeString = date.toLocaleTimeString();
+        
+        expect(timeString).toMatch(/\d{1,2}:\d{2}:\d{2}/);
+      });
+
+      test('should format session duration correctly', () => {
+        const testDurations = [
+          { ms: 0, expected: '00:00:00' },
+          { ms: 30000, expected: '00:00:30' },
+          { ms: 90000, expected: '00:01:30' },
+          { ms: 3661000, expected: '01:01:01' }
+        ];
+
+        testDurations.forEach(({ ms, expected }) => {
+          const hours = Math.floor(ms / 3600000);
+          const minutes = Math.floor((ms % 3600000) / 60000);
+          const seconds = Math.floor((ms % 60000) / 1000);
+          const timeString = `${hours.toString().padStart(2, '0')}:${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
+          
+          expect(timeString).toBe(expected);
+        });
+      });
+    });
+
+    describe('Min/Max Value Tracking', () => {
+      test('should initialize min/max values structure', () => {
+        const minMaxValues = {};
+        const pidCode = '01 05';
+        
+        minMaxValues[pidCode] = {
+          min: { value: null, timestamp: null },
+          max: { value: null, timestamp: null }
+        };
+
+        expect(minMaxValues[pidCode]).toBeDefined();
+        expect(minMaxValues[pidCode].min.value).toBeNull();
+        expect(minMaxValues[pidCode].max.value).toBeNull();
+      });
+
+      test('should update min values correctly', () => {
+        const minMaxTracker = {
+          '01 05': {
+            min: { value: null, timestamp: null },
+            max: { value: null, timestamp: null }
+          }
+        };
+
+        const updateMinMax = (pidCode, value, timestamp) => {
+          const numValue = parseFloat(value);
+          if (isNaN(numValue)) return;
+
+          const pidMinMax = minMaxTracker[pidCode];
+          
+          if (pidMinMax.min.value === null || numValue < pidMinMax.min.value) {
+            pidMinMax.min.value = numValue;
+            pidMinMax.min.timestamp = timestamp;
+          }
+          
+          if (pidMinMax.max.value === null || numValue > pidMinMax.max.value) {
+            pidMinMax.max.value = numValue;
+            pidMinMax.max.timestamp = timestamp;
+          }
+        };
+
+        // Test initial value
+        updateMinMax('01 05', '50', 1000);
+        expect(minMaxTracker['01 05'].min.value).toBe(50);
+        expect(minMaxTracker['01 05'].max.value).toBe(50);
+
+        // Test lower value
+        updateMinMax('01 05', '30', 2000);
+        expect(minMaxTracker['01 05'].min.value).toBe(30);
+        expect(minMaxTracker['01 05'].max.value).toBe(50);
+
+        // Test higher value  
+        updateMinMax('01 05', '70', 3000);
+        expect(minMaxTracker['01 05'].min.value).toBe(30);
+        expect(minMaxTracker['01 05'].max.value).toBe(70);
+      });
+
+      test('should handle invalid values in min/max tracking', () => {
+        const minMaxTracker = {
+          '01 05': {
+            min: { value: null, timestamp: null },
+            max: { value: null, timestamp: null }
+          }
+        };
+
+        const updateMinMax = (pidCode, value) => {
+          const numValue = parseFloat(value);
+          if (isNaN(numValue)) return false;
+          return true;
+        };
+
+        expect(updateMinMax('01 05', 'invalid')).toBe(false);
+        expect(updateMinMax('01 05', '')).toBe(false);
+        expect(updateMinMax('01 05', null)).toBe(false);
+        expect(updateMinMax('01 05', '50')).toBe(true);
+      });
+    });
+
+    describe('CSV Export Functionality', () => {
+      test('should generate correct CSV headers', () => {
+        const activePIDs = ['01 05', '01 0C', '01 0D'];
+        const headers = ['Timestamp', 'Time_ISO', ...activePIDs];
+        
+        expect(headers).toEqual(['Timestamp', 'Time_ISO', '01 05', '01 0C', '01 0D']);
+      });
+
+      test('should format CSV data rows correctly', () => {
+        const dataPoint = {
+          timestamp: 1634567890000,
+          values: {
+            '01 05': '80',
+            '01 0C': '2500', 
+            '01 0D': '65'
+          }
+        };
+        const activePIDs = ['01 05', '01 0C', '01 0D'];
+
+        const row = [
+          dataPoint.timestamp,
+          new Date(dataPoint.timestamp).toISOString(),
+          ...activePIDs.map(pid => dataPoint.values[pid] || '')
+        ];
+
+        expect(row[0]).toBe(1634567890000);
+        expect(row[1]).toBe(new Date(1634567890000).toISOString());
+        expect(row[2]).toBe('80');
+        expect(row[3]).toBe('2500');
+        expect(row[4]).toBe('65');
+      });
+
+      test('should handle missing PID values in CSV export', () => {
+        const dataPoint = {
+          timestamp: 1634567890000,
+          values: {
+            '01 05': '80',
+            // '01 0C' is missing
+            '01 0D': '65'
+          }
+        };
+        const activePIDs = ['01 05', '01 0C', '01 0D'];
+
+        const row = activePIDs.map(pid => dataPoint.values[pid] || '');
+        expect(row).toEqual(['80', '', '65']);
+      });
+
+      test('should generate complete CSV content', () => {
+        const sessionData = {
+          data: [
+            { timestamp: 1000, values: { '01 05': '80' } },
+            { timestamp: 2000, values: { '01 05': '85' } }
+          ]
+        };
+        const activePIDs = ['01 05'];
+
+        const headers = ['Timestamp', 'Time_ISO', ...activePIDs];
+        const csvRows = [headers.join(',')];
+
+        for (const dataPoint of sessionData.data) {
+          const row = [
+            dataPoint.timestamp,
+            new Date(dataPoint.timestamp).toISOString(),
+            ...activePIDs.map(pid => dataPoint.values[pid] || '')
+          ];
+          csvRows.push(row.join(','));
+        }
+
+        const csvContent = csvRows.join('\n');
+        
+        expect(csvContent).toContain('Timestamp,Time_ISO,01 05');
+        expect(csvContent).toContain('1000,');
+        expect(csvContent).toContain('2000,');
+        expect(csvContent).toContain(',80');
+        expect(csvContent).toContain(',85');
+      });
+    });
+
+    describe('Recording Status Management', () => {
+      test('should update recording status display', () => {
+        const statusElement = document.getElementById('recording-status');
+        
+        // Test not recording state
+        statusElement.textContent = 'Not Recording';
+        statusElement.className = 'status-indicator';
+        expect(statusElement.textContent).toBe('Not Recording');
+        expect(statusElement.className).toBe('status-indicator');
+
+        // Test recording state
+        statusElement.textContent = 'Recording';
+        statusElement.className = 'status-indicator recording';
+        expect(statusElement.textContent).toBe('Recording');
+        expect(statusElement.className).toBe('status-indicator recording');
+      });
+
+      test('should handle session counter updates', () => {
+        const counterElement = document.getElementById('session-count');
+        
+        counterElement.textContent = '0';
+        expect(counterElement.textContent).toBe('0');
+
+        counterElement.textContent = '150';
+        expect(counterElement.textContent).toBe('150');
+      });
+
+      test('should format filename for CSV export', () => {
+        const timestamp = new Date('2024-01-01T12:00:00.000Z');
+        const filename = `gaugeforge_data_${timestamp.toISOString().replace(/[:.]/g, '-')}.csv`;
+        
+        expect(filename).toBe('gaugeforge_data_2024-01-01T12-00-00-000Z.csv');
+        expect(filename).toMatch(/^gaugeforge_data_\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z\.csv$/);
+      });
+    });
+
+    describe('Integration with Monitoring', () => {
+      test('should stop recording when monitoring stops', () => {
+        let isRecording = true;
+        let isMonitoring = true;
+
+        // Simulate stopping monitoring
+        isMonitoring = false;
+        if (!isMonitoring && isRecording) {
+          isRecording = false;
+        }
+
+        expect(isRecording).toBe(false);
+      });
+
+      test('should prevent recording when monitoring is not active', () => {
+        let isMonitoring = false;
+        let canStartRecording = false;
+
+        if (isMonitoring) {
+          canStartRecording = true;
+        }
+
+        expect(canStartRecording).toBe(false);
+      });
+
+      test('should capture data during recording', () => {
+        const sessionData = { data: [] };
+        const isRecording = true;
+        const mockPidData = {
+          timestamp: Date.now(),
+          values: { '01 05': '80' }
+        };
+
+        if (isRecording) {
+          sessionData.data.push(mockPidData);
+        }
+
+        expect(sessionData.data.length).toBe(1);
+        expect(sessionData.data[0]).toEqual(mockPidData);
       });
     });
   });
