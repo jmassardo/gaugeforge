@@ -28,12 +28,14 @@ RGB: 44 (R), 45 (G), 46 (B)
 2. Launch GUI (recommended): `cd gui && npm install && npm start`
 3. Load an example config (File → Load Example) or open existing `config.yaml`
 4. Adjust gauges (PIDs, ranges, pins) & set `stepsPerRevolution: 945` under `stepper`
-5. Resolve any validation warnings (sidebar must show "All checks passed")
-6. Save / Export YAML to project root
-7. Upload `gaugeforge.ino` (select correct board)
-8. Wire X27 motors (a1,a2,b1,b2) per config
-9. Power device – observe self‑test (if enabled)
-10. Connect OBD adapter – verify gauge movement
+5. **Optional:** Create calculated PIDs using Tools → Formula Builder for custom metrics
+6. **Optional:** Test live data using Tools → Live Data Monitor to verify OBD and calculated values
+7. Resolve any validation warnings (sidebar must show "All checks passed")
+8. Save / Export YAML to project root
+9. Upload `gaugeforge.ino` (select correct board)
+10. Wire X27 motors (a1,a2,b1,b2) per config
+11. Power device – observe self‑test (if enabled)
+12. Connect OBD adapter – verify gauge movement
 
 ## Serial Quick Commands (if implemented)
 ```
@@ -48,6 +50,8 @@ STATUS      # diagnostic state
 - Use `stepsPerRevolution: 945` for X27 (315° * 3 steps/°)
 - Set realistic `minValue` / `maxValue` for smooth scaling
 - `illumination.enabled` controls RGB + dimming logic (A0 sense)
+- **Calculated PIDs:** Use `calc:` prefix for calculated PID references (e.g., `pid: calc:boost_psi`)
+- **Formula Builder:** Access via Tools menu to create custom calculated PIDs without coding
 
 ## Troubleshooting Table
 | Symptom | Cause | Fix |

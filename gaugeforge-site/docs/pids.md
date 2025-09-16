@@ -4,7 +4,9 @@ title: PIDs
 permalink: /docs/pids/
 ---
 
-GaugeForge uses a PID database (`pids.yaml`) to define how raw OBD‑II responses are converted into engineering values. The GUI loads this file at startup; when modified externally you may need to reload (restart GUI in current version).
+GaugeForge supports two types of PIDs: **Standard OBD-II PIDs** from the database (`pids.yaml`) and **Calculated/Virtual PIDs** created through mathematical formulas. The GUI loads the PID database at startup; when modified externally you may need to reload (restart GUI in current version).
+
+## Standard OBD-II PIDs
 
 ### File Structure
 ```yaml
@@ -80,8 +82,88 @@ The PID database supports the following manufacturer values:
 ### Safety & Validation
 Ensure formulas cannot overflow expected ranges. Provide conservative `minValue`/`maxValue` so gauge motion remains meaningful. Out‑of‑range responses should be clamped (firmware responsibility).
 
-### Future PID Features
-- Derived virtual PIDs (math on existing values)
-- Conditional formulas (temperature unit switching)
-- Adaptive polling intervals
-- Inline `pidDatabase.customPIDs` overlay (no separate file edit)
+---
+
+## Calculated/Virtual PIDs
+
+**New in GaugeForge v1.1**, calculated PIDs allow you to create custom derived values using mathematical formulas that combine existing OBD-II data. These virtual PIDs appear alongside standard PIDs in all gauge configuration dropdowns.
+
+### Creating Calculated PIDs
+
+#### Using the Formula Builder
+1. Open **Tools → Formula Builder** from the main menu
+2. **Name your PID** - Choose a descriptive name (e.g., "Boost PSI", "Power Estimate")
+3. **Add description** - Brief explanation of what the PID calculates
+4. **Select unit** - Choose from dropdown or enter custom unit
+5. **Build your formula** - Use the interactive formula builder with:
+   - **PID Variables** - Drag and drop available PIDs (e.g., `RPM`, `VSS`, `MAP`)
+   - **Mathematical Operators** - `+`, `-`, `*`, `/`, `(`, `)`
+   - **Advanced Functions** - `min()`, `max()`, `abs()`, conditional expressions
+6. **Test your formula** - Real-time validation shows syntax errors and results
+7. **Save** - Formula is immediately available in gauge configuration
+
+#### Formula Examples
+
+**Boost Pressure (PSI):**
+```javascript
+(MAP - 101.325) * 0.145038
+```
+*Converts MAP sensor reading from kPa to PSI gauge pressure*
+
+**Estimated Power (HP):**
+```javascript
+(TORQUE * RPM * 5252) / 63025
+```
+*Calculates horsepower from torque and RPM*
+
+**Fuel Economy (MPG):**
+```javascript
+VSS > 0 ? (MAF * 0.0805) / VSS : 0
+```
+*Estimates fuel economy using conditional logic to avoid division by zero*
+
+**Temperature Delta:**
+```javascript
+ECT - IAT
+```
+*Difference between engine coolant and intake air temperatures*
+
+### Supported Operations
+
+| Operation | Symbol | Example | Description |
+|-----------|--------|---------|-------------|
+| Addition | `+` | `RPM + 1000` | Add values |
+| Subtraction | `-` | `ECT - IAT` | Subtract values |
+| Multiplication | `*` | `MAP * 0.145` | Multiply values |
+| Division | `/` | `RPM / 1000` | Divide values |
+| Parentheses | `()` | `(A + B) * C` | Group operations |
+| Minimum | `min()` | `min(ECT, IAT)` | Return smaller value |
+| Maximum | `max()` | `max(VSS, 0)` | Return larger value |
+| Absolute | `abs()` | `abs(STFT1)` | Absolute value |
+| Conditional | `?:` | `VSS > 0 ? 1 : 0` | If-then-else logic |
+
+### Real-Time Evaluation
+Calculated PIDs are evaluated in real-time using live OBD data:
+- **Live Data Monitor** - View calculated values alongside raw OBD data
+- **Gauge Integration** - Use calculated PIDs to drive physical gauges
+- **Data Logging** - Calculated values are included in CSV exports
+- **Performance** - Formulas are optimized for real-time evaluation
+
+### Best Practices
+- **Use descriptive names** - Make it clear what the calculation represents
+- **Handle edge cases** - Use conditional logic to avoid division by zero
+- **Test thoroughly** - Use the Formula Builder's test feature before deploying
+- **Document complex formulas** - Use clear descriptions for maintenance
+- **Consider units** - Ensure formula output matches the expected unit
+
+### Limitations
+- **PID Dependencies** - Calculated PIDs require their source PIDs to be available
+- **Real-time only** - Calculations happen in the GUI, not stored in firmware
+- **Accuracy** - Results depend on the accuracy of source PID data
+
+### Future Calculated PID Features
+- **Persistence** - Save calculated PIDs with configuration files
+- **Sharing** - Export/import calculated PID libraries
+- **Advanced functions** - Trigonometric, logarithmic operations
+- **Historical calculations** - Moving averages, rate of change
+- **Firmware offload** - Move calculations to Arduino for standalone operation

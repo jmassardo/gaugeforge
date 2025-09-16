@@ -148,6 +148,35 @@ function createMenu() {
       ]
     },
     {
+      label: 'Tools',
+      submenu: [
+        {
+          label: 'Formula Builder',
+          accelerator: 'CmdOrCtrl+F',
+          click: () => openFormulaBuilder()
+        },
+        {
+          label: 'Live Data Monitor',
+          accelerator: 'CmdOrCtrl+L',
+          click: () => openLiveDataMonitor()
+        },
+        { type: 'separator' },
+        {
+          label: 'Calculate PIDs',
+          submenu: [
+            {
+              label: 'View All Calculated PIDs',
+              click: () => showCalculatedPIDs()
+            },
+            {
+              label: 'Reset Calculated PIDs',
+              click: () => resetCalculatedPIDs()
+            }
+          ]
+        }
+      ]
+    },
+    {
       label: 'Help',
       submenu: [
         {
@@ -164,6 +193,126 @@ function createMenu() {
 
   const menu = Menu.buildFromTemplate(template);
   Menu.setApplicationMenu(menu);
+}
+
+// =============================================
+// FORMULA BUILDER & LIVE DATA WINDOWS
+// =============================================
+
+let formulaBuilderWindow = null;
+let liveDataWindow = null;
+
+function openFormulaBuilder() {
+  if (formulaBuilderWindow) {
+    formulaBuilderWindow.focus();
+    return;
+  }
+
+  formulaBuilderWindow = new BrowserWindow({
+    width: 1400,
+    height: 900,
+    minWidth: 1200,
+    minHeight: 700,
+    title: 'GaugeForge Formula Builder',
+    webPreferences: {
+      nodeIntegration: true,
+      contextIsolation: false
+    },
+    parent: mainWindow,
+    modal: false
+  });
+
+  formulaBuilderWindow.loadFile('renderer/formula-builder.html');
+
+  formulaBuilderWindow.on('closed', () => {
+    formulaBuilderWindow = null;
+  });
+}
+
+function openLiveDataMonitor() {
+  if (liveDataWindow) {
+    liveDataWindow.focus();
+    return;
+  }
+
+  liveDataWindow = new BrowserWindow({
+    width: 1200,
+    height: 800,
+    minWidth: 800,
+    minHeight: 600,
+    title: 'GaugeForge Live Data Monitor',
+    webPreferences: {
+      nodeIntegration: true,
+      contextIsolation: false
+    },
+    parent: mainWindow,
+    modal: false
+  });
+
+  liveDataWindow.loadFile('renderer/live-data.html');
+
+  liveDataWindow.on('closed', () => {
+    liveDataWindow = null;
+  });
+}
+
+async function showCalculatedPIDs() {
+  try {
+    const manager = initializeCalculatedPIDManager();
+    const pids = manager.getAllPIDs();
+    const stats = manager.getStatistics();
+    
+    const message = `Calculated PIDs (${pids.length} total):\n\n` +
+      pids.map(pid => `• ${pid.name} (${pid.id}) - ${pid.unit}`).join('\n') +
+      `\n\nStatistics:\n` +
+      `Total Evaluations: ${stats.totalEvaluations}\n` +
+      `Success Rate: ${stats.successRate.toFixed(1)}%`;
+    
+    dialog.showMessageBox(mainWindow, {
+      type: 'info',
+      title: 'Calculated PIDs',
+      message: 'Current Calculated PIDs',
+      detail: message,
+      buttons: ['OK', 'Open Formula Builder'],
+      defaultId: 0
+    }).then(result => {
+      if (result.response === 1) {
+        openFormulaBuilder();
+      }
+    });
+    
+  } catch (error) {
+    dialog.showErrorBox('Error', `Failed to get calculated PIDs: ${error.message}`);
+  }
+}
+
+async function resetCalculatedPIDs() {
+  const result = await dialog.showMessageBox(mainWindow, {
+    type: 'warning',
+    title: 'Reset Calculated PIDs',
+    message: 'This will reset all calculated PID statistics and clear the cache.',
+    detail: 'Custom calculated PIDs will not be deleted, only their evaluation statistics will be reset.',
+    buttons: ['Cancel', 'Reset'],
+    defaultId: 0,
+    cancelId: 0
+  });
+
+  if (result.response === 1) {
+    try {
+      const manager = initializeCalculatedPIDManager();
+      manager.reset();
+      
+      dialog.showMessageBox(mainWindow, {
+        type: 'info',
+        title: 'Reset Complete',
+        message: 'Calculated PID statistics have been reset.',
+        buttons: ['OK']
+      });
+      
+    } catch (error) {
+      dialog.showErrorBox('Error', `Failed to reset calculated PIDs: ${error.message}`);
+    }
+  }
 }
 
 async function openConfiguration() {
@@ -900,7 +1049,101 @@ async function compileAndUploadArduino(sketchPath, port, board, baudRate) {
 // LIVE DATA & TESTING IPC HANDLERS
 // =============================================
 
-let obdConnection = null;
+const EnhancedOBDManager = require('./enhanced-obd-manager');
+const CalculatedPIDManager = require('./calculated-pid-manager');
+
+let obdManager = null;
+let calculatedPIDManager = null;
+
+// Initialize OBD Manager
+function initializeOBDManager() {
+  if (!obdManager) {
+    obdManager = new EnhancedOBDManager();
+    
+    // Set up event listeners
+    obdManager.on('connected', (details) => {
+      console.log('Enhanced OBD connected:', details);
+      // Notify renderer process if needed
+    });
+    
+    obdManager.on('disconnected', (details) => {
+      console.log('Enhanced OBD disconnected:', details);
+    });
+    
+    obdManager.on('connectionError', (details) => {
+      console.error('Enhanced OBD connection error:', details);
+    });
+    
+    obdManager.on('adapterDetected', (details) => {
+      console.log('Adapter detected:', details);
+    });
+    
+    obdManager.on('protocolDetected', (details) => {
+      console.log('Protocol detected:', details);
+    });
+    
+    obdManager.on('qualityChanged', (details) => {
+      console.log('Connection quality changed:', details);
+    });
+    
+    obdManager.on('recoveryStarted', (details) => {
+      console.log('Recovery started:', details);
+    });
+    
+    obdManager.on('recoverySuccess', (details) => {
+      console.log('Recovery successful:', details);
+    });
+    
+    obdManager.on('recoveryFailed', (details) => {
+      console.error('Recovery failed:', details);
+    });
+  }
+  
+  return obdManager;
+}
+
+// Initialize Calculated PID Manager
+function initializeCalculatedPIDManager() {
+  if (!calculatedPIDManager) {
+    calculatedPIDManager = new CalculatedPIDManager();
+    
+    // Set up event listeners
+    calculatedPIDManager.on('pidAdded', (details) => {
+      console.log('Calculated PID added:', details);
+      // Notify renderer if a window exists
+      if (mainWindow) {
+        mainWindow.webContents.send('calculated-pid-added', details);
+      }
+    });
+    
+    calculatedPIDManager.on('pidRemoved', (details) => {
+      console.log('Calculated PID removed:', details);
+      if (mainWindow) {
+        mainWindow.webContents.send('calculated-pid-removed', details);
+      }
+    });
+    
+    calculatedPIDManager.on('pidUpdated', (details) => {
+      console.log('Calculated PID updated:', details);
+      if (mainWindow) {
+        mainWindow.webContents.send('calculated-pid-updated', details);
+      }
+    });
+    
+    calculatedPIDManager.on('evaluationError', (details) => {
+      console.warn('Calculated PID evaluation error:', details);
+    });
+    
+    calculatedPIDManager.on('evaluationCompleted', (results) => {
+      // Send calculated results to renderer for display
+      if (mainWindow) {
+        mainWindow.webContents.send('calculated-pid-results', results);
+      }
+    });
+  }
+  
+  return calculatedPIDManager;
+}
 
 // Serial port discovery
 ipcMain.handle('get-serial-ports', async () => {
@@ -918,129 +1161,204 @@ ipcMain.handle('get-serial-ports', async () => {
   }
 });
 
-// OBD Connection Management
+// Enhanced OBD Connection Management
 ipcMain.handle('connect-obd', async (event, { portPath, baudRate }) => {
   try {
-    if (obdConnection) {
-      obdConnection.close();
-    }
-
-    obdConnection = new SerialPort({
-      path: portPath,
-      baudRate: baudRate || 38400,
-      autoOpen: false
-    });
-
-    return new Promise((resolve) => {
-      obdConnection.open((error) => {
-        if (error) {
-          console.error('OBD connection error:', error);
-          resolve({ success: false, error: error.message });
-        } else {
-          console.log('OBD connection established');
-          resolve({ success: true });
-        }
-      });
-    });
+    const manager = initializeOBDManager();
+    
+    const result = await manager.connect(portPath, baudRate);
+    
+    return {
+      success: result.success,
+      adapterType: result.adapterType,
+      protocol: result.protocol,
+      details: result.connectionDetails
+    };
+    
   } catch (error) {
-    console.error('OBD connection exception:', error);
+    console.error('Enhanced OBD connection error:', error);
     return { success: false, error: error.message };
   }
 });
 
 ipcMain.handle('disconnect-obd', async () => {
   try {
-    if (obdConnection && obdConnection.isOpen) {
-      obdConnection.close();
+    if (obdManager) {
+      const result = await obdManager.disconnect();
+      return result;
     }
-    obdConnection = null;
     return { success: true };
   } catch (error) {
-    console.error('OBD disconnection error:', error);
+    console.error('Enhanced OBD disconnection error:', error);
     return { success: false, error: error.message };
   }
 });
 
 ipcMain.handle('test-obd-connection', async () => {
-  if (!obdConnection || !obdConnection.isOpen) {
-    return { success: false, error: 'Not connected' };
-  }
-
   try {
-    return new Promise((resolve) => {
-      let responseReceived = false;
-      
-      // Set timeout for response
-      const timeout = setTimeout(() => {
-        if (!responseReceived) {
-          responseReceived = true;
-          resolve({ success: false, error: 'Connection test timeout' });
-        }
-      }, 5000);
-
-      // Listen for response
-      obdConnection.once('data', (data) => {
-        if (!responseReceived) {
-          responseReceived = true;
-          clearTimeout(timeout);
-          const response = data.toString().trim();
-          resolve({ success: true, data: response });
-        }
-      });
-
-      // Send test command (ELM327 version request)
-      obdConnection.write('ATI\r');
-    });
+    if (!obdManager) {
+      return { success: false, error: 'OBD manager not initialized' };
+    }
+    
+    return await obdManager.testConnection();
+    
   } catch (error) {
-    console.error('OBD test error:', error);
+    console.error('Enhanced OBD test error:', error);
     return { success: false, error: error.message };
   }
 });
 
-// PID Reading
+// Enhanced PID Reading
 ipcMain.handle('read-pid', async (event, pidCode) => {
-  if (!obdConnection || !obdConnection.isOpen) {
-    return { success: false, error: 'Not connected to OBD-II adapter' };
-  }
-
   try {
-    return new Promise((resolve) => {
-      let responseReceived = false;
-      
-      const timeout = setTimeout(() => {
-        if (!responseReceived) {
-          responseReceived = true;
-          resolve({ success: false, error: 'PID read timeout' });
-        }
-      }, 3000);
-
-      obdConnection.once('data', (data) => {
-        if (!responseReceived) {
-          responseReceived = true;
-          clearTimeout(timeout);
-          
-          const response = data.toString().trim();
-          
-          // Parse OBD response (simplified - real implementation would need proper parsing)
-          if (response.includes('NO DATA') || response.includes('ERROR')) {
-            resolve({ success: false, error: 'PID not supported or error' });
-          } else {
-            // For demo purposes, return mock data
-            const mockValue = Math.random() * 100;
-            resolve({ 
-              success: true, 
-              value: mockValue.toFixed(1),
-              units: getUnitsForPID(pidCode)
-            });
-          }
-        }
-      });
-
-      // Send PID request (Mode 01 current data)
-      obdConnection.write(`01${pidCode}\r`);
-    });
+    if (!obdManager) {
+      return { success: false, error: 'OBD manager not initialized' };
+    }
+    
+    const result = await obdManager.readPID(pidCode);
+    
+    if (result.success) {
+      return {
+        success: true,
+        value: result.value,
+        units: getUnitsForPID(pidCode),
+        rawResponse: result.rawResponse
+      };
+    } else {
+      return { success: false, error: result.error };
+    }
+    
   } catch (error) {
-    console.error('PID read error:', error);
+    console.error('Enhanced PID read error:', error);
+    return { success: false, error: error.message };
+  }
+});
+
+// =============================================
+// CALCULATED PID MANAGEMENT IPC HANDLERS  
+// =============================================
+
+// Get all calculated PIDs
+ipcMain.handle('get-calculated-pids', async () => {
+  try {
+    const manager = initializeCalculatedPIDManager();
+    return { success: true, pids: manager.getAllPIDs() };
+  } catch (error) {
+    console.error('Error getting calculated PIDs:', error);
+    return { success: false, error: error.message };
+  }
+});
+
+// Add calculated PID
+ipcMain.handle('add-calculated-pid', async (event, pidDefinition) => {
+  try {
+    const manager = initializeCalculatedPIDManager();
+    const pidId = manager.addCalculatedPID(pidDefinition);
+    return { success: true, pidId };
+  } catch (error) {
+    console.error('Error adding calculated PID:', error);
+    return { success: false, error: error.message };
+  }
+});
+
+// Update calculated PID
+ipcMain.handle('update-calculated-pid', async (event, pidId, updates) => {
+  try {
+    const manager = initializeCalculatedPIDManager();
+    manager.updateCalculatedPID(pidId, updates);
+    return { success: true };
+  } catch (error) {
+    console.error('Error updating calculated PID:', error);
+    return { success: false, error: error.message };
+  }
+});
+
+// Remove calculated PID
+ipcMain.handle('remove-calculated-pid', async (event, pidId) => {
+  try {
+    const manager = initializeCalculatedPIDManager();
+    manager.removeCalculatedPID(pidId);
+    return { success: true };
+  } catch (error) {
+    console.error('Error removing calculated PID:', error);
+    return { success: false, error: error.message };
+  }
+});
+
+// Get calculated PID info
+ipcMain.handle('get-calculated-pid-info', async (event, pidId) => {
+  try {
+    const manager = initializeCalculatedPIDManager();
+    const info = manager.getPIDInfo(pidId);
+    if (info) {
+      return { success: true, info };
+    } else {
+      return { success: false, error: 'Calculated PID not found' };
+    }
+  } catch (error) {
+    console.error('Error getting calculated PID info:', error);
+    return { success: false, error: error.message };
+  }
+});
+
+// Evaluate calculated PIDs with current OBD data
+ipcMain.handle('evaluate-calculated-pids', async (event, obdData) => {
+  try {
+    const manager = initializeCalculatedPIDManager();
+    const results = manager.evaluateAll(obdData || {});
+    return { success: true, results };
+  } catch (error) {
+    console.error('Error evaluating calculated PIDs:', error);
+    return { success: false, error: error.message };
+  }
+});
+
+// Get calculated PID statistics
+ipcMain.handle('get-calculated-pid-stats', async () => {
+  try {
+    const manager = initializeCalculatedPIDManager();
+    const stats = manager.getStatistics();
+    return { success: true, stats };
+  } catch (error) {
+    console.error('Error getting calculated PID stats:', error);
+    return { success: false, error: error.message };
+  }
+});
+
+// Validate formula
+ipcMain.handle('validate-formula', async (event, formula) => {
+  try {
+    const manager = initializeCalculatedPIDManager();
+    const validation = manager.formulaEngine.validate(formula);
+    return { success: true, validation };
+  } catch (error) {
+    console.error('Error validating formula:', error);
+    return { success: false, error: error.message };
+  }
+});
+
+// Test formula evaluation
+ipcMain.handle('test-formula', async (event, formula, variables) => {
+  try {
+    const manager = initializeCalculatedPIDManager();
+    const result = manager.formulaEngine.evaluate(formula, variables || {});
+    return { success: true, result };
+  } catch (error) {
+    console.error('Error testing formula:', error);
+    return { success: false, error: error.message };
+  }
+});
+
+// =============================================
+// END CALCULATED PID IPC HANDLERS
+// =============================================
+
+// Get OBD Status and Metrics
+ipcMain.handle('get-obd-status', async () => {
+  try {
+    return { success: true, status: await getOBDStatusInternal() };
+  } catch (error) {
+    console.error('Error getting OBD status:', error);
     return { success: false, error: error.message };
   }
 });
@@ -1058,6 +1376,139 @@ function getUnitsForPID(pidCode) {
     '2F': '%'
   };
   return pidUnits[pidCode] || '';
+}
+
+// =============================================
+// LIVE DATA MONITORING WITH CALCULATED PIDS
+// =============================================
+
+let liveDataInterval = null;
+let isMonitoring = false;
+
+// Start live data monitoring
+ipcMain.handle('start-live-monitoring', async (event, config) => {
+  try {
+    if (isMonitoring) {
+      return { success: false, error: 'Monitoring already active' };
+    }
+
+    const obdMgr = initializeOBDManager();
+    const calcPIDMgr = initializeCalculatedPIDManager();
+    
+    if (!obdMgr) {
+      return { success: false, error: 'OBD manager not available' };
+    }
+
+    // Get configuration
+    const updateInterval = config.updateInterval || 1000; // Default 1 second
+    const monitoredPIDs = config.pids || ['05', '0C', '0D', '0F', '10', '11']; // Default PIDs
+    
+    isMonitoring = true;
+    
+    // Start monitoring loop
+    liveDataInterval = setInterval(async () => {
+      try {
+        // Collect OBD data
+        const obdData = {};
+        
+        for (const pidCode of monitoredPIDs) {
+          try {
+            const result = await obdMgr.readPID(pidCode);
+            if (result.success) {
+              obdData[pidCode] = result.value;
+            }
+          } catch (error) {
+            console.warn(`Failed to read PID ${pidCode}:`, error.message);
+          }
+        }
+
+        // Evaluate calculated PIDs with current OBD data
+        const calculatedResults = calcPIDMgr.evaluateAll(obdData);
+        
+        // Combine all data for transmission
+        const liveData = {
+          timestamp: new Date().toISOString(),
+          obd: obdData,
+          calculated: calculatedResults.results,
+          calculatedErrors: calculatedResults.errors,
+          obdStatus: await getOBDStatusInternal()
+        };
+
+        // Send to renderer
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.webContents.send('live-data-update', liveData);
+        }
+
+      } catch (error) {
+        console.error('Error in live data monitoring loop:', error);
+        
+        // Send error to renderer
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.webContents.send('live-data-error', { error: error.message });
+        }
+      }
+    }, updateInterval);
+
+    console.log('Live data monitoring started');
+    return { success: true, interval: updateInterval, pids: monitoredPIDs };
+
+  } catch (error) {
+    console.error('Error starting live monitoring:', error);
+    isMonitoring = false;
+    return { success: false, error: error.message };
+  }
+});
+
+// Stop live data monitoring
+ipcMain.handle('stop-live-monitoring', async () => {
+  try {
+    if (liveDataInterval) {
+      clearInterval(liveDataInterval);
+      liveDataInterval = null;
+    }
+    
+    isMonitoring = false;
+    console.log('Live data monitoring stopped');
+    
+    return { success: true };
+  } catch (error) {
+    console.error('Error stopping live monitoring:', error);
+    return { success: false, error: error.message };
+  }
+});
+
+// Get monitoring status
+ipcMain.handle('get-monitoring-status', async () => {
+  return {
+    success: true,
+    isMonitoring,
+    hasInterval: !!liveDataInterval
+  };
+});
+
+// Internal function to get OBD status (reusable)
+async function getOBDStatusInternal() {
+  try {
+    if (!obdManager) {
+      return { connected: false };
+    }
+    
+    const status = obdManager.getStatus();
+    const metrics = obdManager.getMetrics();
+    
+    return {
+      connected: status.state === 'CONNECTED',
+      state: status.state,
+      adapterType: status.adapterType,
+      adapterName: status.adapterName,
+      protocol: status.protocol,
+      protocolName: status.protocolName,
+      connectionQuality: status.connectionQuality,
+      metrics: metrics
+    };
+  } catch (error) {
+    return { connected: false, error: error.message };
+  }
 }
 
 // Hardware Testing Functions

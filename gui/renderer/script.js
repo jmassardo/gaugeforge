@@ -19,6 +19,7 @@ class GaugeForgeConfig {
             'A0', 'A1', 'A2', 'A3', 'A4', 'A5', 'A6', 'A7', 'A8', 'A9', 'A10', 'A11', 'A12', 'A13', 'A14', 'A15'
         ];
         this.pidDatabase = null;
+        this.calculatedPids = []; // Store calculated PIDs
         
         this.init();
     }
@@ -148,6 +149,22 @@ class GaugeForgeConfig {
 
         ipcRenderer.on('request-save-as', () => {
             this.saveConfigurationAs();
+        });
+        
+        // Calculated PID event listeners
+        ipcRenderer.on('calculated-pid-added', (event, details) => {
+            console.log('Calculated PID added:', details);
+            this.loadCalculatedPids().then(() => this.populatePidDropdowns());
+        });
+        
+        ipcRenderer.on('calculated-pid-removed', (event, details) => {
+            console.log('Calculated PID removed:', details);
+            this.loadCalculatedPids().then(() => this.populatePidDropdowns());
+        });
+        
+        ipcRenderer.on('calculated-pid-updated', (event, details) => {
+            console.log('Calculated PID updated:', details);
+            this.loadCalculatedPids().then(() => this.populatePidDropdowns());
         });
 
         // RGB color controls
@@ -373,7 +390,6 @@ class GaugeForgeConfig {
             const result = await ipcRenderer.invoke('load-pids');
             if (result.success) {
                 this.pidDatabase = result.data;
-                this.populatePidDropdowns();
                 console.log('PID database loaded successfully');
             } else {
                 console.error('Failed to load PID database:', result.error);
@@ -381,11 +397,34 @@ class GaugeForgeConfig {
                 // Fallback to empty database
                 this.pidDatabase = { version: '1.0', description: 'Empty PID Database', pids: {} };
             }
+            
+            // Load calculated PIDs
+            await this.loadCalculatedPids();
+            
+            // Update dropdowns with both regular and calculated PIDs
+            this.populatePidDropdowns();
+            
         } catch (error) {
             console.error('Error loading PID database:', error);
             this.updateStatus('Error loading PID database', 'error');
             // Fallback to empty database
             this.pidDatabase = { version: '1.0', description: 'Empty PID Database', pids: {} };
+        }
+    }
+
+    async loadCalculatedPids() {
+        try {
+            const result = await ipcRenderer.invoke('get-calculated-pids');
+            if (result.success) {
+                this.calculatedPids = result.pids || [];
+                console.log(`Loaded ${this.calculatedPids.length} calculated PIDs`);
+            } else {
+                console.warn('Failed to load calculated PIDs:', result.error);
+                this.calculatedPids = [];
+            }
+        } catch (error) {
+            console.error('Error loading calculated PIDs:', error);
+            this.calculatedPids = [];
         }
     }
 
@@ -2092,11 +2131,27 @@ class GaugeForgeConfig {
         
         // Create PID selection dropdown from database
         let pidOptions = '<option value="">Select a PID...</option>';
+        
+        // Add regular OBD PIDs
         if (this.pidDatabase && this.pidDatabase.pids) {
-            pidOptions += Object.entries(this.pidDatabase.pids)
+            const obdOptions = Object.entries(this.pidDatabase.pids)
                 .map(([pid, info]) => 
-                    `<option value="${pid}">${pid} - ${info.name || 'Unknown'}</option>`
+                    `<option value="${pid}">${pid} - ${info.name || 'Unknown'} [OBD]</option>`
                 ).join('');
+            if (obdOptions) {
+                pidOptions += '<optgroup label="OBD PIDs">' + obdOptions + '</optgroup>';
+            }
+        }
+        
+        // Add calculated PIDs
+        if (this.calculatedPids && this.calculatedPids.length > 0) {
+            const calcOptions = this.calculatedPids
+                .map(pid => 
+                    `<option value="calc:${pid.id}">${pid.name} - ${pid.unit} [Calculated]</option>`
+                ).join('');
+            if (calcOptions) {
+                pidOptions += '<optgroup label="Calculated PIDs">' + calcOptions + '</optgroup>';
+            }
         }
 
         // Create gauge type options
@@ -2266,10 +2321,24 @@ class GaugeForgeConfig {
 
     generateSingleGaugeForm(gaugeNumber, gaugeData) {
         let availablePids = '<option value="">Select PID...</option>';
+        
+        // Add OBD PIDs
         if (this.pidDatabase && this.pidDatabase.pids) {
+            availablePids += '<optgroup label="[OBD] Standard PIDs">';
             availablePids += Object.entries(this.pidDatabase.pids).map(([pid, info]) => 
                 `<option value="${pid}" ${gaugeData.pid == pid ? 'selected' : ''}>${pid} - ${info.name || 'Unknown'}</option>`
             ).join('');
+            availablePids += '</optgroup>';
+        }
+        
+        // Add calculated PIDs
+        if (this.calculatedPids && this.calculatedPids.length > 0) {
+            availablePids += '<optgroup label="[Calculated] Virtual PIDs">';
+            availablePids += this.calculatedPids.map(calc => {
+                const calcValue = `calc:${calc.id}`;
+                return `<option value="${calcValue}" ${gaugeData.pid == calcValue ? 'selected' : ''}>${calc.name} - ${calc.description}</option>`;
+            }).join('');
+            availablePids += '</optgroup>';
         }
 
         // Create gauge type options
@@ -3133,11 +3202,29 @@ class GaugeForgeConfig {
             let availablePids = '';
             if (this.pidDatabase && this.pidDatabase.pids && typeof this.pidDatabase.pids === 'object') {
                 try {
-                    availablePids = Object.entries(this.pidDatabase.pids).map(([pid, info]) => {
+                    // Add regular OBD PIDs
+                    const regularPids = Object.entries(this.pidDatabase.pids).map(([pid, info]) => {
                         const selected = gaugeConfig.pid === pid ? 'selected' : '';
                         const name = (info && info.name) ? info.name : 'Unknown';
                         return `<option value="${pid}" ${selected}>${pid} - ${name}</option>`;
                     }).join('');
+                    
+                    if (regularPids) {
+                        availablePids += '<optgroup label="[OBD] Standard PIDs">' + regularPids + '</optgroup>';
+                    }
+                    
+                    // Add calculated PIDs
+                    if (this.calculatedPids && this.calculatedPids.length > 0) {
+                        const calculatedOptions = this.calculatedPids.map(pid => {
+                            const calcValue = `calc:${pid.id}`;
+                            const selected = gaugeConfig.pid === calcValue ? 'selected' : '';
+                            return `<option value="${calcValue}" ${selected}>${pid.name} - ${pid.description}</option>`;
+                        }).join('');
+                        
+                        if (calculatedOptions) {
+                            availablePids += '<optgroup label="[Calculated] Virtual PIDs">' + calculatedOptions + '</optgroup>';
+                        }
+                    }
                 } catch (pidError) {
                     console.error('Error creating PID options:', pidError);
                     availablePids = '<option value="">Error loading PIDs</option>';
@@ -3724,12 +3811,29 @@ class GaugeForgeConfig {
             const currentValue = select.value;
             let options = '<option value="">Select PID</option>';
             
+            // Add regular OBD PIDs
             if (this.pidDatabase && this.pidDatabase.pids) {
-                options += Object.entries(this.pidDatabase.pids).map(([pid, info]) => {
+                const regularPids = Object.entries(this.pidDatabase.pids).map(([pid, info]) => {
                     const selected = pid === currentValue ? 'selected' : '';
                     const name = info.name || 'Unknown';
-                    return `<option value="${pid}" ${selected}>${pid} - ${name}</option>`;
+                    return `<option value="${pid}" ${selected}>${pid} - ${name} [OBD]</option>`;
                 }).join('');
+                
+                if (regularPids) {
+                    options += '<optgroup label="OBD PIDs">' + regularPids + '</optgroup>';
+                }
+            }
+            
+            // Add calculated PIDs
+            if (this.calculatedPids && this.calculatedPids.length > 0) {
+                const calculatedOptions = this.calculatedPids.map(pid => {
+                    const selected = `calc:${pid.id}` === currentValue ? 'selected' : '';
+                    return `<option value="calc:${pid.id}" ${selected}>${pid.name} - ${pid.unit} [Calculated]</option>`;
+                }).join('');
+                
+                if (calculatedOptions) {
+                    options += '<optgroup label="Calculated PIDs">' + calculatedOptions + '</optgroup>';
+                }
             }
             
             select.innerHTML = options;

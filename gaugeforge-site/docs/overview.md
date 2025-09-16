@@ -14,6 +14,8 @@ GaugeForge lets you build a modern, flexible, mostly‑open instrument cluster a
 - Multi‑gauge layouts (single / dual (top|bottom|left|right) / quad positional variants)
 - Standard SAE Mode 01 PID support out of the box
 - Enhanced / manufacturer (Mode 22) PID mapping (GM examples included)
+- **🧮 Calculated/Virtual PIDs** - Create custom derived values using mathematical formulas
+- **🔧 Formula Builder** - Interactive tool for building complex PID calculations
 - YAML driven configuration (versioned schema) + GUI editor with validation
 - **🔴 Live Data & Testing** - Real-time OBD-II monitoring, gauge simulation, hardware testing
 - **📊 Data Logging & Recording** - Professional data capture, CSV export, min/max tracking
@@ -21,17 +23,19 @@ GaugeForge lets you build a modern, flexible, mostly‑open instrument cluster a
 - Global dashboard + UI theming (dark theme, color scheme, automotive gauge style)
 - RGB illumination & auto‑dimming hook (A0 analog sense + configurable RGB pins)
 - Self‑test sweep on startup (optional)
-- PID database file + inline custom PID overrides
+- PID database file + calculated PID system
 - Offline operation after initial deployment
 - Safe validation: pin conflict detection, PID range & formula checks (in GUI)
 
 ### Recent Highlights (v1.1 config)
-- **🔴 Live Data & Testing Suite** - Real-time OBD-II monitoring, gauge simulation, and hardware testing
-- **📊 Data Logging & Recording** - Professional data capture with CSV export, session timing, and min/max value tracking
+- **🧮 Calculated/Virtual PIDs** - Create custom derived values using mathematical formulas combining existing PID data
+- **🔧 Formula Builder** - Interactive tool for building and testing calculated PID expressions with real-time validation
+- **🔴 Live Data & Testing Suite** - Real-time OBD-II monitoring, gauge simulation, and hardware testing with calculated PID support
+- **📊 Data Logging & Recording** - Professional data capture with CSV export, session timing, and min/max value tracking (includes calculated values)
 - Added X27 stepper motor profile & microstepping parameter
 - Expanded gauge layout types (all dual/quad positional SVG assets)
 - Added illumination section (auto brightness & RGB color overrides)
-- Added `pidDatabase.enabled` toggle and placeholder for `customPIDs`
+- Added `pidDatabase.enabled` toggle and calculated PID system
 - Theme & color scheme keys consolidated under `ui:`
 - Enhanced GM boost & charge temp (IAT2) example PIDs bundled
 
@@ -46,8 +50,10 @@ GaugeForge lets you build a modern, flexible, mostly‑open instrument cluster a
 | `docs/` | Site documentation (you are here) |
 
 ### High Level Architecture
-1. GUI produces / edits `config.yaml` & (future) inline custom PIDs overlay.
-2. Firmware parses configuration (current prototype expects compile‑time inclusion; future dynamic load roadmap).
+1. GUI produces / edits `config.yaml` & manages calculated PID definitions.
+2. **Formula Builder** creates calculated PIDs using mathematical expressions.
+3. **Live Data Monitor** evaluates calculated PIDs in real-time using OBD data.
+4. Firmware parses configuration (current prototype expects compile‑time inclusion; future dynamic load roadmap).
 3. Runtime loop requests OBD‑II PIDs, applies formulas, normalizes to gauge angle, maps to logical steps (0..`stepsPerRevolution`) then to coil sequencing.
 4. Illumination task modulates RGB / brightness based on sensed input (A0).
 

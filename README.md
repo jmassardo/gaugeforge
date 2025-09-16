@@ -6,16 +6,22 @@ Arduino / MCU driven OBD‑II stepper gauge cluster. Builds a customizable instr
 
 ## Core Features
 - Standard SAE Mode 01 PID polling + GM enhanced (Mode 22) examples
+- **Calculated/Virtual PIDs** - Create custom derived values using mathematical formulas
 - YAML configuration (per‑gauge: PID, unit, min/max, pins a1/a2/b1/b2, position, enable)
 - Multiple gauge layout archetypes (single, dual orientations, quad segments)
 - X27 stepper support: configurable speed, step delay, (logical) microstepping, self‑test sweep
 - RGB illumination + auto dim input (A0) with default color + theme tokens
 - GUI Editor (Electron) for visual pin assignment, PID selection, validation & export
+- **Formula Builder** - Interactive tool for creating calculated PID expressions
+- **Live Data Monitoring** - Real-time display of OBD and calculated PID values
 - PID database (`pids.yaml`) with formulas & range metadata (extensible)
 - Robust validation: pin conflicts, unknown PIDs, unrealistic ranges, formula syntax, color value checks
 - Offline operation after deployment (no cloud dependency)
 
 ## What's New (Config v1.1)
+- **Calculated/Virtual PIDs** - Create custom PIDs using mathematical expressions combining existing OBD values
+- **Formula Builder** - Interactive GUI tool for creating and testing calculated PID formulas
+- **Enhanced Live Data** - Real-time monitoring of both OBD and calculated PID values
 - Added `illumination` section (auto dim + RGB)
 - Added `pidDatabase.enabled` + placeholder `customPIDs`
 - Consolidated theme colors under `ui.colorScheme`
@@ -95,6 +101,9 @@ The GUI is now the authoritative path for authoring configs (manual edits still 
 - Visual gauge list (enable/disable, reorder via position)
 - Pin matrix with conflict highlighting
 - PID search + metadata preview (unit, formula, range)
+- **Calculated PID support** - Create and manage virtual PIDs using mathematical formulas
+- **Formula Builder** - Interactive tool for building complex expressions with real-time testing
+- **Live Data Monitor** - Real-time monitoring of OBD and calculated values
 - Real‑time validation side panel (auto updates on every change)
 - Global section editors (stepper, illumination, ui, obd)
 - Unsaved changes indicator & Save / Save As / Export
@@ -105,10 +114,12 @@ The GUI is now the authoritative path for authoring configs (manual edits still 
 1. Launch: `cd gui && npm install && npm start` (first run installs deps)
 2. Load existing `config.yaml` or select an example
 3. Add / edit gauges (PID, range, pins, gaugeType)
-4. Resolve any validation warnings (sidebar turns green when clean)
-5. Adjust global sections (illumination, ui theme, stepper tuning)
-6. Save / Export → commit updated YAML
-7. Flash firmware & test
+4. **Create calculated PIDs** using Tools → Formula Builder for custom derived values
+5. **Test live data** using Tools → Live Data Monitor to verify OBD and calculated values
+6. Resolve any validation warnings (sidebar turns green when clean)
+7. Adjust global sections (illumination, ui theme, stepper tuning)
+8. Save / Export → commit updated YAML
+9. Flash firmware & test
 
 ## Hardware Notes
 - Mega 2560 recommended for >4 gauges (pin count)
@@ -131,6 +142,21 @@ Formulas use byte placeholders (A,B,C,D). Example boost PID (GM enhanced):
   updateRate: fast
 ```
 
+### Calculated/Virtual PIDs
+In addition to standard OBD-II PIDs, GaugeForge now supports **calculated PIDs** - custom derived values created using mathematical formulas that combine existing PID data.
+
+**Example calculated PIDs:**
+- **Power Estimation**: `(TORQUE * RPM * 5252) / 63025` 
+- **Fuel Economy**: `(VSS > 0) ? (MAF * 0.0805) / VSS : 0`
+- **Boost PSI**: `(BOOST_KPA - 101.325) * 0.145038`
+- **Temperature Delta**: `ECT - IAT`
+
+**Key Benefits:**
+- Create custom metrics not available as standard PIDs
+- Combine multiple sensors for derived calculations
+- Perform unit conversions and mathematical operations
+- Build complex conditional expressions
+
 The database now supports manufacturer-specific PIDs with appropriate tagging for Universal (standard OBD-II) and manufacturer-specific enhanced PIDs.
 
 ## Development Workflow
@@ -152,7 +178,10 @@ See `RELEASES.md` for CI release pipeline (auto tag, firmware + GUI builds, pack
 
 ## Roadmap (Short Term)
 - ESP32 Wi‑Fi config push
-- Derived (virtual) PIDs (GUI calculated / firmware offloaded)
+- **✅ Calculated/Virtual PIDs** - Create custom derived values (COMPLETED)
+- **✅ Formula Builder** - Interactive calculated PID creation tool (COMPLETED)
+- **✅ Enhanced Live Data Monitoring** - Real-time calculated PID evaluation (COMPLETED)
+- Calculated PID persistence (save/load with configurations)
 - MCP23017 expander abstraction (auto pin allocation UI)
 - Logging mode (serial or SD)
 

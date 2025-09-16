@@ -11,6 +11,8 @@ GaugeForge provides a flexible path from raw OBD‑II data to physical moving ne
 ### Key Features
 - Rich Gauge Layout Set: single, dual (top/bottom/left/right), quad segment variants
 - PID Coverage: Standard Mode 01 + Enhanced (GM examples for boost, IAT2, knock, injectors)
+- **🧮 Calculated/Virtual PIDs**: Create custom derived values using mathematical formulas
+- **🔧 Formula Builder**: Interactive tool for building complex PID calculations
 - YAML Configuration: Human readable, versioned, easily diffed
 - Desktop GUI Editor: Visual pin assignment, PID selection, validation
 - **🔴 Live Data & Testing**: Real-time OBD-II monitoring, gauge simulation, hardware testing
@@ -23,12 +25,14 @@ GaugeForge provides a flexible path from raw OBD‑II data to physical moving ne
 - Offline Operation: Runs independently after deployment (no cloud dependency)
 
 ### Recent Improvements
-- **🔴 Live Data & Testing Suite** - Complete real-time testing environment
-- **📊 Data Logging & Recording** - Professional data capture and CSV export capabilities
+- **🧮 Calculated/Virtual PIDs** - Create custom derived values using mathematical expressions
+- **� Formula Builder** - Interactive tool for building and testing calculated PID formulas
+- **�🔴 Live Data & Testing Suite** - Complete real-time testing environment with calculated PID support
+- **📊 Data Logging & Recording** - Professional data capture and CSV export capabilities (includes calculated values)
 - Added illumination section with RGB + brightness sensing
 - Expanded enhanced PID examples (knock, injector pulse/duty)
 - Layout asset set completed (all dual/quad orientations)
-- Config schema v1.1 with `pidDatabase.enabled` & UI consolidation
+- Config schema v1.1 with calculated PID system & UI consolidation
 
 ### Live Data & Testing (v1.1)
 The new Live Data section provides comprehensive testing capabilities:
@@ -53,8 +57,18 @@ The new Live Data section provides comprehensive testing capabilities:
 
 **Data Logging & Recording:**
 - Session-based data recording
+**Calculated/Virtual PIDs (New in v1.1):**
+- Interactive Formula Builder with drag-and-drop interface
+- Real-time formula testing and validation
+- Support for complex mathematical expressions
+- Conditional logic and advanced functions
+- Live evaluation using OBD-II data
+- Seamless integration with gauge configuration
+- Full data logging support for calculated values
+
+**Data Logging & Recording:**
 - Real-time timestamp capture
-- Min/max value tracking per PID
+- Min/max value tracking per PID (including calculated PIDs)
 - Professional CSV export for analysis
 - Session timing and data point counting
 - Integration with Excel, Python, MATLAB, and more
@@ -74,7 +88,8 @@ Plain text makes sharing configs simple, enables version control, and keeps firm
 
 ### Roadmap (Short Term)
 - ESP32 Wi‑Fi config push
-- Virtual derived PIDs (e.g., Boost PSI from kPa)
+- **✅ Calculated/Virtual PIDs** - Create custom derived values using mathematical formulas (COMPLETED)
+- Calculated PID persistence (save/load with configurations)
 - Automatic pin expansion mapping (MCP23017)
 
 ### Get Started

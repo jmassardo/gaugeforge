@@ -46,10 +46,47 @@ tachometer:
 
 Key Notes:
 - `gaugeType` ties to an available layout asset (SVG)
-- `pid` must exist in `pids.yaml` or be valid custom enhanced PID
+- `pid` must exist in `pids.yaml`, be a valid custom enhanced PID, or be a calculated PID (prefixed with `calc:`)
+- **Calculated PIDs** use format: `pid: calc:boost_psi` where `boost_psi` is the calculated PID ID
 - `minValue`/`maxValue` define physical sweep mapping
 - `pins` are coil drive lines; order affects direction
 - `position` helps the layout engine order gauges
+
+### Using Calculated PIDs in Gauges
+
+**New in v1.1:** Gauges can now use calculated/virtual PIDs alongside standard OBD-II PIDs.
+
+**Standard PID Configuration:**
+```yaml
+tachometer:
+  name: Tachometer
+  pid: 010C              # Standard OBD-II RPM PID
+  unit: rpm
+  minValue: 0
+  maxValue: 8000
+```
+
+**Calculated PID Configuration:**
+```yaml
+boost_gauge:
+  name: Boost Pressure
+  pid: calc:boost_psi    # Calculated PID with ID 'boost_psi'
+  unit: psi
+  minValue: -5
+  maxValue: 30
+```
+
+**Key Differences:**
+- **Standard PIDs** use hex codes (e.g., `010C`, `221160`)
+- **Calculated PIDs** use `calc:` prefix followed by the calculated PID ID
+- **No formula needed** - The formula is defined separately in the calculated PID system
+- **Same configuration** - All other gauge settings work identically
+
+**Benefits:**
+- Create custom metrics not available as standard PIDs
+- Perform unit conversions (kPa to PSI, °C to °F)
+- Combine multiple sensors for derived calculations
+- Build complex conditional expressions for smart gauges
 
 ### Stepper Section
 ```yaml

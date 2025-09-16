@@ -58,20 +58,41 @@ Once connected, test your adapter functionality:
 
 ## PID Monitor Tab
 
-Real-time monitoring of all PIDs configured in your current setup with comprehensive data logging capabilities.
+Real-time monitoring of **both OBD-II PIDs and Calculated PIDs** configured in your current setup with comprehensive data logging capabilities.
 
 ### Active PID Detection
-The monitor automatically discovers PIDs from your current configuration:
+The monitor automatically discovers all PIDs from your current configuration:
 - **Auto-population** - Lists all PIDs used by configured gauges
-- **PID information** - Shows PID name, code, and expected units
-- **Dynamic updates** - Refreshes when configuration changes
+- **OBD-II PIDs** - Shows standard and enhanced PIDs with codes and units
+- **Calculated PIDs** - Displays virtual PIDs with their formulas and derived values
+- **PID information** - Shows PID name, code/formula, and expected units
+- **Dynamic updates** - Refreshes when configuration or calculated PIDs change
 
 ### Live Data Stream
 Monitor PID values in real-time:
 - **1-second update interval** - Configurable refresh rate
+- **Dual data sources** - Displays both raw OBD data and calculated values
+- **Real-time calculations** - Calculated PIDs are evaluated live using current OBD data
 - **Timestamped logging** - Every data point includes precise timestamp
-- **Error handling** - Graceful handling of unsupported or failed PIDs
+- **Error handling** - Graceful handling of unsupported PIDs or calculation errors
 - **Scrollable log** - Auto-scrolling with 100-entry history
+
+### Calculated PID Integration
+**New in v1.1:** Full support for virtual/calculated PIDs in live monitoring:
+
+- **Formula Evaluation** - Calculated PIDs are computed in real-time using live OBD values
+- **Dependency Tracking** - Shows which OBD PIDs are required for each calculation
+- **Error Reporting** - Clear indicators when calculations fail due to missing source data
+- **Performance Monitoring** - Tracks calculation performance and accuracy
+- **Mixed Display** - OBD and calculated values shown together seamlessly
+
+**Example Live Data with Calculated PIDs:**
+```
+[OBD] 14:23:45 MAP: 101.3 kPa
+[OBD] 14:23:45 RPM: 2540 rpm
+[CALC] 14:23:45 Boost_PSI: 0.0 psi    # (MAP - 101.325) * 0.145038
+[CALC] 14:23:45 Power_Est: 165.3 hp   # (TORQUE * RPM * 5252) / 63025
+```
 
 ### Monitoring Controls
 - **▶️ Start Monitoring** - Begin real-time data collection
@@ -89,16 +110,18 @@ Monitor PID values in real-time:
 **Session Information:**
 - **Recording Status** - Live recording state indicator
 - **Session Timer** - Precise duration tracking (HH:MM:SS)
-- **Data Point Counter** - Real-time count of captured samples
-- **Min/Max Values** - Automatic extreme value detection per PID
+- **Data Point Counter** - Real-time count of captured samples (includes calculated values)
+- **Min/Max Values** - Automatic extreme value detection per PID (both OBD and calculated)
 
 > 📊 **Learn More:** See the complete [Data Logging & Recording](/docs/data-logging/) documentation for detailed usage instructions, CSV format specifications, and analysis workflows.
 
-**Log Format:**
+**Log Format with Calculated PIDs:**
 ```
-[14:23:45] 010C: 2540 RPM
-[14:23:46] 0105: 87 °C
-[14:23:46] 010D: 65 km/h
+[14:23:45] [OBD] 010C: 2540 RPM
+[14:23:45] [OBD] 0105: 87 °C
+[14:23:45] [CALC] Boost_PSI: 14.7 psi
+[14:23:46] [CALC] Power_Est: 285.3 hp
+[14:23:46] [OBD] 010D: 65 km/h
 ```
 
 ---

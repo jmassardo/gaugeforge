@@ -69,15 +69,19 @@ This roadmap outlines planned features and enhancements for GaugeForge, organize
 ## **Phase 2: Advanced PID System (Medium Priority)**
 *Target: Q1 2026*
 
-### 2.1 Calculated/Virtual PIDs
-- **Custom formula engine** for derived values
-  - Boost pressure (kPa → PSI)
-  - Fuel economy calculations (MPG from MAF + speed)
-  - Temperature conversions (°C ↔ °F)
-  - Pressure unit conversions
-- **Multi-PID calculations** (combine multiple sensors)
-- **GUI formula builder** with validation
-- **Mathematical operations** (add, subtract, multiply, divide, min, max, average)
+### 2.1 Calculated/Virtual PIDs ✅ COMPLETED
+- **Custom formula engine** for derived values ✅
+  - ✅ Boost pressure (kPa → PSI)
+  - ✅ Fuel economy calculations (MPG from MAF + speed)
+  - ✅ Temperature conversions (°C ↔ °F)
+  - ✅ Pressure unit conversions
+- **Multi-PID calculations** (combine multiple sensors) ✅
+- **GUI formula builder** with validation ✅
+- **Mathematical operations** (add, subtract, multiply, divide, min, max, average) ✅
+- **Real-time formula testing** and validation ✅
+- **Live data integration** - calculated PIDs evaluated in real-time ✅
+- **Formula Builder interface** with syntax highlighting and error checking ✅
+- **Seamless gauge integration** - calculated PIDs appear in all PID dropdowns ✅
 
 ### 2.2 Advanced PID Management
 - **Custom PID creation** through GUI
