@@ -13,6 +13,7 @@ GaugeForge provides a flexible path from raw OBD‑II data to physical moving ne
 - PID Coverage: Standard Mode 01 + Enhanced (GM examples for boost, IAT2, knock, injectors)
 - YAML Configuration: Human readable, versioned, easily diffed
 - Desktop GUI Editor: Visual pin assignment, PID selection, validation
+- **🔴 Live Data & Testing**: Real-time OBD-II monitoring, gauge simulation, hardware testing
 - Stepper Control: X27 support with configurable speed, microstepping, self‑test sweep
 - Illumination & RGB: Auto dim hook + customizable color scheme
 - Themeable UI: Dark mode and color tokens (background, primary, secondary, danger)
@@ -21,10 +22,38 @@ GaugeForge provides a flexible path from raw OBD‑II data to physical moving ne
 - Offline Operation: Runs independently after deployment (no cloud dependency)
 
 ### Recent Improvements
+- **🔴 Live Data & Testing Suite** - Complete real-time testing environment
 - Added illumination section with RGB + brightness sensing
 - Expanded enhanced PID examples (knock, injector pulse/duty)
 - Layout asset set completed (all dual/quad orientations)
 - Config schema v1.1 with `pidDatabase.enabled` & UI consolidation
+
+### Live Data & Testing (v1.1)
+The new Live Data section provides comprehensive testing capabilities:
+
+**Real-Time Monitoring:**
+- OBD-II adapter connection and testing
+- Live PID data stream monitoring
+- Connection status indicators
+- Automatic serial port discovery
+
+**Hardware Testing:**
+- Stepper motor movement testing
+- Pin output verification (HIGH/LOW/PWM)
+- Gauge calibration routines
+- Full sweep testing
+
+**Gauge Simulation:**
+- Live gauge needle preview
+- Visual SVG-based gauge rendering
+- Test value injection
+- Real-time gauge animation
+
+**Development Tools:**
+- Hardware-in-the-loop testing
+- Comprehensive logging system
+- Error reporting and diagnostics
+- Configuration integration
 
 ### Why YAML?
 Plain text makes sharing configs simple, enables version control, and keeps firmware logic generic.

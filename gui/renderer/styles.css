@@ -2842,3 +2842,394 @@ a { color: var(--gf-highlight); }
     font-size: 12px;
     white-space: nowrap;
 }
+
+/* =========================== */
+/* LIVE DATA SECTION STYLES   */
+/* =========================== */
+
+/* Live Data Tabs */
+.live-data-tabs {
+    width: 100%;
+}
+
+.tab-buttons {
+    display: flex;
+    border-bottom: 2px solid var(--gf-border);
+    margin-bottom: 2rem;
+    gap: 4px;
+}
+
+.tab-btn {
+    background: var(--gf-surface);
+    border: none;
+    color: var(--gf-muted);
+    padding: 12px 20px;
+    cursor: pointer;
+    transition: all 0.3s ease;
+    border-radius: 8px 8px 0 0;
+    font-weight: 500;
+}
+
+.tab-btn:hover {
+    background: var(--gf-bg);
+    color: var(--gf-text);
+}
+
+.tab-btn.active {
+    background: var(--gf-accent);
+    color: white;
+    border-bottom: 2px solid var(--gf-accent);
+}
+
+.tab-content {
+    display: none;
+}
+
+.tab-content.active {
+    display: block;
+}
+
+/* Connection Panel */
+.connection-panel {
+    background: var(--gf-surface);
+    padding: 2rem;
+    border-radius: 8px;
+    margin-bottom: 1.5rem;
+}
+
+.serial-controls {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+}
+
+.serial-controls select {
+    flex: 1;
+}
+
+.connection-buttons {
+    display: flex;
+    gap: 12px;
+    margin-top: 1.5rem;
+}
+
+/* Status Panel */
+.status-panel {
+    background: var(--gf-bg);
+    border: 1px solid var(--gf-border);
+    border-radius: 6px;
+    padding: 1rem;
+    margin-top: 1rem;
+}
+
+.status-indicator {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.status-dot {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    display: inline-block;
+}
+
+.status-indicator.disconnected .status-dot {
+    background: #666;
+}
+
+.status-indicator.connecting .status-dot {
+    background: #FFA500;
+    animation: pulse 1.5s infinite;
+}
+
+.status-indicator.connected .status-dot {
+    background: var(--gf-success);
+}
+
+.status-indicator.error .status-dot {
+    background: var(--gf-accent);
+}
+
+@keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.5; }
+}
+
+/* PID Monitor */
+.monitor-controls {
+    display: flex;
+    gap: 12px;
+    margin-bottom: 1.5rem;
+}
+
+.pid-monitor-grid {
+    display: grid;
+    grid-template-columns: 1fr 2fr;
+    gap: 2rem;
+    margin-top: 1.5rem;
+}
+
+.monitored-pids, .monitor-log {
+    background: var(--gf-surface);
+    padding: 1.5rem;
+    border-radius: 8px;
+}
+
+.monitored-pids h4, .monitor-log h4 {
+    color: var(--gf-accent);
+    margin-bottom: 1rem;
+    border-bottom: 1px solid var(--gf-border);
+    padding-bottom: 0.5rem;
+}
+
+#active-pids-list {
+    max-height: 300px;
+    overflow-y: auto;
+}
+
+.pid-item {
+    background: var(--gf-bg);
+    padding: 8px 12px;
+    border-radius: 4px;
+    margin-bottom: 8px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.pid-info {
+    display: flex;
+    flex-direction: column;
+}
+
+.pid-name {
+    font-weight: bold;
+    color: var(--gf-text);
+}
+
+.pid-code {
+    font-size: 12px;
+    color: var(--gf-muted);
+}
+
+.pid-value {
+    color: var(--gf-success);
+    font-weight: bold;
+}
+
+#data-stream-log {
+    background: var(--gf-bg);
+    border: 1px solid var(--gf-border);
+    border-radius: 4px;
+    padding: 1rem;
+    height: 300px;
+    overflow-y: auto;
+    font-family: 'Courier New', monospace;
+    font-size: 12px;
+    line-height: 1.4;
+}
+
+.log-entry {
+    margin-bottom: 4px;
+    color: var(--gf-muted);
+}
+
+.log-entry.data {
+    color: var(--gf-text);
+}
+
+.log-entry.error {
+    color: var(--gf-accent);
+}
+
+.log-entry .timestamp {
+    color: var(--gf-muted);
+    font-size: 11px;
+}
+
+/* Gauge Simulation */
+.simulation-controls {
+    background: var(--gf-surface);
+    padding: 2rem;
+    border-radius: 8px;
+    margin-bottom: 1.5rem;
+}
+
+.simulation-buttons {
+    display: flex;
+    gap: 12px;
+    margin-top: 1.5rem;
+}
+
+.gauge-preview {
+    background: var(--gf-surface);
+    padding: 2rem;
+    border-radius: 8px;
+    text-align: center;
+}
+
+.gauge-preview h4 {
+    color: var(--gf-accent);
+    margin-bottom: 1.5rem;
+}
+
+.gauge-visual {
+    display: inline-block;
+    position: relative;
+}
+
+.gauge-visual svg {
+    background: radial-gradient(circle, var(--gf-bg) 60%, var(--gf-surface) 100%);
+    border-radius: 50%;
+    border: 2px solid var(--gf-border);
+}
+
+.gauge-info {
+    margin-top: 1rem;
+}
+
+.gauge-name {
+    font-weight: bold;
+    color: var(--gf-text);
+    font-size: 16px;
+}
+
+.gauge-value {
+    font-size: 24px;
+    font-weight: bold;
+    color: var(--gf-success);
+    margin: 8px 0;
+}
+
+.gauge-units {
+    color: var(--gf-muted);
+    font-size: 14px;
+}
+
+/* Hardware Testing */
+.hardware-test-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 2rem;
+    margin-bottom: 1.5rem;
+}
+
+.stepper-test-panel, .pin-test-panel {
+    background: var(--gf-surface);
+    padding: 2rem;
+    border-radius: 8px;
+}
+
+.stepper-test-panel h4, .pin-test-panel h4 {
+    color: var(--gf-accent);
+    margin-bottom: 1rem;
+    border-bottom: 1px solid var(--gf-border);
+    padding-bottom: 0.5rem;
+}
+
+.stepper-controls, .pin-controls {
+    margin-top: 1.5rem;
+}
+
+.stepper-buttons, .pin-controls {
+    display: flex;
+    gap: 8px;
+    margin-top: 1rem;
+}
+
+.pin-controls {
+    flex-wrap: wrap;
+}
+
+.pwm-control {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: 1rem;
+}
+
+#pwm-value {
+    flex: 1;
+    height: 6px;
+    background: var(--gf-bg);
+    outline: none;
+    border-radius: 3px;
+}
+
+#pwm-value::-webkit-slider-thumb {
+    appearance: none;
+    width: 16px;
+    height: 16px;
+    background: var(--gf-accent);
+    border-radius: 50%;
+    cursor: pointer;
+}
+
+#pwm-value::-moz-range-thumb {
+    width: 16px;
+    height: 16px;
+    background: var(--gf-accent);
+    border-radius: 50%;
+    cursor: pointer;
+    border: none;
+}
+
+#pwm-display {
+    color: var(--gf-success);
+    font-weight: bold;
+    min-width: 40px;
+    text-align: center;
+}
+
+.hardware-status {
+    background: var(--gf-surface);
+    padding: 2rem;
+    border-radius: 8px;
+}
+
+.hardware-status h4 {
+    color: var(--gf-accent);
+    margin-bottom: 1rem;
+    border-bottom: 1px solid var(--gf-border);
+    padding-bottom: 0.5rem;
+}
+
+#hardware-log {
+    background: var(--gf-bg);
+    border: 1px solid var(--gf-border);
+    border-radius: 4px;
+    padding: 1rem;
+    height: 200px;
+    overflow-y: auto;
+    font-family: 'Courier New', monospace;
+    font-size: 12px;
+    line-height: 1.4;
+}
+
+.no-data {
+    color: var(--gf-muted);
+    font-style: italic;
+    text-align: center;
+    padding: 2rem;
+}
+
+/* Responsive adjustments for Live Data */
+@media (max-width: 1024px) {
+    .pid-monitor-grid {
+        grid-template-columns: 1fr;
+    }
+    
+    .hardware-test-grid {
+        grid-template-columns: 1fr;
+    }
+    
+    .tab-buttons {
+        flex-wrap: wrap;
+    }
+    
+    .connection-buttons, .simulation-buttons {
+        flex-wrap: wrap;
+    }
+}

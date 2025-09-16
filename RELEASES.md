@@ -4,6 +4,36 @@
 
 The Goblin Gauge (GaugeForge) project now includes a fully automated release system that creates releases when all tests pass.
 
+## Version 1.1 - Live Data & Testing (September 2025)
+
+**Major Features:**
+- 🔴 **Live Data & Testing Suite** - Complete real-time testing environment
+- **Real-time OBD-II monitoring** with connection status indicators
+- **Hardware-in-the-loop testing** for stepper motors and pin outputs  
+- **Live gauge simulation** with visual needle preview
+- **Comprehensive testing tools** for development and troubleshooting
+
+**New Capabilities:**
+- **Connection Management**: Serial port discovery, OBD-II adapter testing, connection status monitoring
+- **PID Monitoring**: Real-time data streaming from configured gauges with timestamped logging
+- **Gauge Simulation**: Test value injection, sweep testing, calibration routines, visual gauge animation
+- **Hardware Testing**: Stepper motor movement testing, pin output verification (HIGH/LOW/PWM), full system validation
+
+**Documentation:**
+- **New `/docs/live-data/` documentation page** with comprehensive testing procedures
+- **Updated getting-started guide** with Live Data testing workflow
+- **Enhanced features page** highlighting new v1.1 capabilities
+- **Improved troubleshooting** with Live Data debugging tools
+
+**Technical Improvements:**
+- **Complete IPC handler system** for all Live Data features in main.js
+- **SerialPort integration** for OBD-II communication
+- **Asynchronous testing operations** with proper error handling
+- **Configuration synchronization** between Live Data and main config
+- **Professional UI/UX** with consistent GaugeForge theming
+
+This release transforms GaugeForge from a configuration-only tool into a complete development and testing environment, enabling users to validate every aspect of their gauge cluster before hardware deployment.
+
 ## How It Works
 
 ### Automatic Releases

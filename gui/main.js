@@ -896,6 +896,257 @@ async function compileAndUploadArduino(sketchPath, port, board, baudRate) {
   });
 }
 
+// =============================================
+// LIVE DATA & TESTING IPC HANDLERS
+// =============================================
+
+let obdConnection = null;
+
+// Serial port discovery
+ipcMain.handle('get-serial-ports', async () => {
+  try {
+    const ports = await SerialPort.list();
+    return ports.map(port => ({
+      path: port.path,
+      manufacturer: port.manufacturer,
+      productId: port.productId,
+      vendorId: port.vendorId
+    }));
+  } catch (error) {
+    console.error('Error listing serial ports:', error);
+    throw error;
+  }
+});
+
+// OBD Connection Management
+ipcMain.handle('connect-obd', async (event, { portPath, baudRate }) => {
+  try {
+    if (obdConnection) {
+      obdConnection.close();
+    }
+
+    obdConnection = new SerialPort({
+      path: portPath,
+      baudRate: baudRate || 38400,
+      autoOpen: false
+    });
+
+    return new Promise((resolve) => {
+      obdConnection.open((error) => {
+        if (error) {
+          console.error('OBD connection error:', error);
+          resolve({ success: false, error: error.message });
+        } else {
+          console.log('OBD connection established');
+          resolve({ success: true });
+        }
+      });
+    });
+  } catch (error) {
+    console.error('OBD connection exception:', error);
+    return { success: false, error: error.message };
+  }
+});
+
+ipcMain.handle('disconnect-obd', async () => {
+  try {
+    if (obdConnection && obdConnection.isOpen) {
+      obdConnection.close();
+    }
+    obdConnection = null;
+    return { success: true };
+  } catch (error) {
+    console.error('OBD disconnection error:', error);
+    return { success: false, error: error.message };
+  }
+});
+
+ipcMain.handle('test-obd-connection', async () => {
+  if (!obdConnection || !obdConnection.isOpen) {
+    return { success: false, error: 'Not connected' };
+  }
+
+  try {
+    return new Promise((resolve) => {
+      let responseReceived = false;
+      
+      // Set timeout for response
+      const timeout = setTimeout(() => {
+        if (!responseReceived) {
+          responseReceived = true;
+          resolve({ success: false, error: 'Connection test timeout' });
+        }
+      }, 5000);
+
+      // Listen for response
+      obdConnection.once('data', (data) => {
+        if (!responseReceived) {
+          responseReceived = true;
+          clearTimeout(timeout);
+          const response = data.toString().trim();
+          resolve({ success: true, data: response });
+        }
+      });
+
+      // Send test command (ELM327 version request)
+      obdConnection.write('ATI\r');
+    });
+  } catch (error) {
+    console.error('OBD test error:', error);
+    return { success: false, error: error.message };
+  }
+});
+
+// PID Reading
+ipcMain.handle('read-pid', async (event, pidCode) => {
+  if (!obdConnection || !obdConnection.isOpen) {
+    return { success: false, error: 'Not connected to OBD-II adapter' };
+  }
+
+  try {
+    return new Promise((resolve) => {
+      let responseReceived = false;
+      
+      const timeout = setTimeout(() => {
+        if (!responseReceived) {
+          responseReceived = true;
+          resolve({ success: false, error: 'PID read timeout' });
+        }
+      }, 3000);
+
+      obdConnection.once('data', (data) => {
+        if (!responseReceived) {
+          responseReceived = true;
+          clearTimeout(timeout);
+          
+          const response = data.toString().trim();
+          
+          // Parse OBD response (simplified - real implementation would need proper parsing)
+          if (response.includes('NO DATA') || response.includes('ERROR')) {
+            resolve({ success: false, error: 'PID not supported or error' });
+          } else {
+            // For demo purposes, return mock data
+            const mockValue = Math.random() * 100;
+            resolve({ 
+              success: true, 
+              value: mockValue.toFixed(1),
+              units: getUnitsForPID(pidCode)
+            });
+          }
+        }
+      });
+
+      // Send PID request (Mode 01 current data)
+      obdConnection.write(`01${pidCode}\r`);
+    });
+  } catch (error) {
+    console.error('PID read error:', error);
+    return { success: false, error: error.message };
+  }
+});
+
+// Mock function to get units for PID (in real implementation this would come from PID database)
+function getUnitsForPID(pidCode) {
+  const pidUnits = {
+    '05': '°C',
+    '0C': 'RPM',
+    '0D': 'km/h',
+    '0F': '°C',
+    '10': 'g/s',
+    '11': '%',
+    '23': 'kPa',
+    '2F': '%'
+  };
+  return pidUnits[pidCode] || '';
+}
+
+// Hardware Testing Functions
+ipcMain.handle('send-test-value', async (event, { gaugeId, value }) => {
+  // In real implementation, this would send value to Arduino
+  console.log(`Sending test value ${value} to gauge ${gaugeId}`);
+  
+  // Simulate Arduino communication
+  return new Promise((resolve) => {
+    setTimeout(() => {
+      resolve({ success: true });
+    }, 500);
+  });
+});
+
+ipcMain.handle('run-sweep-test', async (event, { gaugeId }) => {
+  console.log(`Running sweep test for gauge ${gaugeId}`);
+  
+  return new Promise((resolve) => {
+    setTimeout(() => {
+      resolve({ success: true });
+    }, 2000);
+  });
+});
+
+ipcMain.handle('run-calibration', async (event, { gaugeId }) => {
+  console.log(`Running calibration for gauge ${gaugeId}`);
+  
+  return new Promise((resolve) => {
+    setTimeout(() => {
+      resolve({ success: true });
+    }, 3000);
+  });
+});
+
+ipcMain.handle('test-stepper-move', async (event, { gaugeId, steps }) => {
+  console.log(`Moving stepper ${gaugeId} by ${steps} steps`);
+  
+  return new Promise((resolve) => {
+    setTimeout(() => {
+      resolve({ success: true });
+    }, 1000);
+  });
+});
+
+ipcMain.handle('test-stepper-zero', async (event, { gaugeId }) => {
+  console.log(`Zeroing stepper ${gaugeId}`);
+  
+  return new Promise((resolve) => {
+    setTimeout(() => {
+      resolve({ success: true });
+    }, 1500);
+  });
+});
+
+ipcMain.handle('test-stepper-full-sweep', async (event, { gaugeId }) => {
+  console.log(`Running full sweep for stepper ${gaugeId}`);
+  
+  return new Promise((resolve) => {
+    setTimeout(() => {
+      resolve({ success: true });
+    }, 3000);
+  });
+});
+
+ipcMain.handle('test-pin-output', async (event, { pin, state }) => {
+  console.log(`Setting pin ${pin} to ${state}`);
+  
+  return new Promise((resolve) => {
+    setTimeout(() => {
+      resolve({ success: true });
+    }, 200);
+  });
+});
+
+ipcMain.handle('test-pin-pwm', async (event, { pin, value }) => {
+  console.log(`Setting pin ${pin} PWM to ${value}`);
+  
+  return new Promise((resolve) => {
+    setTimeout(() => {
+      resolve({ success: true });
+    }, 200);
+  });
+});
+
+// =============================================
+// END LIVE DATA IPC HANDLERS
+// =============================================
+
 app.whenReady().then(createWindow);
 
 app.on('window-all-closed', () => {

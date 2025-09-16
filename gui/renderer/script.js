@@ -26,6 +26,7 @@ class GaugeForgeConfig {
     async init() {
         this.setupNavigation();
         this.setupEventListeners();
+        this.setupLiveDataFeatures(); // Add Live Data initialization
         // Don't load default config here - main process will load last config or default
         await this.loadPidDatabase();
         this.setupPidManagement();
@@ -397,6 +398,7 @@ class GaugeForgeConfig {
             this.updateFormFromConfig();
             this.renderDashboard();
             this.updateCurrentFile(); // Update the file name display
+            this.refreshLiveDataDropdowns(); // Refresh Live Data dropdowns when config changes
             
             // Better status display
             let status;
@@ -4251,6 +4253,702 @@ class GaugeForgeConfig {
         }
         statusElement.innerHTML = `<span class="status-indicator status-${type}"></span>${message}`;
     }
+
+    // =============================================
+    // LIVE DATA & TESTING FUNCTIONALITY
+    // =============================================
+
+    setupLiveDataFeatures() {
+        this.isOBDConnected = false;
+        this.isMonitoring = false;
+        this.currentPort = null;
+        this.monitoringInterval = null;
+        this.activePIDs = [];
+
+        // Setup tab switching
+        this.setupLiveDataTabs();
+        
+        // Setup connection functionality
+        this.setupConnectionTab();
+        
+        // Setup monitoring functionality
+        this.setupMonitorTab();
+        
+        // Setup simulation functionality
+        this.setupSimulationTab();
+        
+        // Setup hardware testing
+        this.setupHardwareTab();
+        
+        // Populate dropdowns with current config data
+        this.refreshLiveDataDropdowns();
+    }
+
+    setupLiveDataTabs() {
+        const tabButtons = document.querySelectorAll('.tab-btn');
+        const tabContents = document.querySelectorAll('.tab-content');
+
+        tabButtons.forEach(button => {
+            button.addEventListener('click', () => {
+                // Remove active class from all tabs
+                tabButtons.forEach(btn => btn.classList.remove('active'));
+                tabContents.forEach(content => content.classList.remove('active'));
+                
+                // Add active class to clicked tab
+                button.classList.add('active');
+                const tabId = button.dataset.tab + '-tab';
+                document.getElementById(tabId).classList.add('active');
+            });
+        });
+    }
+
+    setupConnectionTab() {
+        // Port refresh functionality
+        document.getElementById('refresh-ports').addEventListener('click', () => {
+            this.refreshSerialPorts();
+        });
+
+        // Connection buttons
+        document.getElementById('connect-obd').addEventListener('click', () => {
+            this.connectToOBD();
+        });
+
+        document.getElementById('disconnect-obd').addEventListener('click', () => {
+            this.disconnectFromOBD();
+        });
+
+        document.getElementById('test-obd').addEventListener('click', () => {
+            this.testOBDConnection();
+        });
+
+        // Initialize port list
+        this.refreshSerialPorts();
+    }
+
+    setupMonitorTab() {
+        document.getElementById('start-monitoring').addEventListener('click', () => {
+            this.startPIDMonitoring();
+        });
+
+        document.getElementById('stop-monitoring').addEventListener('click', () => {
+            this.stopPIDMonitoring();
+        });
+
+        document.getElementById('clear-log').addEventListener('click', () => {
+            this.clearDataLog();
+        });
+    }
+
+    setupSimulationTab() {
+        // Gauge simulation controls
+        document.getElementById('send-test-value').addEventListener('click', () => {
+            this.sendTestValue();
+        });
+
+        document.getElementById('run-sweep-test').addEventListener('click', () => {
+            this.runSweepTest();
+        });
+
+        document.getElementById('run-calibration').addEventListener('click', () => {
+            this.runCalibration();
+        });
+
+        // Update gauge selection when config changes
+        document.getElementById('sim-gauge').addEventListener('change', () => {
+            this.updateGaugePreview();
+        });
+    }
+
+    setupHardwareTab() {
+        // Stepper motor testing
+        document.getElementById('test-stepper-move').addEventListener('click', () => {
+            this.testStepperMove();
+        });
+
+        document.getElementById('test-stepper-zero').addEventListener('click', () => {
+            this.testStepperZero();
+        });
+
+        document.getElementById('test-stepper-full').addEventListener('click', () => {
+            this.testStepperFullSweep();
+        });
+
+        // Pin testing
+        document.getElementById('pin-high').addEventListener('click', () => {
+            this.testPinOutput('HIGH');
+        });
+
+        document.getElementById('pin-low').addEventListener('click', () => {
+            this.testPinOutput('LOW');
+        });
+
+        document.getElementById('pin-pwm').addEventListener('click', () => {
+            this.testPinPWM();
+        });
+
+        // PWM slider
+        const pwmSlider = document.getElementById('pwm-value');
+        const pwmDisplay = document.getElementById('pwm-display');
+        
+        pwmSlider.addEventListener('input', (e) => {
+            pwmDisplay.textContent = e.target.value;
+        });
+    }
+
+    refreshLiveDataDropdowns() {
+        // Refresh gauge selection dropdown
+        this.refreshGaugeSelections();
+        
+        // Refresh pin selection dropdown
+        this.refreshPinSelections();
+        
+        // Refresh active PIDs for monitoring
+        this.refreshActivePIDsList();
+    }
+
+    refreshGaugeSelections() {
+        const gaugeSelect = document.getElementById('sim-gauge');
+        const stepperSelect = document.getElementById('test-stepper');
+        
+        if (!this.currentConfig || !this.currentConfig.gauges) {
+            gaugeSelect.innerHTML = '<option value="">No gauges configured</option>';
+            stepperSelect.innerHTML = '<option value="">No gauges configured</option>';
+            return;
+        }
+
+        // Build gauge options
+        let gaugeOptions = '<option value="">Choose a gauge...</option>';
+        let stepperOptions = '<option value="">Choose a stepper...</option>';
+
+        for (const [layoutType, layoutGauges] of Object.entries(this.currentConfig.gauges)) {
+            if (Array.isArray(layoutGauges)) {
+                layoutGauges.forEach((gauge, index) => {
+                    const gaugeId = `${layoutType}-${index}`;
+                    const gaugeName = `${gauge.name || 'Unnamed'} (${layoutType}-${index})`;
+                    gaugeOptions += `<option value="${gaugeId}">${gaugeName}</option>`;
+                    stepperOptions += `<option value="${gaugeId}">${gaugeName}</option>`;
+                });
+            }
+        }
+
+        gaugeSelect.innerHTML = gaugeOptions;
+        stepperSelect.innerHTML = stepperOptions;
+    }
+
+    refreshPinSelections() {
+        const pinSelect = document.getElementById('test-pin');
+        let options = '<option value="">Select pin...</option>';
+        
+        this.availablePins.forEach(pin => {
+            options += `<option value="${pin}">Pin ${pin}</option>`;
+        });
+        
+        pinSelect.innerHTML = options;
+    }
+
+    refreshActivePIDsList() {
+        const activeList = document.getElementById('active-pids-list');
+        
+        if (!this.currentConfig || !this.currentConfig.gauges) {
+            activeList.innerHTML = '<p class="no-data">No PIDs selected for monitoring</p>';
+            return;
+        }
+
+        const allPIDs = new Set();
+        
+        // Collect all unique PIDs from configured gauges
+        for (const [layoutType, layoutGauges] of Object.entries(this.currentConfig.gauges)) {
+            if (Array.isArray(layoutGauges)) {
+                layoutGauges.forEach(gauge => {
+                    if (gauge.pid) {
+                        allPIDs.add(gauge.pid);
+                    }
+                });
+            }
+        }
+
+        if (allPIDs.size === 0) {
+            activeList.innerHTML = '<p class="no-data">No PIDs configured in gauges</p>';
+            return;
+        }
+
+        let pidHTML = '';
+        allPIDs.forEach(pidCode => {
+            const pidInfo = this.findPIDInfo(pidCode);
+            pidHTML += `
+                <div class="pid-item" data-pid="${pidCode}">
+                    <div class="pid-info">
+                        <div class="pid-name">${pidInfo.name || 'Unknown PID'}</div>
+                        <div class="pid-code">${pidCode}</div>
+                    </div>
+                    <div class="pid-value">--</div>
+                </div>
+            `;
+        });
+
+        activeList.innerHTML = pidHTML;
+        this.activePIDs = Array.from(allPIDs);
+    }
+
+    findPIDInfo(pidCode) {
+        if (!this.pidDatabase || !this.pidDatabase.pids) {
+            return { name: pidCode, units: '' };
+        }
+
+        for (const category of Object.values(this.pidDatabase.pids)) {
+            if (category[pidCode]) {
+                return category[pidCode];
+            }
+        }
+
+        return { name: pidCode, units: '' };
+    }
+
+    async refreshSerialPorts() {
+        try {
+            const ports = await ipcRenderer.invoke('get-serial-ports');
+            const portSelect = document.getElementById('serial-ports');
+            
+            let options = '<option value="">Select a port...</option>';
+            ports.forEach(port => {
+                options += `<option value="${port.path}">${port.path} (${port.manufacturer || 'Unknown'})</option>`;
+            });
+            
+            portSelect.innerHTML = options;
+        } catch (error) {
+            console.error('Failed to refresh serial ports:', error);
+            this.updateConnectionStatus('Failed to refresh ports', 'error');
+        }
+    }
+
+    async connectToOBD() {
+        const portPath = document.getElementById('serial-ports').value;
+        const baudRate = parseInt(document.getElementById('baud-rate').value);
+        
+        if (!portPath) {
+            alert('Please select a serial port');
+            return;
+        }
+
+        this.updateConnectionStatus('Connecting...', 'connecting');
+        
+        try {
+            const result = await ipcRenderer.invoke('connect-obd', { portPath, baudRate });
+            
+            if (result.success) {
+                this.isOBDConnected = true;
+                this.currentPort = portPath;
+                this.updateConnectionStatus('Connected', 'connected');
+                this.updateConnectionButtons(true);
+            } else {
+                this.updateConnectionStatus(`Connection failed: ${result.error}`, 'error');
+            }
+        } catch (error) {
+            console.error('Connection error:', error);
+            this.updateConnectionStatus(`Connection error: ${error.message}`, 'error');
+        }
+    }
+
+    async disconnectFromOBD() {
+        try {
+            this.stopPIDMonitoring();
+            
+            const result = await ipcRenderer.invoke('disconnect-obd');
+            
+            this.isOBDConnected = false;
+            this.currentPort = null;
+            this.updateConnectionStatus('Disconnected', 'disconnected');
+            this.updateConnectionButtons(false);
+            
+        } catch (error) {
+            console.error('Disconnection error:', error);
+            this.updateConnectionStatus(`Disconnection error: ${error.message}`, 'error');
+        }
+    }
+
+    async testOBDConnection() {
+        if (!this.isOBDConnected) {
+            alert('Not connected to OBD-II adapter');
+            return;
+        }
+
+        try {
+            const result = await ipcRenderer.invoke('test-obd-connection');
+            
+            if (result.success) {
+                this.updateConnectionStatus(`Test successful: ${result.data}`, 'connected');
+            } else {
+                this.updateConnectionStatus(`Test failed: ${result.error}`, 'error');
+            }
+        } catch (error) {
+            console.error('Connection test error:', error);
+            this.updateConnectionStatus(`Test error: ${error.message}`, 'error');
+        }
+    }
+
+    updateConnectionStatus(message, type) {
+        const statusIndicator = document.querySelector('.status-indicator');
+        const statusText = document.querySelector('.status-text');
+        
+        if (statusIndicator && statusText) {
+            statusIndicator.className = `status-indicator ${type}`;
+            statusText.textContent = message;
+        }
+    }
+
+    updateConnectionButtons(connected) {
+        document.getElementById('connect-obd').disabled = connected;
+        document.getElementById('disconnect-obd').disabled = !connected;
+        document.getElementById('test-obd').disabled = !connected;
+        document.getElementById('start-monitoring').disabled = !connected;
+    }
+
+    async startPIDMonitoring() {
+        if (!this.isOBDConnected) {
+            alert('Not connected to OBD-II adapter');
+            return;
+        }
+
+        if (this.activePIDs.length === 0) {
+            alert('No PIDs available for monitoring');
+            return;
+        }
+
+        this.isMonitoring = true;
+        document.getElementById('start-monitoring').disabled = true;
+        document.getElementById('stop-monitoring').disabled = false;
+        
+        this.addLogEntry('Starting PID monitoring...', 'info');
+        
+        // Start monitoring loop
+        this.monitoringInterval = setInterval(async () => {
+            await this.monitorPIDs();
+        }, 1000); // Monitor every second
+    }
+
+    stopPIDMonitoring() {
+        if (this.monitoringInterval) {
+            clearInterval(this.monitoringInterval);
+            this.monitoringInterval = null;
+        }
+        
+        this.isMonitoring = false;
+        document.getElementById('start-monitoring').disabled = !this.isOBDConnected;
+        document.getElementById('stop-monitoring').disabled = true;
+        
+        this.addLogEntry('Stopped PID monitoring', 'info');
+    }
+
+    async monitorPIDs() {
+        for (const pidCode of this.activePIDs) {
+            try {
+                const result = await ipcRenderer.invoke('read-pid', pidCode);
+                
+                if (result.success) {
+                    this.updatePIDValue(pidCode, result.value, result.units);
+                    this.addLogEntry(`${pidCode}: ${result.value} ${result.units || ''}`, 'data');
+                } else {
+                    this.addLogEntry(`${pidCode}: Error - ${result.error}`, 'error');
+                }
+            } catch (error) {
+                this.addLogEntry(`${pidCode}: Exception - ${error.message}`, 'error');
+            }
+        }
+    }
+
+    updatePIDValue(pidCode, value, units) {
+        const pidItem = document.querySelector(`[data-pid="${pidCode}"] .pid-value`);
+        if (pidItem) {
+            pidItem.textContent = `${value} ${units || ''}`;
+        }
+    }
+
+    addLogEntry(message, type = 'info') {
+        const logContainer = document.getElementById('data-stream-log');
+        const timestamp = new Date().toLocaleTimeString();
+        
+        const logEntry = document.createElement('div');
+        logEntry.className = `log-entry ${type}`;
+        logEntry.innerHTML = `<span class="timestamp">[${timestamp}]</span> ${message}`;
+        
+        logContainer.appendChild(logEntry);
+        logContainer.scrollTop = logContainer.scrollHeight;
+        
+        // Keep only last 100 entries
+        const entries = logContainer.querySelectorAll('.log-entry');
+        if (entries.length > 100) {
+            entries[0].remove();
+        }
+    }
+
+    clearDataLog() {
+        const logContainer = document.getElementById('data-stream-log');
+        logContainer.innerHTML = '<p class="no-data">Connect to OBD-II and start monitoring to see live data</p>';
+    }
+
+    updateGaugePreview() {
+        const gaugeId = document.getElementById('sim-gauge').value;
+        const gaugeInfo = document.querySelector('.gauge-info');
+        
+        if (!gaugeId) {
+            gaugeInfo.innerHTML = `
+                <div class="gauge-name">No Gauge Selected</div>
+                <div class="gauge-value">--</div>
+                <div class="gauge-units">--</div>
+            `;
+            return;
+        }
+
+        const gauge = this.getGaugeById(gaugeId);
+        if (gauge) {
+            const pidInfo = this.findPIDInfo(gauge.pid);
+            
+            gaugeInfo.innerHTML = `
+                <div class="gauge-name">${gauge.name || 'Unnamed Gauge'}</div>
+                <div class="gauge-value">0</div>
+                <div class="gauge-units">${pidInfo.units || '--'}</div>
+            `;
+        }
+    }
+
+    getGaugeById(gaugeId) {
+        if (!this.currentConfig || !this.currentConfig.gauges) return null;
+        
+        const [layoutType, indexStr] = gaugeId.split('-');
+        const index = parseInt(indexStr);
+        
+        const layoutGauges = this.currentConfig.gauges[layoutType];
+        if (Array.isArray(layoutGauges) && layoutGauges[index]) {
+            return layoutGauges[index];
+        }
+        
+        return null;
+    }
+
+    async sendTestValue() {
+        const gaugeId = document.getElementById('sim-gauge').value;
+        const testValue = parseFloat(document.getElementById('sim-value').value);
+        
+        if (!gaugeId) {
+            alert('Please select a gauge');
+            return;
+        }
+        
+        if (isNaN(testValue)) {
+            alert('Please enter a valid test value');
+            return;
+        }
+
+        try {
+            const result = await ipcRenderer.invoke('send-test-value', { gaugeId, value: testValue });
+            
+            if (result.success) {
+                this.animateGaugeNeedle(testValue);
+                this.addHardwareLogEntry(`Sent test value ${testValue} to gauge ${gaugeId}`);
+            } else {
+                alert(`Failed to send test value: ${result.error}`);
+            }
+        } catch (error) {
+            console.error('Test value error:', error);
+            alert(`Error sending test value: ${error.message}`);
+        }
+    }
+
+    async runSweepTest() {
+        const gaugeId = document.getElementById('sim-gauge').value;
+        
+        if (!gaugeId) {
+            alert('Please select a gauge');
+            return;
+        }
+
+        try {
+            this.addHardwareLogEntry(`Starting sweep test for gauge ${gaugeId}`);
+            const result = await ipcRenderer.invoke('run-sweep-test', { gaugeId });
+            
+            if (result.success) {
+                this.addHardwareLogEntry('Sweep test completed successfully');
+            } else {
+                alert(`Sweep test failed: ${result.error}`);
+            }
+        } catch (error) {
+            console.error('Sweep test error:', error);
+            alert(`Error running sweep test: ${error.message}`);
+        }
+    }
+
+    async runCalibration() {
+        const gaugeId = document.getElementById('sim-gauge').value;
+        
+        if (!gaugeId) {
+            alert('Please select a gauge');
+            return;
+        }
+
+        const confirmed = confirm('This will calibrate the selected gauge by moving it to zero position and full scale. Continue?');
+        if (!confirmed) return;
+
+        try {
+            this.addHardwareLogEntry(`Starting calibration for gauge ${gaugeId}`);
+            const result = await ipcRenderer.invoke('run-calibration', { gaugeId });
+            
+            if (result.success) {
+                this.addHardwareLogEntry('Calibration completed successfully');
+            } else {
+                alert(`Calibration failed: ${result.error}`);
+            }
+        } catch (error) {
+            console.error('Calibration error:', error);
+            alert(`Error running calibration: ${error.message}`);
+        }
+    }
+
+    animateGaugeNeedle(value) {
+        const needle = document.getElementById('gauge-needle');
+        const gaugeValue = document.querySelector('.gauge-value');
+        
+        // Simple animation: rotate needle based on value (0-100 scale for demo)
+        const angle = (value / 100) * 180 - 90; // -90 to +90 degrees
+        needle.style.transform = `rotate(${angle}deg)`;
+        needle.style.transformOrigin = '100px 100px';
+        
+        gaugeValue.textContent = value.toFixed(1);
+    }
+
+    async testStepperMove() {
+        const stepperGauge = document.getElementById('test-stepper').value;
+        const steps = parseInt(document.getElementById('stepper-steps').value);
+        
+        if (!stepperGauge) {
+            alert('Please select a stepper motor');
+            return;
+        }
+
+        try {
+            const result = await ipcRenderer.invoke('test-stepper-move', { gaugeId: stepperGauge, steps });
+            
+            if (result.success) {
+                this.addHardwareLogEntry(`Moved stepper ${stepperGauge} by ${steps} steps`);
+            } else {
+                alert(`Stepper move failed: ${result.error}`);
+            }
+        } catch (error) {
+            console.error('Stepper move error:', error);
+            alert(`Error moving stepper: ${error.message}`);
+        }
+    }
+
+    async testStepperZero() {
+        const stepperGauge = document.getElementById('test-stepper').value;
+        
+        if (!stepperGauge) {
+            alert('Please select a stepper motor');
+            return;
+        }
+
+        try {
+            const result = await ipcRenderer.invoke('test-stepper-zero', { gaugeId: stepperGauge });
+            
+            if (result.success) {
+                this.addHardwareLogEntry(`Zeroed stepper ${stepperGauge}`);
+            } else {
+                alert(`Stepper zero failed: ${result.error}`);
+            }
+        } catch (error) {
+            console.error('Stepper zero error:', error);
+            alert(`Error zeroing stepper: ${error.message}`);
+        }
+    }
+
+    async testStepperFullSweep() {
+        const stepperGauge = document.getElementById('test-stepper').value;
+        
+        if (!stepperGauge) {
+            alert('Please select a stepper motor');
+            return;
+        }
+
+        try {
+            this.addHardwareLogEntry(`Starting full sweep test for stepper ${stepperGauge}`);
+            const result = await ipcRenderer.invoke('test-stepper-full-sweep', { gaugeId: stepperGauge });
+            
+            if (result.success) {
+                this.addHardwareLogEntry('Full sweep test completed');
+            } else {
+                alert(`Full sweep test failed: ${result.error}`);
+            }
+        } catch (error) {
+            console.error('Full sweep error:', error);
+            alert(`Error running full sweep: ${error.message}`);
+        }
+    }
+
+    async testPinOutput(state) {
+        const pin = document.getElementById('test-pin').value;
+        
+        if (!pin) {
+            alert('Please select a pin');
+            return;
+        }
+
+        try {
+            const result = await ipcRenderer.invoke('test-pin-output', { pin, state });
+            
+            if (result.success) {
+                this.addHardwareLogEntry(`Set pin ${pin} to ${state}`);
+            } else {
+                alert(`Pin test failed: ${result.error}`);
+            }
+        } catch (error) {
+            console.error('Pin test error:', error);
+            alert(`Error testing pin: ${error.message}`);
+        }
+    }
+
+    async testPinPWM() {
+        const pin = document.getElementById('test-pin').value;
+        const pwmValue = parseInt(document.getElementById('pwm-value').value);
+        
+        if (!pin) {
+            alert('Please select a pin');
+            return;
+        }
+
+        try {
+            const result = await ipcRenderer.invoke('test-pin-pwm', { pin, value: pwmValue });
+            
+            if (result.success) {
+                this.addHardwareLogEntry(`Set pin ${pin} PWM to ${pwmValue}`);
+            } else {
+                alert(`PWM test failed: ${result.error}`);
+            }
+        } catch (error) {
+            console.error('PWM test error:', error);
+            alert(`Error testing PWM: ${error.message}`);
+        }
+    }
+
+    addHardwareLogEntry(message) {
+        const logContainer = document.getElementById('hardware-log');
+        const timestamp = new Date().toLocaleTimeString();
+        
+        const logEntry = document.createElement('div');
+        logEntry.className = 'log-entry';
+        logEntry.innerHTML = `<span class="timestamp">[${timestamp}]</span> ${message}`;
+        
+        logContainer.appendChild(logEntry);
+        logContainer.scrollTop = logContainer.scrollHeight;
+        
+        // Keep only last 50 entries
+        const entries = logContainer.querySelectorAll('.log-entry');
+        if (entries.length > 50) {
+            entries[0].remove();
+        }
+    }
+
+    // =============================================
+    // END LIVE DATA FUNCTIONALITY
+    // =============================================
 
     updateCurrentFile() {
         const currentFileElement = document.getElementById('current-file-name');

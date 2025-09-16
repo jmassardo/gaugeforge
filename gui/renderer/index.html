@@ -48,6 +48,7 @@
                             <li><a href="#general" class="nav-link active" data-section="general">General</a></li>
                             <li><a href="#gauges" class="nav-link" data-section="gauges">Gauges</a></li>
                             <li><a href="#pids" class="nav-link" data-section="pids">PID Database</a></li>
+                            <li><a href="#livedata" class="nav-link" data-section="livedata">🔴 Live Data</a></li>
                             <li><a href="#obd" class="nav-link" data-section="obd">OBD Settings</a></li>
                             <li><a href="#stepper" class="nav-link" data-section="stepper">Stepper Motors</a></li>
                             <li><a href="#illumination" class="nav-link" data-section="illumination">RGB Illumination</a></li>
@@ -231,6 +232,199 @@
                                 <!-- PID rows will be dynamically generated -->
                             </tbody>
                         </table>
+                    </div>
+                </section>
+
+                <!-- Live Data Section -->
+                <section id="livedata" class="config-section">
+                    <h2>🔴 Live Data & Testing</h2>
+                    
+                    <div class="live-data-tabs">
+                        <div class="tab-buttons">
+                            <button class="tab-btn active" data-tab="connection">Connection</button>
+                            <button class="tab-btn" data-tab="monitor">PID Monitor</button>
+                            <button class="tab-btn" data-tab="simulation">Gauge Sim</button>
+                            <button class="tab-btn" data-tab="hardware">Hardware Test</button>
+                        </div>
+
+                        <!-- Connection Tab -->
+                        <div id="connection-tab" class="tab-content active">
+                            <h3>OBD-II Connection & Testing</h3>
+                            
+                            <div class="connection-panel">
+                                <div class="form-group">
+                                    <label for="serial-ports">Serial Port:</label>
+                                    <div class="serial-controls">
+                                        <select id="serial-ports">
+                                            <option value="">Select a port...</option>
+                                        </select>
+                                        <button id="refresh-ports" class="btn secondary">🔄 Refresh</button>
+                                    </div>
+                                </div>
+                                
+                                <div class="form-group">
+                                    <label for="baud-rate">Baud Rate:</label>
+                                    <select id="baud-rate">
+                                        <option value="9600">9600</option>
+                                        <option value="38400" selected>38400</option>
+                                        <option value="115200">115200</option>
+                                    </select>
+                                </div>
+                                
+                                <div class="connection-buttons">
+                                    <button id="connect-obd" class="btn primary">Connect</button>
+                                    <button id="disconnect-obd" class="btn secondary" disabled>Disconnect</button>
+                                    <button id="test-obd" class="btn secondary" disabled>Test Connection</button>
+                                </div>
+                                
+                                <div id="connection-status" class="status-panel">
+                                    <div class="status-indicator disconnected">
+                                        <span class="status-dot"></span>
+                                        <span class="status-text">Disconnected</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- PID Monitor Tab -->
+                        <div id="monitor-tab" class="tab-content">
+                            <h3>Real-Time PID Monitoring</h3>
+                            
+                            <div class="monitor-controls">
+                                <button id="start-monitoring" class="btn primary" disabled>▶️ Start Monitoring</button>
+                                <button id="stop-monitoring" class="btn secondary" disabled>⏹️ Stop Monitoring</button>
+                                <button id="clear-log" class="btn secondary">🗑️ Clear Log</button>
+                            </div>
+                            
+                            <div class="pid-monitor-grid">
+                                <div class="monitored-pids">
+                                    <h4>Active PIDs</h4>
+                                    <div id="active-pids-list">
+                                        <p class="no-data">No PIDs selected for monitoring</p>
+                                    </div>
+                                </div>
+                                
+                                <div class="monitor-log">
+                                    <h4>Data Stream Log</h4>
+                                    <div id="data-stream-log">
+                                        <p class="no-data">Connect to OBD-II and start monitoring to see live data</p>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Gauge Simulation Tab -->
+                        <div id="simulation-tab" class="tab-content">
+                            <h3>Live Gauge Simulation</h3>
+                            
+                            <div class="simulation-controls">
+                                <div class="form-group">
+                                    <label for="sim-gauge">Select Gauge:</label>
+                                    <select id="sim-gauge">
+                                        <option value="">Choose a gauge...</option>
+                                    </select>
+                                </div>
+                                
+                                <div class="form-group">
+                                    <label for="sim-value">Test Value:</label>
+                                    <input type="number" id="sim-value" placeholder="Enter test value" step="0.1">
+                                </div>
+                                
+                                <div class="simulation-buttons">
+                                    <button id="send-test-value" class="btn primary" disabled>Send Value</button>
+                                    <button id="run-sweep-test" class="btn secondary" disabled>🔄 Sweep Test</button>
+                                    <button id="run-calibration" class="btn secondary" disabled>⚙️ Calibrate</button>
+                                </div>
+                            </div>
+                            
+                            <div class="gauge-preview">
+                                <h4>Gauge Preview</h4>
+                                <div id="gauge-visual" class="gauge-visual">
+                                    <svg width="200" height="200" viewBox="0 0 200 200">
+                                        <!-- Gauge background -->
+                                        <circle cx="100" cy="100" r="90" fill="none" stroke="#333" stroke-width="2"/>
+                                        <circle cx="100" cy="100" r="80" fill="none" stroke="#666" stroke-width="1"/>
+                                        
+                                        <!-- Gauge markings -->
+                                        <g id="gauge-marks"></g>
+                                        
+                                        <!-- Gauge needle -->
+                                        <line id="gauge-needle" x1="100" y1="100" x2="100" y2="30" 
+                                              stroke="#ff0000" stroke-width="3" stroke-linecap="round" 
+                                              transform="rotate(0 100 100)"/>
+                                        
+                                        <!-- Center dot -->
+                                        <circle cx="100" cy="100" r="5" fill="#ff0000"/>
+                                    </svg>
+                                    <div class="gauge-info">
+                                        <div class="gauge-name">No Gauge Selected</div>
+                                        <div class="gauge-value">--</div>
+                                        <div class="gauge-units">--</div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Hardware Test Tab -->
+                        <div id="hardware-tab" class="tab-content">
+                            <h3>Hardware Testing</h3>
+                            
+                            <div class="hardware-test-grid">
+                                <div class="stepper-test-panel">
+                                    <h4>Stepper Motor Testing</h4>
+                                    
+                                    <div class="form-group">
+                                        <label for="test-stepper">Select Stepper:</label>
+                                        <select id="test-stepper">
+                                            <option value="">Choose a stepper...</option>
+                                        </select>
+                                    </div>
+                                    
+                                    <div class="stepper-controls">
+                                        <div class="form-group">
+                                            <label for="stepper-steps">Steps:</label>
+                                            <input type="number" id="stepper-steps" value="50" min="-600" max="600">
+                                        </div>
+                                        
+                                        <div class="stepper-buttons">
+                                            <button id="test-stepper-move" class="btn primary" disabled>Move Stepper</button>
+                                            <button id="test-stepper-zero" class="btn secondary" disabled>Zero Position</button>
+                                            <button id="test-stepper-full" class="btn secondary" disabled>Full Sweep</button>
+                                        </div>
+                                    </div>
+                                </div>
+                                
+                                <div class="pin-test-panel">
+                                    <h4>Pin Output Testing</h4>
+                                    
+                                    <div class="form-group">
+                                        <label for="test-pin">Test Pin:</label>
+                                        <select id="test-pin">
+                                            <option value="">Select pin...</option>
+                                        </select>
+                                    </div>
+                                    
+                                    <div class="pin-controls">
+                                        <button id="pin-high" class="btn primary" disabled>Set HIGH</button>
+                                        <button id="pin-low" class="btn secondary" disabled>Set LOW</button>
+                                        <button id="pin-pwm" class="btn secondary" disabled>PWM Test</button>
+                                    </div>
+                                    
+                                    <div class="form-group">
+                                        <label for="pwm-value">PWM Value (0-255):</label>
+                                        <input type="range" id="pwm-value" min="0" max="255" value="127">
+                                        <span id="pwm-display">127</span>
+                                    </div>
+                                </div>
+                            </div>
+                            
+                            <div class="hardware-status">
+                                <h4>Hardware Status</h4>
+                                <div id="hardware-log">
+                                    <p class="no-data">Connect to hardware to see status information</p>
+                                </div>
+                            </div>
+                        </div>
                     </div>
                 </section>
 
