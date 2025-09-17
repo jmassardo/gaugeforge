@@ -1,0 +1,377 @@
+# Advanced PID Management Example Configuration
+# GaugeForge Phase 2.2 - Complete Configuration Template
+# 
+# This file demonstrates all available configuration options
+# for the Advanced PID Management System
+
+# Vehicle Information
+vehicle:
+  manufacturer: "Ford"
+  model: "F-150"
+  year: 2020
+  engine: "EcoBoost V6"
+  features: 
+    - "EcoBoost"
+    - "AWD" 
+    - "Towing Package"
+  vin: "1FTFW1ET5LFC12345"  # Optional for detailed compatibility
+  notes: "SuperCrew 4WD with Max Trailer Tow Package"
+
+# Polling Configuration
+polling:
+  strategy: "BALANCED"        # BALANCED, PERFORMANCE, CONSERVATIVE, BANDWIDTH_LIMITED
+  enableAdaptivePolling: true
+  defaultInterval: 500        # milliseconds
+  priorityInterval: 100       # milliseconds for high-priority PIDs
+  maxConcurrentRequests: 3    # simultaneous OBD requests
+  timeoutDuration: 2000       # request timeout in ms
+  retryAttempts: 3            # number of retry attempts
+  backoffMultiplier: 1.5      # exponential backoff
+  
+  # Performance optimization
+  optimization:
+    enableBandwidthLimiting: true
+    maxBandwidthUsage: 80     # percentage of available bandwidth
+    enableConnectionPooling: true
+    maxConnectionPoolSize: 5
+    enableRequestBatching: false  # experimental feature
+
+# Validation Configuration  
+validation:
+  enableStatisticalValidation: true
+  enableTemporalValidation: true
+  enableChecksumValidation: false   # protocol-dependent
+  
+  # Statistical parameters
+  statisticalWindowSize: 20         # number of samples for analysis
+  outlierThreshold: 2.5            # standard deviations for outlier detection
+  stuckValueThreshold: 10          # seconds before flagging stuck values
+  
+  # Temporal validation
+  maxRateOfChangeGlobal: 1000      # global max rate of change per second
+  rateOfChangeWindowSize: 5        # samples for rate calculation
+  
+  # Error handling
+  enableAutomaticCorrection: true
+  correctionConfidenceThreshold: 0.7
+  maxCorrectionAttempts: 3
+
+# Manufacturer-Specific Configuration
+manufacturerSettings:
+  Ford:
+    enableEcoBoostPIDs: true
+    enableHybridPIDs: false
+    enablePerformancePIDs: true
+    customProtocolSupport: true
+    
+  Toyota:
+    enableHybridPIDs: false      # Set to true for hybrid vehicles
+    enableCVTPIDs: false
+    enableAWDPIDs: false
+
+# Standard OBD-II PIDs Configuration
+standardPIDs:
+  "010C":  # Engine RPM
+    enabled: true
+    priority: "high"
+    updateRate: "fast"
+    validation:
+      range: [0, 8000]
+      maxRateOfChange: 2000
+      stuckValueThreshold: 10
+    display:
+      gauge: "analog"
+      position: "center"
+      
+  "010D":  # Vehicle Speed
+    enabled: true
+    priority: "high" 
+    updateRate: "fast"
+    validation:
+      range: [0, 255]
+      maxRateOfChange: 50
+      stuckValueThreshold: 5
+    display:
+      gauge: "digital"
+      position: "top-right"
+      
+  "0104":  # Engine Load
+    enabled: true
+    priority: "medium"
+    updateRate: "medium"
+    validation:
+      range: [0, 100]
+      maxRateOfChange: 30
+      stuckValueThreshold: 8
+      
+  "0105":  # Coolant Temperature
+    enabled: true
+    priority: "medium"
+    updateRate: "slow"
+    validation:
+      range: [-40, 215]
+      maxRateOfChange: 5
+      stuckValueThreshold: 15
+      
+  "010B":  # Manifold Pressure
+    enabled: true
+    priority: "medium"
+    updateRate: "medium"
+    validation:
+      range: [0, 255]
+      maxRateOfChange: 100
+      stuckValueThreshold: 8
+      
+  "012F":  # Fuel Level
+    enabled: true
+    priority: "low"
+    updateRate: "slow"
+    validation:
+      range: [0, 100]
+      maxRateOfChange: 2
+      stuckValueThreshold: 30
+      
+  "0142":  # Control Module Voltage
+    enabled: true
+    priority: "low"
+    updateRate: "slow"
+    validation:
+      range: [0, 65.535]
+      maxRateOfChange: 5
+      stuckValueThreshold: 15
+
+# Custom PIDs Configuration
+customPIDs:
+  - code: "TURBO_01"
+    name: "Turbo Boost Pressure"
+    description: "Enhanced turbocharger boost monitoring"
+    manufacturer: "Ford"
+    manufacturerPID: "F001"
+    formula: "((A*256)+B)*0.25-32.5"
+    unit: "kPa"
+    dataType: "UINT16_BE"
+    byteLength: 2
+    range: [-32.5, 127.5]
+    category: "Engine Performance"
+    priority: "high"
+    updateRate: "fast"
+    compatibility: ["EcoBoost"]
+    validation:
+      range: [-32.5, 127.5]
+      maxRateOfChange: 50
+      stuckValueThreshold: 5
+    display:
+      gauge: "analog"
+      position: "bottom-left"
+      alertThresholds:
+        warning: 25.0
+        critical: 30.0
+        
+  - code: "INTERCOOLER_TEMP"
+    name: "Intercooler Temperature" 
+    description: "Air temperature after intercooler"
+    manufacturer: "Ford"
+    manufacturerPID: "F002"
+    formula: "A-40"
+    unit: "°C"
+    dataType: "UINT8"
+    byteLength: 1
+    range: [-40, 215]
+    category: "Engine Performance"
+    priority: "medium"
+    updateRate: "medium"
+    compatibility: ["EcoBoost"]
+    validation:
+      range: [-40, 100]
+      maxRateOfChange: 10
+      stuckValueThreshold: 10
+    display:
+      gauge: "digital"
+      position: "bottom-center"
+      
+  - code: "TRANSMISSION_TEMP"
+    name: "Transmission Temperature"
+    description: "Automatic transmission fluid temperature"
+    manufacturer: "Ford"
+    manufacturerPID: "F004"
+    formula: "A-40"
+    unit: "°C" 
+    dataType: "UINT8"
+    byteLength: 1
+    range: [-40, 215]
+    category: "Drivetrain"
+    priority: "medium"
+    updateRate: "slow"
+    compatibility: ["Automatic"]
+    validation:
+      range: [-40, 150]
+      maxRateOfChange: 3
+      stuckValueThreshold: 20
+    display:
+      gauge: "analog"
+      position: "bottom-right"
+      alertThresholds:
+        warning: 90.0
+        critical: 110.0
+
+# Advanced Parser Configuration
+parser:
+  enableFormulaCache: true
+  maxCacheSize: 1000
+  enableSafetyChecks: true
+  maxFormulaComplexity: 100
+  enableBitFieldSupport: true
+  
+  # Custom mathematical functions
+  customFunctions:
+    linearInterpolate: |
+      function(value, x1, y1, x2, y2) {
+        return y1 + (value - x1) * (y2 - y1) / (x2 - x1);
+      }
+    temperatureF: |
+      function(celsius) {
+        return celsius * 9/5 + 32;
+      }
+    
+  # Data type mappings for specific protocols
+  protocolMappings:
+    "ISO15765": 
+      endianness: "big"
+      checksumType: "none"
+    "J1850":
+      endianness: "big" 
+      checksumType: "simple"
+
+# Scheduler Configuration
+scheduler:
+  enableIntelligentPolling: true
+  enablePriorityQueuing: true
+  enableErrorRecovery: true
+  
+  # Performance monitoring
+  performanceMonitoring:
+    enableMetrics: true
+    metricsInterval: 5000        # milliseconds
+    historySize: 1000           # number of metric samples to keep
+    alertThresholds:
+      responseTime: 1000         # ms
+      errorRate: 0.1            # 10%
+      successRate: 0.9          # 90%
+  
+  # Recovery settings
+  errorRecovery:
+    enableAutoRecovery: true
+    maxRecoveryAttempts: 5
+    recoveryBackoffBase: 1000    # ms
+    recoveryBackoffMultiplier: 2
+    enableFallbackMode: true
+
+# Display Configuration
+display:
+  theme: "dark"                  # dark, light, auto
+  updateInterval: 100            # ms for display updates
+  smoothing: true               # enable value smoothing
+  smoothingFactor: 0.8          # smoothing coefficient
+  
+  # Alert system
+  alerts:
+    enableAudio: true
+    enableVisual: true
+    enableLogging: true
+    audioVolume: 0.7
+    visualDuration: 5000        # ms
+    
+  # Gauge configuration
+  gauges:
+    analog:
+      needleSmoothing: true
+      showMinMax: true
+      showHistory: false
+    digital:
+      precision: 2              # decimal places
+      showUnit: true
+      blinkOnAlert: true
+
+# Data Logging Configuration
+dataLogging:
+  enabled: true
+  logLevel: "INFO"              # DEBUG, INFO, WARN, ERROR
+  logDirectory: "./logs"
+  maxFileSize: 10485760         # 10MB
+  maxFiles: 10
+  
+  # Data export
+  export:
+    enableCSV: true
+    enableJSON: true
+    compressionEnabled: true
+    exportInterval: 300000      # 5 minutes
+    
+  # Performance logging
+  performance:
+    enableDetailedLogging: false
+    logParsingTimes: false
+    logValidationTimes: false
+    logPollingTimes: true
+
+# Security Configuration
+security:
+  enableEncryption: false       # for future wireless implementations
+  enableAuthentication: false   # for remote access
+  allowCustomFormulas: true     # disable for restricted environments
+  enableScriptExecution: false  # advanced formula features
+  
+  # Validation security
+  validation:
+    maxFormulaExecutionTime: 100  # ms
+    enableFormulaTimeout: true
+    restrictedFunctions: []       # list of disallowed functions
+
+# Integration Configuration
+integration:
+  # Web interface
+  webInterface:
+    enabled: true
+    port: 3000
+    enableRemoteAccess: false
+    
+  # Mobile app
+  mobileApp:
+    enableBluetooth: false
+    enableWiFi: false
+    
+  # Third-party integrations
+  thirdParty:
+    enableTorqueProExport: false
+    enableOBDFusionExport: false
+    enableCustomAPI: false
+
+# Experimental Features
+experimental:
+  enableMachineLearning: false   # predictive validation
+  enableCloudSync: false         # cloud-based PID library
+  enableCollaborativeData: false # community data sharing
+  enableAdvancedAnalytics: false # detailed data analysis
+  
+  # Beta features
+  beta:
+    enableQuantumPolling: false   # experimental polling algorithm
+    enableNeuralValidation: false # ML-based validation
+    enablePredictiveFailure: false # predictive failure detection
+
+# Version and Metadata
+metadata:
+  configVersion: "2.2.0"
+  createdDate: "2025-09-17T10:00:00Z"
+  lastModified: "2025-09-17T10:00:00Z"
+  author: "GaugeForge Advanced PID System"
+  description: "Complete configuration template for Phase 2.2"
+  
+  # Compatibility information
+  compatibility:
+    minGaugeForgeVersion: "2.2.0"
+    maxGaugeForgeVersion: "2.9.9"
+    requiredFeatures: 
+      - "advanced-pid-management"
+      - "enhanced-obd-communication"
+      - "multi-byte-parsing"

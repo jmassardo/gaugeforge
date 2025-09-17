@@ -124,6 +124,33 @@ class CalculatedPIDManager extends EventEmitter {
   }
 
   /**
+   * Clear all calculated PIDs (except common formulas)
+   */
+  clearAllCalculatedPIDs() {
+    const toRemove = [];
+    
+    // Collect non-common PIDs to remove
+    for (const [pidId, pidDef] of this.calculatedPids) {
+      if (!pidDef.metadata?.isCommon) {
+        toRemove.push(pidId);
+      }
+    }
+    
+    // Remove non-common PIDs
+    toRemove.forEach(pidId => {
+      this.calculatedPids.delete(pidId);
+      this.pidDependencies.delete(pidId);
+      this.lastValues.delete(pidId);
+      this.errorCounts.delete(pidId);
+    });
+    
+    this.updateEvaluationOrder();
+    this.emit('pidsCleared', { removedCount: toRemove.length });
+    
+    return toRemove.length;
+  }
+
+  /**
    * Update calculated PID
    */
   updateCalculatedPID(pidId, updates) {

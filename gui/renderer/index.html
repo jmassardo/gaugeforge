@@ -48,6 +48,7 @@
                             <li><a href="#general" class="nav-link active" data-section="general">General</a></li>
                             <li><a href="#gauges" class="nav-link" data-section="gauges">Gauges</a></li>
                             <li><a href="#pids" class="nav-link" data-section="pids">PID Database</a></li>
+                            <li><a href="#calculated-pids" class="nav-link" data-section="calculated-pids">🧮 Calculated PIDs</a></li>
                             <li><a href="#livedata" class="nav-link" data-section="livedata">🔴 Live Data</a></li>
                             <li><a href="#obd" class="nav-link" data-section="obd">OBD Settings</a></li>
                             <li><a href="#stepper" class="nav-link" data-section="stepper">Stepper Motors</a></li>
@@ -232,6 +233,43 @@
                                 <!-- PID rows will be dynamically generated -->
                             </tbody>
                         </table>
+                    </div>
+                </section>
+
+                <!-- Calculated PIDs Section -->
+                <section id="calculated-pids" class="config-section">
+                    <h2>🧮 Calculated PIDs</h2>
+                    <p class="section-description">
+                        Create custom derived values using mathematical formulas that combine existing OBD-II data. 
+                        Calculated PIDs appear in gauge configuration dropdowns alongside standard PIDs.
+                    </p>
+                    
+                    <div class="calculated-pids-header">
+                        <div class="calculated-pids-controls">
+                            <button id="add-calculated-pid-btn" class="btn btn-primary">
+                                ➕ Create New Calculated PID
+                            </button>
+                            <button id="open-formula-builder-btn" class="btn btn-secondary">
+                                🔧 Open Formula Builder
+                            </button>
+                        </div>
+                        <div class="calculated-pids-stats">
+                            <span class="stats-item">
+                                <strong id="calculated-pids-count">0</strong> calculated PIDs
+                            </span>
+                        </div>
+                    </div>
+
+                    <div id="calculated-pids-container" class="calculated-pids-container">
+                        <!-- Calculated PID cards will be rendered here -->
+                        <div id="no-calculated-pids" class="empty-state">
+                            <div class="empty-icon">🧮</div>
+                            <h3>No Calculated PIDs Yet</h3>
+                            <p>Create your first calculated PID to get started with custom derived values.</p>
+                            <button class="btn btn-primary" onclick="document.getElementById('add-calculated-pid-btn').click()">
+                                Create Your First Calculated PID
+                            </button>
+                        </div>
                     </div>
                 </section>
 

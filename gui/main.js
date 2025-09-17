@@ -1238,6 +1238,11 @@ ipcMain.handle('read-pid', async (event, pidCode) => {
 // CALCULATED PID MANAGEMENT IPC HANDLERS  
 // =============================================
 
+// Open Formula Builder window
+ipcMain.on('open-formula-builder', () => {
+  openFormulaBuilder();
+});
+
 // Get all calculated PIDs
 ipcMain.handle('get-calculated-pids', async () => {
   try {
@@ -1281,6 +1286,18 @@ ipcMain.handle('remove-calculated-pid', async (event, pidId) => {
     return { success: true };
   } catch (error) {
     console.error('Error removing calculated PID:', error);
+    return { success: false, error: error.message };
+  }
+});
+
+// Clear all calculated PIDs
+ipcMain.handle('clear-calculated-pids', async () => {
+  try {
+    const manager = initializeCalculatedPIDManager();
+    manager.clearAllCalculatedPIDs();
+    return { success: true };
+  } catch (error) {
+    console.error('Error clearing calculated PIDs:', error);
     return { success: false, error: error.message };
   }
 });

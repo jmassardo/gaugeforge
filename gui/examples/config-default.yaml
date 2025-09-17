@@ -139,6 +139,7 @@ display:
   smoothMovement: true
   selfTestOnStartup: true
   maxGauges: 12
+calculatedPids: []
 illumination:
   enabled: true
   illuminatorPin: A0

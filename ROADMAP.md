@@ -1,7 +1,7 @@
 # GaugeForge Development Roadmap
 
-*Last Updated: September 15, 2025*  
-*Current Version: 1.1 (Live Data Streaming) - ✅ COMPLETED*
+*Last Updated: September 17, 2025*  
+*Current Version: 2.2 (Advanced PID Management) - ✅ COMPLETED*
 
 This roadmap outlines planned features and enhancements for GaugeForge, organized by priority and development phases. The project follows a modular approach to ensure backward compatibility while adding powerful new capabilities.
 
@@ -58,11 +58,11 @@ This roadmap outlines planned features and enhancements for GaugeForge, organize
   - ✅ Error handling for missing data
   - ✅ Professional data format for analysis tools
 
-### 1.3 Enhanced OBD Communication
-- **Multiple OBD adapter support** (ELM327, STN variants)
-- **Connection reliability improvements**
-- **Automatic protocol detection**
-- **Error handling and recovery mechanisms**
+### 1.3 Enhanced OBD Communication ✅ COMPLETED
+- **Multiple OBD adapter support** ✅ (ELM327, STN variants)
+- **Connection reliability improvements** ✅
+- **Automatic protocol detection** ✅
+- **Error handling and recovery mechanisms** ✅
 
 ---
 
@@ -82,13 +82,15 @@ This roadmap outlines planned features and enhancements for GaugeForge, organize
 - **Live data integration** - calculated PIDs evaluated in real-time ✅
 - **Formula Builder interface** with syntax highlighting and error checking ✅
 - **Seamless gauge integration** - calculated PIDs appear in all PID dropdowns ✅
+- **Configuration persistence** - calculated PIDs saved/loaded with configuration files ✅
+- **Management interface** - inline view, edit, delete functionality in main GUI ✅
 
-### 2.2 Advanced PID Management
-- **Custom PID creation** through GUI
-- **PID polling optimization** with dynamic scheduling
-- **Enhanced multi-byte PID support**
-- **PID response validation** and error detection
-- **Manufacturer-specific PID libraries** expansion
+### 2.2 Advanced PID Management ✅ COMPLETED
+- **Custom PID creation** through enhanced GUI ✅
+- **PID polling optimization** with intelligent dynamic scheduling ✅
+- **Enhanced multi-byte PID support** with comprehensive data types ✅
+- **PID response validation** and statistical error detection ✅
+- **Manufacturer-specific PID libraries** major expansion (6 manufacturers, 100+ PIDs) ✅
 
 ### 2.3 Smart PID Features
 - **Auto-discovery** of supported PIDs by vehicle

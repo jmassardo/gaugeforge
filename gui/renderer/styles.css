@@ -3447,3 +3447,139 @@ a { color: var(--gf-highlight); }
 .minmax-max {
     color: #FF5722; /* Red for max */
 }
+
+/* Calculated PIDs Section Styles */
+.calculated-pids-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 2rem;
+    padding: 1rem;
+    background: var(--gf-surface);
+    border-radius: 8px;
+    border: 1px solid var(--gf-border);
+}
+
+.calculated-pids-controls {
+    display: flex;
+    gap: 1rem;
+}
+
+.calculated-pids-stats {
+    display: flex;
+    gap: 2rem;
+}
+
+.stats-item {
+    color: var(--gf-muted);
+    font-size: 0.9rem;
+}
+
+.calculated-pids-container {
+    min-height: 400px;
+}
+
+.calculated-pid-card {
+    background: var(--gf-surface);
+    border: 1px solid var(--gf-border);
+    border-radius: 8px;
+    padding: 1.5rem;
+    margin-bottom: 1rem;
+    transition: border-color 0.2s ease;
+}
+
+.calculated-pid-card:hover {
+    border-color: var(--gf-accent);
+}
+
+.calculated-pid-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    margin-bottom: 1rem;
+}
+
+.calculated-pid-info h4 {
+    color: var(--gf-text);
+    margin-bottom: 0.5rem;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.calculated-pid-id {
+    background: var(--gf-accent);
+    color: white;
+    padding: 0.25rem 0.5rem;
+    border-radius: 4px;
+    font-size: 0.75rem;
+    font-weight: bold;
+}
+
+.calculated-pid-description {
+    color: var(--gf-muted);
+    font-size: 0.9rem;
+    margin-bottom: 0.5rem;
+}
+
+.calculated-pid-unit {
+    background: var(--gf-bg);
+    color: var(--gf-highlight);
+    padding: 0.25rem 0.5rem;
+    border-radius: 4px;
+    font-size: 0.8rem;
+    display: inline-block;
+}
+
+.calculated-pid-formula {
+    background: var(--gf-bg);
+    border: 1px solid var(--gf-border);
+    border-radius: 4px;
+    padding: 1rem;
+    margin: 1rem 0;
+    font-family: 'Monaco', 'Consolas', monospace;
+    font-size: 0.9rem;
+    color: var(--gf-text);
+    overflow-x: auto;
+}
+
+.calculated-pid-actions {
+    display: flex;
+    gap: 0.5rem;
+}
+
+.calculated-pid-actions .btn {
+    padding: 0.5rem 1rem;
+    font-size: 0.8rem;
+}
+
+.btn-edit {
+    background: var(--gf-highlight);
+    color: var(--gf-text);
+}
+
+.btn-delete {
+    background: #dc3545;
+    color: white;
+}
+
+.btn-edit:hover {
+    background: #888;
+}
+
+.btn-delete:hover {
+    background: #c82333;
+}
+
+.empty-icon {
+    font-size: 4rem;
+    margin-bottom: 1rem;
+}
+
+/* Section description styles */
+.section-description {
+    color: var(--gf-muted);
+    margin-bottom: 2rem;
+    font-size: 0.95rem;
+    line-height: 1.5;
+}

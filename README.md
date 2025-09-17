@@ -156,6 +156,13 @@ In addition to standard OBD-II PIDs, GaugeForge now supports **calculated PIDs**
 - Combine multiple sensors for derived calculations
 - Perform unit conversions and mathematical operations
 - Build complex conditional expressions
+- **Persistent across sessions** - Calculated PIDs are saved with your configuration files and automatically restored when configurations are loaded
+
+**Creating Calculated PIDs:**
+- Use **Tools → Formula Builder** for interactive formula creation and testing
+- Calculated PIDs appear in gauge PID dropdowns as "calc:your_pid_id"
+- Manage existing calculated PIDs via the **Calculated PIDs** section in the main interface
+- **Configuration Persistence**: All calculated PIDs are automatically saved with your configuration files in YAML format for sharing and version control
 
 The database now supports manufacturer-specific PIDs with appropriate tagging for Universal (standard OBD-II) and manufacturer-specific enhanced PIDs.
 

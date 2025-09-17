@@ -54,6 +54,11 @@ class GaugeForgeConfig {
                 // Show corresponding section
                 const sectionId = link.dataset.section;
                 document.getElementById(sectionId).classList.add('active');
+                
+                // Special handling for calculated PIDs section
+                if (sectionId === 'calculated-pids') {
+                    this.renderCalculatedPidsSection();
+                }
             });
         });
     }
@@ -154,17 +159,35 @@ class GaugeForgeConfig {
         // Calculated PID event listeners
         ipcRenderer.on('calculated-pid-added', (event, details) => {
             console.log('Calculated PID added:', details);
-            this.loadCalculatedPids().then(() => this.populatePidDropdowns());
+            this.loadCalculatedPids().then(() => {
+                this.populatePidDropdowns();
+                this.renderCalculatedPidsSection();
+            });
         });
         
         ipcRenderer.on('calculated-pid-removed', (event, details) => {
             console.log('Calculated PID removed:', details);
-            this.loadCalculatedPids().then(() => this.populatePidDropdowns());
+            this.loadCalculatedPids().then(() => {
+                this.populatePidDropdowns();
+                this.renderCalculatedPidsSection();
+            });
         });
         
         ipcRenderer.on('calculated-pid-updated', (event, details) => {
             console.log('Calculated PID updated:', details);
-            this.loadCalculatedPids().then(() => this.populatePidDropdowns());
+            this.loadCalculatedPids().then(() => {
+                this.populatePidDropdowns();
+                this.renderCalculatedPidsSection();
+            });
+        });
+
+        // Calculated PIDs section handlers
+        document.getElementById('add-calculated-pid-btn').addEventListener('click', () => {
+            this.openFormulaBuilder();
+        });
+
+        document.getElementById('open-formula-builder-btn').addEventListener('click', () => {
+            this.openFormulaBuilder();
         });
 
         // RGB color controls
@@ -404,6 +427,9 @@ class GaugeForgeConfig {
             // Update dropdowns with both regular and calculated PIDs
             this.populatePidDropdowns();
             
+            // Render calculated PIDs section
+            this.renderCalculatedPidsSection();
+            
         } catch (error) {
             console.error('Error loading PID database:', error);
             this.updateStatus('Error loading PID database', 'error');
@@ -428,14 +454,168 @@ class GaugeForgeConfig {
         }
     }
 
+    // Open Formula Builder window
+    openFormulaBuilder() {
+        ipcRenderer.send('open-formula-builder');
+    }
+
+    // Render the calculated PIDs section
+    renderCalculatedPidsSection() {
+        const container = document.getElementById('calculated-pids-container');
+        const countElement = document.getElementById('calculated-pids-count');
+        const noCalculatedPids = document.getElementById('no-calculated-pids');
+
+        // Update count
+        countElement.textContent = this.calculatedPids.length;
+
+        if (!this.calculatedPids || this.calculatedPids.length === 0) {
+            // Show empty state
+            noCalculatedPids.style.display = 'block';
+            // Hide any existing cards
+            const cards = container.querySelectorAll('.calculated-pid-card');
+            cards.forEach(card => card.remove());
+            return;
+        }
+
+        // Hide empty state
+        noCalculatedPids.style.display = 'none';
+
+        // Clear existing cards
+        const existingCards = container.querySelectorAll('.calculated-pid-card');
+        existingCards.forEach(card => card.remove());
+
+        // Create cards for each calculated PID
+        this.calculatedPids.forEach(pid => {
+            const card = this.createCalculatedPidCard(pid);
+            container.appendChild(card);
+        });
+    }
+
+    // Create a calculated PID card
+    createCalculatedPidCard(pid) {
+        const card = document.createElement('div');
+        card.className = 'calculated-pid-card';
+        card.dataset.pidId = pid.id;
+
+        card.innerHTML = `
+            <div class="calculated-pid-header">
+                <div class="calculated-pid-info">
+                    <h4>
+                        ${pid.name}
+                        <span class="calculated-pid-id">calc:${pid.id}</span>
+                    </h4>
+                    <p class="calculated-pid-description">${pid.description}</p>
+                    <span class="calculated-pid-unit">${pid.unit}</span>
+                </div>
+                <div class="calculated-pid-actions">
+                    <button class="btn btn-edit" onclick="gaugeForgeConfig.editCalculatedPid('${pid.id}')">
+                        ✏️ Edit
+                    </button>
+                    <button class="btn btn-delete" onclick="gaugeForgeConfig.deleteCalculatedPid('${pid.id}', '${pid.name}')">
+                        🗑️ Delete
+                    </button>
+                </div>
+            </div>
+            <div class="calculated-pid-formula">
+                <strong>Formula:</strong> ${pid.formula}
+            </div>
+        `;
+
+        return card;
+    }
+
+    // Edit a calculated PID
+    async editCalculatedPid(pidId) {
+        console.log('Editing calculated PID:', pidId);
+        // For now, just open the formula builder
+        // In the future, we could pass the PID ID to pre-fill the form
+        this.openFormulaBuilder();
+    }
+
+    // Delete a calculated PID
+    async deleteCalculatedPid(pidId, pidName) {
+        const confirmed = confirm(`Are you sure you want to delete the calculated PID "${pidName}"?\n\nThis action cannot be undone.`);
+        if (!confirmed) return;
+
+        try {
+            const result = await ipcRenderer.invoke('remove-calculated-pid', pidId);
+            if (result.success) {
+                console.log(`Calculated PID "${pidName}" deleted successfully`);
+                // The calculated-pid-removed event will trigger rerending
+            } else {
+                alert(`Failed to delete calculated PID: ${result.error}`);
+            }
+        } catch (error) {
+            console.error('Error deleting calculated PID:', error);
+            alert('An error occurred while deleting the calculated PID.');
+        }
+    }
+
+    // Include calculated PIDs in configuration for persistence
+    async includeCalculatedPidsInConfig() {
+        try {
+            // Get current calculated PIDs from the backend
+            const result = await ipcRenderer.invoke('get-calculated-pids');
+            if (result.success && result.pids && result.pids.length > 0) {
+                // Add calculated PIDs to the configuration
+                if (!this.currentConfig.calculatedPids) {
+                    this.currentConfig.calculatedPids = [];
+                }
+                this.currentConfig.calculatedPids = result.pids;
+                console.log('✅ Included calculated PIDs in configuration:', result.pids.length);
+            } else {
+                // No calculated PIDs to save, but ensure the property exists
+                this.currentConfig.calculatedPids = [];
+                console.log('📄 No calculated PIDs to save - cleared configuration');
+            }
+        } catch (error) {
+            console.error('Error including calculated PIDs in config:', error);
+            // Don't fail the save operation, just log the error
+            this.currentConfig.calculatedPids = [];
+        }
+    }
+
+    // Load calculated PIDs from configuration
+    async loadCalculatedPidsFromConfig() {
+        try {
+            if (this.currentConfig && this.currentConfig.calculatedPids && this.currentConfig.calculatedPids.length > 0) {
+                console.log('🔄 Loading calculated PIDs from configuration:', this.currentConfig.calculatedPids.length);
+                
+                // Clear existing calculated PIDs in backend first
+                await ipcRenderer.invoke('clear-calculated-pids');
+                
+                // Load each calculated PID from configuration
+                for (const pidDef of this.currentConfig.calculatedPids) {
+                    const result = await ipcRenderer.invoke('add-calculated-pid', pidDef);
+                    if (!result.success) {
+                        console.error('Failed to load calculated PID:', pidDef.name, result.error);
+                    }
+                }
+                
+                // Refresh the UI
+                await this.loadCalculatedPids();
+                console.log('✅ Successfully loaded calculated PIDs from configuration');
+            } else {
+                console.log('📄 No calculated PIDs found in configuration');
+            }
+        } catch (error) {
+            console.error('Error loading calculated PIDs from config:', error);
+        }
+    }
+
     loadConfiguration(config, filePath, isExample = false) {
         this.currentConfig = config;
         this.currentFilePath = isExample ? null : filePath;
         
-        const updateUI = () => {
+        const updateUI = async () => {
             this.markChangesSaved(); // Mark as saved since we just loaded from file
             this.updateFormFromConfig();
             this.renderDashboard();
+            
+            // Load calculated PIDs from configuration if present
+            await this.loadCalculatedPidsFromConfig();
+            
+            this.renderCalculatedPidsSection();
             this.updateCurrentFile(); // Update the file name display
             this.refreshLiveDataDropdowns(); // Refresh Live Data dropdowns when config changes
             
@@ -1494,6 +1674,9 @@ class GaugeForgeConfig {
     const redPinEl = document.getElementById('rgb-red-pin');
     const greenPinEl = document.getElementById('rgb-green-pin');
     const bluePinEl = document.getElementById('rgb-blue-pin');
+
+    // Include calculated PIDs in configuration
+    this.includeCalculatedPidsInConfig();
     if (redPinEl) illum.rgbPins.red = parseInt(redPinEl.value) || redPinEl.value;
     if (greenPinEl) illum.rgbPins.green = parseInt(greenPinEl.value) || greenPinEl.value;
     if (bluePinEl) illum.rgbPins.blue = parseInt(bluePinEl.value) || bluePinEl.value;
