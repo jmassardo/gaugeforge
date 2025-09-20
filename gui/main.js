@@ -1,1649 +1,1677 @@
-const { app, BrowserWindow, Menu, dialog, ipcMain } = require('electron');
+const { app, ipcMain } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const yaml = require('js-yaml');
-const os = require('os');
-const { exec } = require('child_process');
-const { SerialPort } = require('serialport');
 
-let mainWindow;
-
-// Settings management
-const settingsPath = path.join(os.homedir(), '.gaugeforge-settings.json');
-
-function loadSettings() {
-  try {
-    if (fs.existsSync(settingsPath)) {
-      return JSON.parse(fs.readFileSync(settingsPath, 'utf8'));
-    }
-  } catch (error) {
-    console.warn('Failed to load settings:', error.message);
-  }
-  return { lastConfigPath: null };
-}
-
-function saveSettings(settings) {
-  try {
-    fs.writeFileSync(settingsPath, JSON.stringify(settings, null, 2), 'utf8');
-  } catch (error) {
-    console.warn('Failed to save settings:', error.message);
-  }
-}
-
-function createWindow() {
-  const iconPath = path.join(__dirname, 'assets', 'icon.png');
-  console.log('Using icon path:', iconPath);
-  console.log('Icon file exists:', fs.existsSync(iconPath));
-  
-  mainWindow = new BrowserWindow({
-    width: 1200,
-    height: 800,
-    minWidth: 800,
-    minHeight: 600,
-    title: 'GaugeForge Configuration',
-    webPreferences: {
-      nodeIntegration: true,
-      contextIsolation: false
-    },
-    icon: iconPath,
-    show: false
-  });
-
-  mainWindow.loadFile('renderer/index.html');
-
-  // Show window when ready
-  mainWindow.once('ready-to-show', () => {
-    mainWindow.show();
-    
-    // Try to set the dock icon on macOS
-    if (process.platform === 'darwin') {
-      const iconPath = path.join(__dirname, 'assets', 'icon.png');
-      try {
-        app.dock.setIcon(iconPath);
-        console.log('Dock icon set to:', iconPath);
-      } catch (error) {
-        console.warn('Failed to set dock icon:', error.message);
-      }
-    }
-    
-    // Load last configuration or default after a short delay to ensure renderer is ready
-    setTimeout(() => {
-      loadLastConfigOrDefault();
-    }, 500);
-  });
-
-  mainWindow.on('closed', () => {
-    mainWindow = null;
-  });
-
-  // Set up menu
-  createMenu();
-}
-
-function createMenu() {
-  const template = [
-    {
-      label: 'File',
-      submenu: [
-        {
-          label: 'Open Configuration',
-          accelerator: 'CmdOrCtrl+O',
-          click: () => openConfiguration()
-        },
-        {
-          label: 'Save Configuration',
-          accelerator: 'CmdOrCtrl+S',
-          click: () => saveConfiguration()
-        },
-        {
-          label: 'Save As...',
-          accelerator: 'CmdOrCtrl+Shift+S',
-          click: () => saveConfigurationAs()
-        },
-        { type: 'separator' },
-        {
-          label: 'Load Example',
-          submenu: [
-            {
-              label: 'Default Configuration',
-              click: () => loadExample('examples/config-default.yaml')
-            },
-            {
-              label: 'Alternative Configuration',
-              click: () => loadExample('examples/config-alternative.yaml')
-            }
-          ]
-        },
-        { type: 'separator' },
-        {
-          label: 'Exit',
-          accelerator: process.platform === 'darwin' ? 'Cmd+Q' : 'Ctrl+Q',
-          click: () => app.quit()
-        }
-      ]
-    },
-    {
-      label: 'Edit',
-      submenu: [
-        { role: 'undo' },
-        { role: 'redo' },
-        { type: 'separator' },
-        { role: 'cut' },
-        { role: 'copy' },
-        { role: 'paste' }
-      ]
-    },
-    {
-      label: 'View',
-      submenu: [
-        { role: 'reload' },
-        { role: 'forceReload' },
-        { role: 'toggleDevTools' },
-        { type: 'separator' },
-        { role: 'resetZoom' },
-        { role: 'zoomIn' },
-        { role: 'zoomOut' },
-        { type: 'separator' },
-        { role: 'togglefullscreen' }
-      ]
-    },
-    {
-      label: 'Tools',
-      submenu: [
-        {
-          label: 'Formula Builder',
-          accelerator: 'CmdOrCtrl+F',
-          click: () => openFormulaBuilder()
-        },
-        {
-          label: 'Live Data Monitor',
-          accelerator: 'CmdOrCtrl+L',
-          click: () => openLiveDataMonitor()
-        },
-        { type: 'separator' },
-        {
-          label: 'Calculate PIDs',
-          submenu: [
-            {
-              label: 'View All Calculated PIDs',
-              click: () => showCalculatedPIDs()
-            },
-            {
-              label: 'Reset Calculated PIDs',
-              click: () => resetCalculatedPIDs()
-            }
-          ]
-        }
-      ]
-    },
-    {
-      label: 'Help',
-      submenu: [
-        {
-          label: 'About',
-          click: () => showAbout()
-        },
-        {
-          label: 'Hardware Guide',
-          click: () => showHardwareGuide()
-        }
-      ]
-    }
-  ];
-
-  const menu = Menu.buildFromTemplate(template);
-  Menu.setApplicationMenu(menu);
-}
-
-// =============================================
-// FORMULA BUILDER & LIVE DATA WINDOWS
-// =============================================
-
-let formulaBuilderWindow = null;
-let liveDataWindow = null;
-
-function openFormulaBuilder() {
-  if (formulaBuilderWindow) {
-    formulaBuilderWindow.focus();
-    return;
-  }
-
-  formulaBuilderWindow = new BrowserWindow({
-    width: 1400,
-    height: 900,
-    minWidth: 1200,
-    minHeight: 700,
-    title: 'GaugeForge Formula Builder',
-    webPreferences: {
-      nodeIntegration: true,
-      contextIsolation: false
-    },
-    parent: mainWindow,
-    modal: false
-  });
-
-  formulaBuilderWindow.loadFile('renderer/formula-builder.html');
-
-  formulaBuilderWindow.on('closed', () => {
-    formulaBuilderWindow = null;
-  });
-}
-
-function openLiveDataMonitor() {
-  if (liveDataWindow) {
-    liveDataWindow.focus();
-    return;
-  }
-
-  liveDataWindow = new BrowserWindow({
-    width: 1200,
-    height: 800,
-    minWidth: 800,
-    minHeight: 600,
-    title: 'GaugeForge Live Data Monitor',
-    webPreferences: {
-      nodeIntegration: true,
-      contextIsolation: false
-    },
-    parent: mainWindow,
-    modal: false
-  });
-
-  liveDataWindow.loadFile('renderer/live-data.html');
-
-  liveDataWindow.on('closed', () => {
-    liveDataWindow = null;
-  });
-}
-
-async function showCalculatedPIDs() {
-  try {
-    const manager = initializeCalculatedPIDManager();
-    const pids = manager.getAllPIDs();
-    const stats = manager.getStatistics();
-    
-    const message = `Calculated PIDs (${pids.length} total):\n\n` +
-      pids.map(pid => `• ${pid.name} (${pid.id}) - ${pid.unit}`).join('\n') +
-      `\n\nStatistics:\n` +
-      `Total Evaluations: ${stats.totalEvaluations}\n` +
-      `Success Rate: ${stats.successRate.toFixed(1)}%`;
-    
-    dialog.showMessageBox(mainWindow, {
-      type: 'info',
-      title: 'Calculated PIDs',
-      message: 'Current Calculated PIDs',
-      detail: message,
-      buttons: ['OK', 'Open Formula Builder'],
-      defaultId: 0
-    }).then(result => {
-      if (result.response === 1) {
-        openFormulaBuilder();
-      }
-    });
-    
-  } catch (error) {
-    dialog.showErrorBox('Error', `Failed to get calculated PIDs: ${error.message}`);
-  }
-}
-
-async function resetCalculatedPIDs() {
-  const result = await dialog.showMessageBox(mainWindow, {
-    type: 'warning',
-    title: 'Reset Calculated PIDs',
-    message: 'This will reset all calculated PID statistics and clear the cache.',
-    detail: 'Custom calculated PIDs will not be deleted, only their evaluation statistics will be reset.',
-    buttons: ['Cancel', 'Reset'],
-    defaultId: 0,
-    cancelId: 0
-  });
-
-  if (result.response === 1) {
-    try {
-      const manager = initializeCalculatedPIDManager();
-      manager.reset();
-      
-      dialog.showMessageBox(mainWindow, {
-        type: 'info',
-        title: 'Reset Complete',
-        message: 'Calculated PID statistics have been reset.',
-        buttons: ['OK']
-      });
-      
-    } catch (error) {
-      dialog.showErrorBox('Error', `Failed to reset calculated PIDs: ${error.message}`);
-    }
-  }
-}
-
-async function openConfiguration() {
-  const result = await dialog.showOpenDialog(mainWindow, {
-    title: 'Open Configuration File',
-    defaultPath: path.join(__dirname, '..', 'config.yaml'),
-    filters: [
-      { name: 'YAML Files', extensions: ['yaml', 'yml'] },
-      { name: 'All Files', extensions: ['*'] }
-    ],
-    properties: ['openFile']
-  });
-
-  if (!result.canceled && result.filePaths.length > 0) {
-    try {
-      const configPath = result.filePaths[0];
-      const configData = fs.readFileSync(configPath, 'utf8');
-      const config = yaml.load(configData);
-      
-      // Save as last opened file
-      const settings = loadSettings();
-      settings.lastConfigPath = configPath;
-      saveSettings(settings);
-      
-      mainWindow.webContents.send('load-configuration', {
-        config,
-        filePath: configPath
-      });
-      
-      console.log(`Configuration loaded and saved as last opened: ${configPath}`);
-    } catch (error) {
-      dialog.showErrorBox('Error', `Failed to load configuration: ${error.message}`);
-    }
-  }
-}
-
-async function saveConfiguration() {
-  // Request current configuration from renderer
-  mainWindow.webContents.send('request-save');
-}
-
-async function saveConfigurationAs() {
-  // Request save-as from renderer  
-  mainWindow.webContents.send('request-save-as');
-}
-
-function loadExample(examplePath) {
-  try {
-    const fullPath = path.join(__dirname, examplePath);
-    console.log(`Loading example from: ${fullPath}`);
-    
-    const configData = fs.readFileSync(fullPath, 'utf8');
-    const config = yaml.load(configData);
-    
-    mainWindow.webContents.send('load-configuration', {
-      config,
-      filePath: null, // No file path for examples
-      isExample: true
-    });
-    
-    console.log(`Successfully loaded example: ${examplePath}`);
-  } catch (error) {
-    console.error(`Failed to load example ${examplePath}:`, error);
-    dialog.showErrorBox('Error', `Failed to load example: ${error.message}`);
-  }
-}
-
-function loadLastConfigOrDefault() {
-  const settings = loadSettings();
-  
-  // Try to load last opened configuration
-  if (settings.lastConfigPath && fs.existsSync(settings.lastConfigPath)) {
-    try {
-      console.log(`Loading last configuration: ${settings.lastConfigPath}`);
-      const configData = fs.readFileSync(settings.lastConfigPath, 'utf8');
-      const config = yaml.load(configData);
-      
-      mainWindow.webContents.send('load-configuration', {
-        config,
-        filePath: settings.lastConfigPath,
-        isExample: false
-      });
-      
-      console.log('Successfully loaded last configuration');
-      return;
-    } catch (error) {
-      console.warn(`Failed to load last configuration: ${error.message}`);
-    }
-  }
-  
-  // Fallback to default example
-  console.log('Loading default configuration');
-  loadExample('examples/config-default.yaml');
-}
-
-function showAbout() {
-  dialog.showMessageBox(mainWindow, {
-    type: 'info',
-    title: 'About GaugeForge Config',
-    message: 'GaugeForge Configuration Tool',
-    detail: 'Cross-platform GUI for configuring GaugeForge pin-to-PID associations.\n\nVersion 1.0.0\n\nFor hardware setup and documentation, see the Help menu.'
-  });
-}
-
-function showHardwareGuide() {
-  dialog.showMessageBox(mainWindow, {
-    type: 'info', 
-    title: 'Hardware Guide',
-    message: 'Hardware Setup Information',
-    detail: 'See HARDWARE.md in the project directory for detailed wiring diagrams and setup instructions.\n\nKey components:\n• Arduino Nano\n• ELM327 OBD-II interface\n• A4988 stepper motor drivers\n• Stepper motors (200 steps/rev)'
-  });
-}
-
-// IPC handlers
-ipcMain.handle('save-config', async (event, { config, filePath }) => {
-  let targetPath = filePath;
-  
-  console.log('💾 save-config handler called with:', {
-    targetPath,
-    configKeys: Object.keys(config || {}),
-    gaugeKeys: Object.keys(config?.gauges || {})
-  });
-  
-  if (!targetPath) {
-    const result = await dialog.showSaveDialog(mainWindow, {
-      title: 'Save Configuration',
-      defaultPath: path.join(__dirname, '..', 'config.yaml'),
-      filters: [
-        { name: 'YAML Files', extensions: ['yaml', 'yml'] },
-        { name: 'All Files', extensions: ['*'] }
-      ]
-    });
-    
-    if (result.canceled) return { success: false };
-    targetPath = result.filePath;
-  }
-  
-  try {
-    console.log('💾 About to dump YAML for config:', JSON.stringify(config, null, 2));
-    
-    const yamlData = yaml.dump(config, { 
-      lineWidth: -1, 
-      noRefs: true,
-      sortKeys: false,
-      quotingType: '"',
-      forceQuotes: false
-    });
-    
-    console.log('💾 Generated YAML data:', yamlData);
-    console.log('💾 Writing to file:', targetPath);
-    
-    fs.writeFileSync(targetPath, yamlData, 'utf8');
-    
-    console.log('💾 File written successfully, verifying...');
-    const verifyData = fs.readFileSync(targetPath, 'utf8');
-    console.log('💾 Verification - file contains:', verifyData.substring(0, 200) + '...');
-    
-    // Save as last opened file
-    const settings = loadSettings();
-    settings.lastConfigPath = targetPath;
-    saveSettings(settings);
-    
-    console.log(`Configuration saved and set as last opened: ${targetPath}`);
-    return { success: true, filePath: targetPath };
-  } catch (error) {
-    console.error('💾 Error in save-config:', error);
-    return { success: false, error: error.message };
-  }
-});
-
-ipcMain.handle('validate-config', async (event, config) => {
-  try {
-    const errors = [];
-    const warnings = [];
-    
-    // Basic validation
-    if (!config.version) errors.push('Missing version field');
-    if (!config.gauges) errors.push('Missing gauges configuration');
-    if (!config.obd) errors.push('Missing OBD configuration');
-    if (!config.stepper) errors.push('Missing stepper configuration');
-    
-    // Gauge validation
-    if (config.gauges) {
-      const usedPins = new Set();
-      
-      for (const [gaugeName, gaugeConfig] of Object.entries(config.gauges)) {
-        if (!gaugeConfig.pins) {
-          errors.push(`Gauge ${gaugeName}: Missing pins configuration`);
-          continue;
-        }
-        
-        if (!gaugeConfig.pins.a1) {
-          errors.push(`Gauge ${gaugeName}: Missing A1 pin`);
-        } else {
-          const a1Pin = gaugeConfig.pins.a1;
-          if (usedPins.has(a1Pin)) {
-            errors.push(`Pin conflict: A1 pin ${a1Pin} used multiple times`);
-          } else {
-            usedPins.add(a1Pin);
-          }
-        }
-        
-        if (!gaugeConfig.pins.a2) {
-          errors.push(`Gauge ${gaugeName}: Missing A2 pin`);
-        } else {
-          const a2Pin = gaugeConfig.pins.a2;
-          if (usedPins.has(a2Pin)) {
-            errors.push(`Pin conflict: A2 pin ${a2Pin} used multiple times`);
-          } else {
-            usedPins.add(a2Pin);
-          }
-        }
-        
-        if (!gaugeConfig.pins.b1) {
-          errors.push(`Gauge ${gaugeName}: Missing B1 pin`);
-        } else {
-          const b1Pin = gaugeConfig.pins.b1;
-          if (usedPins.has(b1Pin)) {
-            errors.push(`Pin conflict: B1 pin ${b1Pin} used multiple times`);
-          } else {
-            usedPins.add(b1Pin);
-          }
-        }
-        
-        if (!gaugeConfig.pins.b2) {
-          errors.push(`Gauge ${gaugeName}: Missing B2 pin`);
-        } else {
-          const b2Pin = gaugeConfig.pins.b2;
-          if (usedPins.has(b2Pin)) {
-            errors.push(`Pin conflict: B2 pin ${b2Pin} used multiple times`);
-          } else {
-            usedPins.add(b2Pin);
-          }
-        }
-        
-        if (!gaugeConfig.pid) {
-          warnings.push(`Gauge ${gaugeName}: No PID assigned`);
-        }
-        
-        if (gaugeConfig.minValue >= gaugeConfig.maxValue) {
-          errors.push(`Gauge ${gaugeName}: minValue must be less than maxValue`);
-        }
-      }
-    }
-    
-    return { valid: errors.length === 0, errors, warnings };
-  } catch (error) {
-    return { valid: false, errors: [error.message], warnings: [] };
-  }
-});
-
-// Handle PID database loading
-ipcMain.handle('load-pids', async (event) => {
-  const pidPath = path.resolve(__dirname, '..', 'pids.yaml');
-  
-  try {
-    if (!fs.existsSync(pidPath)) {
-      return { success: false, error: 'pids.yaml file not found' };
-    }
-    
-    const yamlContent = fs.readFileSync(pidPath, 'utf8');
-    const data = yaml.load(yamlContent);
-    return { success: true, data };
-  } catch (error) {
-    console.error('Error loading PIDs:', error);
-    return { success: false, error: error.message };
-  }
-});
-
-// Handle PID database import
-ipcMain.handle('import-pids', async (event) => {
-  const result = await dialog.showOpenDialog(mainWindow, {
-    title: 'Import PID Database',
-    filters: [
-      { name: 'YAML Files', extensions: ['yaml', 'yml'] },
-      { name: 'All Files', extensions: ['*'] }
-    ],
-    properties: ['openFile']
-  });
-
-  if (result.canceled) {
-    return { success: false, cancelled: true };
-  }
-
-  try {
-    const filePath = result.filePaths[0];
-    const yamlContent = fs.readFileSync(filePath, 'utf8');
-    const data = yaml.load(yamlContent);
-    
-    // Validate that it's a PID database
-    if (!data.pids || typeof data.pids !== 'object') {
-      return { success: false, error: 'Invalid PID database format' };
-    }
-
-    return { success: true, data };
-  } catch (error) {
-    console.error('Error importing PIDs:', error);
-    return { success: false, error: error.message };
-  }
-});
-
-// Handle PID database export
-ipcMain.handle('export-pids', async (event, pidData) => {
-  const result = await dialog.showSaveDialog(mainWindow, {
-    title: 'Export PID Database',
-    defaultPath: 'pids-export.yaml',
-    filters: [
-      { name: 'YAML Files', extensions: ['yaml', 'yml'] },
-      { name: 'All Files', extensions: ['*'] }
-    ]
-  });
-
-  if (result.canceled) {
-    return { success: false, cancelled: true };
-  }
-
-  try {
-    const yamlData = yaml.dump(pidData, { 
-      lineWidth: -1, 
-      noRefs: true,
-      sortKeys: false
-    });
-    
-    fs.writeFileSync(result.filePath, yamlData, 'utf8');
-    return { success: true, filePath: result.filePath };
-  } catch (error) {
-    console.error('Error exporting PIDs:', error);
-    return { success: false, error: error.message };
-  }
-});
-
-// Handle PID database saving
-ipcMain.handle('save-pids', async (event, { data, filePath }) => {
-  let targetPath = filePath;
-  
-  if (!path.isAbsolute(targetPath)) {
-    // Resolve relative paths from the project root
-    targetPath = path.resolve(__dirname, '..', targetPath);
-  }
-  
-  try {
-    const yamlData = yaml.dump(data, { 
-      lineWidth: -1, 
-      noRefs: true,
-      sortKeys: false
-    });
-    
-    fs.writeFileSync(targetPath, yamlData, 'utf8');
-    return { success: true, filePath: targetPath };
-  } catch (error) {
-    console.error('Error saving PIDs:', error);
-    return { success: false, error: error.message };
-  }
-});
-
-// Toolbar button handlers
-ipcMain.handle('open-configuration', async (event) => {
-  return await openConfiguration();
-});
-
-ipcMain.handle('load-example', async (event, examplePath) => {
-  return loadExample(examplePath);
-});
-
-ipcMain.handle('reload-current-config', async (event) => {
-  const settings = loadSettings();
-  if (settings.lastConfigPath && fs.existsSync(settings.lastConfigPath)) {
-    try {
-      const configData = fs.readFileSync(settings.lastConfigPath, 'utf8');
-      const config = yaml.load(configData);
-      
-      mainWindow.webContents.send('load-configuration', {
-        config,
-        filePath: settings.lastConfigPath,
-        isExample: false
-      });
-      
-      return { success: true };
-    } catch (error) {
-      return { success: false, error: error.message };
-    }
-  }
-  
-  // Fallback to default
-  loadExample('examples/config-default.yaml');
-  return { success: true };
-});
-
-// Generate Arduino code with custom pin assignments
-ipcMain.handle('generate-arduino-code', async (event, { config }) => {
-  try {
-    // Read the base Arduino template file
-    const templatePath = path.join(__dirname, '..', 'gaugeforge.ino');
-    const templateCode = fs.readFileSync(templatePath, 'utf8');
-    
-    // Generate custom Arduino code with pin assignments
-    const customCode = generateCustomArduinoCode(templateCode, config);
-    
-    // Show save dialog to let user choose where to save
-    const result = await dialog.showSaveDialog(mainWindow, {
-      title: 'Save Custom Arduino Code',
-      defaultPath: 'gaugeforge-custom.ino',
-      filters: [
-        { name: 'Arduino Sketch', extensions: ['ino'] },
-        { name: 'All Files', extensions: ['*'] }
-      ]
-    });
-
-    if (result.canceled) {
-      return { success: false, cancelled: true };
-    }
-
-    // Write the custom code to the selected file
-    fs.writeFileSync(result.filePath, customCode, 'utf8');
-    
-    return { 
-      success: true, 
-      filePath: result.filePath,
-      message: 'Custom Arduino code saved successfully'
-    };
-    
-  } catch (error) {
-    console.error('Error generating Arduino code:', error);
-    return { success: false, error: error.message };
-  }
-});
-
-function generateCustomArduinoCode(templateCode, config) {
-  let customCode = templateCode;
-  
-  // Add a header comment with generation info
-  const timestamp = new Date().toISOString();
-  const header = `/*
- * CUSTOM GENERATED GAUGEFORGE CODE
- * Generated from configuration at: ${timestamp}
- * 
- * This file was automatically generated from your GaugeForge configuration.
- * Pin assignments have been customized based on your gauge setup.
- * 
- * WARNING: Manual changes to this file may be overwritten if regenerated.
- */
-
-`;
-
-  customCode = header + customCode;
-  
-  // Generate pin assignments based on configuration
-  if (config.gauges) {
-    const gaugeEntries = Object.entries(config.gauges);
-    const enabledGauges = gaugeEntries
-      .filter(([id, gauge]) => gauge && gauge.enabled !== false)
-      .map(([id, gauge]) => ({ id, gauge }))
-      .sort((a, b) => {
-        const pa = parseInt(a.gauge.position || 0) || 0;
-        const pb = parseInt(b.gauge.position || 0) || 0;
-        if (pa !== pb) return pa - pb;
-        return a.id.localeCompare(b.id);
-      });
-    const enabledGaugeTuples = enabledGauges.map(item => [item.id, item.gauge]);
-
-    const gaugeInitCode = generateGaugeInitialization(enabledGaugeTuples);
-    const functionRegex = /void initializeDefaultGauges\(\) \{[\s\S]*?\n\}/;
-    customCode = customCode.replace(functionRegex, gaugeInitCode);
-
-    const activeGaugesRegex = /uint8_t activeGauges = \d+;/;
-    customCode = customCode.replace(activeGaugesRegex, `uint8_t activeGauges = ${enabledGaugeTuples.length};`);
-
-    const configLoadCode = generateConfigurationLoader(enabledGaugeTuples, config);
-    const configFunctionRegex = /void loadConfigurationFromYAML\(\) \{[\s\S]*?\n\}/;
-    customCode = customCode.replace(configFunctionRegex, configLoadCode);
-
-    // PID section regeneration
-    customCode = regeneratePidConfigSection(customCode, enabledGaugeTuples, config);
-  }
-  
-  // Update OBD pin assignments if specified
-  if (config.obd) {
-    if (config.obd.rxPin) {
-      customCode = customCode.replace(/#define OBD_RX_PIN \d+/, `#define OBD_RX_PIN ${config.obd.rxPin}`);
-    }
-    if (config.obd.txPin) {
-      customCode = customCode.replace(/#define OBD_TX_PIN \d+/, `#define OBD_TX_PIN ${config.obd.txPin}`);
-    }
-  }
-  
-  // Update RGB pin assignments if specified
-  if (config.rgb || config.illumination) {
-    const illumination = config.rgb || config.illumination;
-    if (illumination.illuminatorPin) {
-      customCode = customCode.replace(/#define ILLUMINATOR_PIN A\d+/, `#define ILLUMINATOR_PIN ${illumination.illuminatorPin}`);
-    }
-    if (illumination.rgbPins || illumination.pins) {
-      const pins = illumination.rgbPins || illumination.pins;
-      if (pins.red || illumination.redPin) {
-        customCode = customCode.replace(/#define RGB_RED_PIN \d+/, `#define RGB_RED_PIN ${pins.red || illumination.redPin}`);
-      }
-      if (pins.green || illumination.greenPin) {
-        customCode = customCode.replace(/#define RGB_GREEN_PIN \d+/, `#define RGB_GREEN_PIN ${pins.green || illumination.greenPin}`);
-      }
-      if (pins.blue || illumination.bluePin) {
-        customCode = customCode.replace(/#define RGB_BLUE_PIN \d+/, `#define RGB_BLUE_PIN ${pins.blue || illumination.bluePin}`);
-      }
-    }
-  }
-  // Stepper constants
-  if (config.stepper) {
-    if (!isNaN(parseInt(config.stepper.stepsPerRevolution))) {
-      customCode = customCode.replace(/#define X27_STEPS_PER_REVOLUTION \d+/, `#define X27_STEPS_PER_REVOLUTION ${parseInt(config.stepper.stepsPerRevolution)}`);
-    }
-    if (!isNaN(parseInt(config.stepper.maxAngle))) {
-      customCode = customCode.replace(/#define X27_MAX_ANGLE \d+/, `#define X27_MAX_ANGLE ${parseInt(config.stepper.maxAngle)}`);
-    }
-  }
-
-  // Illumination default color update
-  const illum = config.illumination || config.rgb;
-  if (illum && illum.defaultColor) {
-    const r = parseInt(illum.defaultColor.red || 255);
-    const g = parseInt(illum.defaultColor.green || 255);
-    const b = parseInt(illum.defaultColor.blue || 255);
-    customCode = customCode.replace(/\/\/ BEGIN AUTO-ILLUMINATION-DEFAULT[\s\S]*?\/\/ END AUTO-ILLUMINATION-DEFAULT/, `// BEGIN AUTO-ILLUMINATION-DEFAULT\nIlluminationConfig illumination = {${r}, ${g}, ${b}, 0, ${illum.enabled !== false ? 'true' : 'false'}}; // {R,G,B,Brightness,Enabled}\n// END AUTO-ILLUMINATION-DEFAULT`);
-  }
-  
-  return customCode;
-}
-
-function normalizePidCode(pid) {
-  if (!pid) return '';
-  let p = String(pid).trim().toUpperCase();
-  if (/^[0-9A-F]{3}$/.test(p)) p = '0' + p;
-  if (/^[0-9A-F]{4}$/.test(p) && !p.startsWith('01')) {
-    if (p[0] === '0') p = '01' + p.slice(2);
-  }
-  return p;
-}
-
-function regeneratePidConfigSection(customCode, enabledGaugeTuples, config) {
-  const twoByte = new Set(['010C', '0110']);
-  const lines = [];
-  enabledGaugeTuples.forEach(([id, g], idx) => {
-    const pid = normalizePidCode(g.pid);
-    if (!pid) return;
-    const name = (g.name || id).replace(/"/g, '\\"');
-    const minV = isFinite(g.minValue) ? Number(g.minValue) : 0;
-    const maxV = isFinite(g.maxValue) ? Number(g.maxValue) : (pid === '010C' ? 8000 : 100);
-    const resp = twoByte.has(pid) ? 2 : 1;
-    lines.push(`  {"${pid}", "${name}", ${minV}, ${maxV}, ${resp}, ${idx}}`);
-  });
-  if (!lines.length) return customCode;
-  const block = `// BEGIN AUTO-PID-CONFIG\nPIDConfig pidConfigs[] = {\n${lines.join(',\n')}\n};\nconst int NUM_PIDS = sizeof(pidConfigs) / sizeof(pidConfigs[0]);\n// END AUTO-PID-CONFIG`;
-  return customCode.replace(/\/\/ BEGIN AUTO-PID-CONFIG[\s\S]*?\/\/ END AUTO-PID-CONFIG/, block);
-}
-
-function generateGaugeInitialization(enabledGauges) {
-  let code = `void initializeDefaultGauges() {\n  // Custom pin assignments generated from configuration\n`;
-  
-  enabledGauges.forEach(([gaugeId, gauge], index) => {
-    const pins = getGaugePins(gauge);
-    const gaugeName = gauge.name || gaugeId;
-    
-    code += `  // Gauge ${index}: ${gaugeName}\n`;
-    code += `  gauges[${index}] = {${pins.a1}, ${pins.a2}, ${pins.b1}, ${pins.b2}, 0, 0, 0, 0, false, 2000, true};\n`;
-  });
-  
-  // Initialize remaining gauges as disabled
-  code += `  \n  // Initialize remaining gauges as disabled\n`;
-  code += `  for (uint8_t i = ${enabledGauges.length}; i < MAX_GAUGES; i++) {\n`;
-  code += `    gauges[i].enabled = false;\n`;
-  code += `  }\n`;
-  code += `  \n  activeGauges = ${enabledGauges.length};\n`;
-  code += `}`;
-  
-  return code;
-}
-
-function generateConfigurationLoader(enabledGauges, config) {
-  let code = `void loadConfigurationFromYAML() {\n`;
-  code += `  Serial.println("=== Loading Custom Configuration ===");\n`;
-  code += `  Serial.println("Applying custom pin assignments...");\n  \n`;
-  code += `  activeGauges = ${enabledGauges.length};\n  \n`;
-  
-  enabledGauges.forEach(([gaugeId, gauge], index) => {
-    const pins = getGaugePins(gauge);
-    const gaugeName = gauge.name || gaugeId;
-    
-    code += `  // ${gaugeName} (gauge ${index})\n`;
-    code += `  gauges[${index}] = {${pins.a1}, ${pins.a2}, ${pins.b1}, ${pins.b2}, 0, 0, 0, 0, false, 2000, true};\n`;
-  });
-  
-  code += `  \n  // Disable remaining gauges\n`;
-  code += `  for (uint8_t i = ${enabledGauges.length}; i < MAX_GAUGES; i++) {\n`;
-  code += `    gauges[i].enabled = false;\n`;
-  code += `  }\n  \n`;
-  
-  code += `  Serial.print("Active Gauges: "); Serial.println(activeGauges);\n`;
-  code += `  Serial.println("Custom Gauge Pin Assignments:");\n`;
-  
-  enabledGauges.forEach(([gaugeId, gauge], index) => {
-    const pins = getGaugePins(gauge);
-    const gaugeName = gauge.name || gaugeId;
-    code += `  Serial.println("  ${gaugeName}: ${pins.a1},${pins.a2},${pins.b1},${pins.b2}");\n`;
-  });
-  
-  code += `  Serial.println("Custom configuration loaded successfully!");\n`;
-  code += `}`;
-  
-  return code;
-}
-
-function getGaugePins(gauge) {
-  // Handle different gauge configuration formats
-  let pins = { a1: 0, a2: 0, b1: 0, b2: 0 };
-  
-  if (gauge.pins) {
-    // Direct pin configuration
-    pins.a1 = gauge.pins.a1 || 0;
-    pins.a2 = gauge.pins.a2 || 0;
-    pins.b1 = gauge.pins.b1 || 0;
-    pins.b2 = gauge.pins.b2 || 0;
-  } else if (gauge.layout && gauge.gauges) {
-    // Cluster format - use first gauge's pins as default
-    const firstGauge = Object.values(gauge.gauges)[0];
-    if (firstGauge && firstGauge.pins) {
-      pins.a1 = firstGauge.pins.a1 || 0;
-      pins.a2 = firstGauge.pins.a2 || 0;
-      pins.b1 = firstGauge.pins.b1 || 0;
-      pins.b2 = firstGauge.pins.b2 || 0;
-    }
-  } else if (gauge.gauge1 && gauge.gauge1.pins) {
-    // Legacy format
-    pins.a1 = gauge.gauge1.pins.a1 || 0;
-    pins.a2 = gauge.gauge1.pins.a2 || 0;
-    pins.b1 = gauge.gauge1.pins.b1 || 0;
-    pins.b2 = gauge.gauge1.pins.b2 || 0;
-  }
-  
-  return pins;
-}
-
-// Arduino port detection
-ipcMain.handle('get-arduino-ports', async (event) => {
-  try {
-    const ports = await SerialPort.list();
-    const arduinoPorts = ports.filter(port => {
-      // Filter for likely Arduino devices
-      const manufacturer = (port.manufacturer || '').toLowerCase();
-      const vendorId = (port.vendorId || '').toLowerCase();
-      
-      return manufacturer.includes('arduino') || 
-             manufacturer.includes('ftdi') ||
-             manufacturer.includes('silicon labs') ||
-             vendorId.includes('2341') || // Arduino VID
-             vendorId.includes('1a86'); // CH340 chips
-    });
-    
-    return {
-      success: true,
-      ports: arduinoPorts.map(port => ({
-        path: port.path,
-        manufacturer: port.manufacturer || 'Unknown',
-        vendorId: port.vendorId,
-        productId: port.productId
-      }))
-    };
-  } catch (error) {
-    console.error('Error listing serial ports:', error);
-    return { success: false, error: error.message, ports: [] };
-  }
-});
-
-// Arduino controller update
-ipcMain.handle('update-arduino-controller', async (event, { config, port, board, baudRate }) => {
-  try {
-    // Generate custom Arduino code
-    const templatePath = path.join(__dirname, '..', 'gaugeforge.ino');
-    const templateCode = fs.readFileSync(templatePath, 'utf8');
-    const customCode = generateCustomArduinoCode(templateCode, config);
-    
-    // Create temporary sketch file
-    const tempDir = path.join(os.tmpdir(), 'gaugeforge-upload');
-    if (!fs.existsSync(tempDir)) {
-      fs.mkdirSync(tempDir, { recursive: true });
-    }
-    
-    const sketchPath = path.join(tempDir, 'gaugeforge_custom.ino');
-    fs.writeFileSync(sketchPath, customCode, 'utf8');
-    
-    // Compile and upload using Arduino CLI
-    return await compileAndUploadArduino(sketchPath, port, board, baudRate);
-    
-  } catch (error) {
-    console.error('Error updating Arduino controller:', error);
-    return { success: false, error: error.message };
-  }
-});
-
-async function compileAndUploadArduino(sketchPath, port, board, baudRate) {
-  return new Promise((resolve) => {
-    // Check if Arduino CLI is available
-    exec('arduino-cli version', (error) => {
-      if (error) {
-        resolve({ 
-          success: false, 
-          error: 'Arduino CLI not found. Please install Arduino CLI or use the manual download option.' 
-        });
-        return;
-      }
-      
-      // Compile and upload
-      const uploadCommand = `arduino-cli compile --upload -p ${port} -b ${board} "${sketchPath}"`;
-      
-      exec(uploadCommand, { timeout: 60000 }, (error, stdout, stderr) => {
-        if (error) {
-          console.error('Arduino upload error:', error);
-          console.error('Arduino stderr:', stderr);
-          resolve({ 
-            success: false, 
-            error: `Upload failed: ${error.message}\n${stderr}` 
-          });
-        } else {
-          console.log('Arduino upload success:', stdout);
-          resolve({ 
-            success: true, 
-            message: 'Arduino updated successfully',
-            output: stdout 
-          });
-        }
-      });
-    });
-  });
-}
-
-// =============================================
-// LIVE DATA & TESTING IPC HANDLERS
-// =============================================
-
+// Import our modular components
+const SettingsManager = require('./modules/settings-manager');
+const WindowManager = require('./modules/window-manager');
+const MenuManager = require('./modules/menu-manager');
+const ConfigManager = require('./modules/config-manager');
+
+// Enhanced managers
+const { PlatformManager } = require('./platform-manager');
 const EnhancedOBDManager = require('./enhanced-obd-manager');
 const CalculatedPIDManager = require('./calculated-pid-manager');
+const { AdvancedAlertSystem } = require('./modules/advanced-alert-system');
+const { AlertDashboard } = require('./modules/alert-dashboard');
 
-let obdManager = null;
-let calculatedPIDManager = null;
+// Gauge Simulation Engine components
+const GaugeSimulationEngine = require('./modules/gauge-simulation-engine');
+const GaugeSimulationDashboard = require('./modules/gauge-simulation-dashboard');
 
-// Initialize OBD Manager
-function initializeOBDManager() {
-  if (!obdManager) {
-    obdManager = new EnhancedOBDManager();
-    
-    // Set up event listeners
-    obdManager.on('connected', (details) => {
-      console.log('Enhanced OBD connected:', details);
-      // Notify renderer process if needed
-    });
-    
-    obdManager.on('disconnected', (details) => {
-      console.log('Enhanced OBD disconnected:', details);
-    });
-    
-    obdManager.on('connectionError', (details) => {
-      console.error('Enhanced OBD connection error:', details);
-    });
-    
-    obdManager.on('adapterDetected', (details) => {
-      console.log('Adapter detected:', details);
-    });
-    
-    obdManager.on('protocolDetected', (details) => {
-      console.log('Protocol detected:', details);
-    });
-    
-    obdManager.on('qualityChanged', (details) => {
-      console.log('Connection quality changed:', details);
-    });
-    
-    obdManager.on('recoveryStarted', (details) => {
-      console.log('Recovery started:', details);
-    });
-    
-    obdManager.on('recoverySuccess', (details) => {
-      console.log('Recovery successful:', details);
-    });
-    
-    obdManager.on('recoveryFailed', (details) => {
-      console.error('Recovery failed:', details);
-    });
-  }
-  
-  return obdManager;
-}
+// Error handling system
+const { getGlobalErrorHandler, getGlobalLogger, ConfigurationError, PlatformError } = require('./error-handling');
 
-// Initialize Calculated PID Manager
-function initializeCalculatedPIDManager() {
-  if (!calculatedPIDManager) {
-    calculatedPIDManager = new CalculatedPIDManager();
-    
-    // Set up event listeners
-    calculatedPIDManager.on('pidAdded', (details) => {
-      console.log('Calculated PID added:', details);
-      // Notify renderer if a window exists
-      if (mainWindow) {
-        mainWindow.webContents.send('calculated-pid-added', details);
-      }
-    });
-    
-    calculatedPIDManager.on('pidRemoved', (details) => {
-      console.log('Calculated PID removed:', details);
-      if (mainWindow) {
-        mainWindow.webContents.send('calculated-pid-removed', details);
-      }
-    });
-    
-    calculatedPIDManager.on('pidUpdated', (details) => {
-      console.log('Calculated PID updated:', details);
-      if (mainWindow) {
-        mainWindow.webContents.send('calculated-pid-updated', details);
-      }
-    });
-    
-    calculatedPIDManager.on('evaluationError', (details) => {
-      console.warn('Calculated PID evaluation error:', details);
-    });
-    
-    calculatedPIDManager.on('evaluationCompleted', (results) => {
-      // Send calculated results to renderer for display
-      if (mainWindow) {
-        mainWindow.webContents.send('calculated-pid-results', results);
-      }
-    });
-  }
-  
-  return calculatedPIDManager;
-}
-
-// Serial port discovery
-ipcMain.handle('get-serial-ports', async () => {
-  try {
-    const ports = await SerialPort.list();
-    return ports.map(port => ({
-      path: port.path,
-      manufacturer: port.manufacturer,
-      productId: port.productId,
-      vendorId: port.vendorId
-    }));
-  } catch (error) {
-    console.error('Error listing serial ports:', error);
-    throw error;
-  }
-});
-
-// Enhanced OBD Connection Management
-ipcMain.handle('connect-obd', async (event, { portPath, baudRate }) => {
-  try {
-    const manager = initializeOBDManager();
-    
-    const result = await manager.connect(portPath, baudRate);
-    
-    return {
-      success: result.success,
-      adapterType: result.adapterType,
-      protocol: result.protocol,
-      details: result.connectionDetails
-    };
-    
-  } catch (error) {
-    console.error('Enhanced OBD connection error:', error);
-    return { success: false, error: error.message };
-  }
-});
-
-ipcMain.handle('disconnect-obd', async () => {
-  try {
-    if (obdManager) {
-      const result = await obdManager.disconnect();
-      return result;
-    }
-    return { success: true };
-  } catch (error) {
-    console.error('Enhanced OBD disconnection error:', error);
-    return { success: false, error: error.message };
-  }
-});
-
-ipcMain.handle('test-obd-connection', async () => {
-  try {
-    if (!obdManager) {
-      return { success: false, error: 'OBD manager not initialized' };
-    }
-    
-    return await obdManager.testConnection();
-    
-  } catch (error) {
-    console.error('Enhanced OBD test error:', error);
-    return { success: false, error: error.message };
-  }
-});
-
-// Enhanced PID Reading
-ipcMain.handle('read-pid', async (event, pidCode) => {
-  try {
-    if (!obdManager) {
-      return { success: false, error: 'OBD manager not initialized' };
-    }
-    
-    const result = await obdManager.readPID(pidCode);
-    
-    if (result.success) {
-      return {
-        success: true,
-        value: result.value,
-        units: getUnitsForPID(pidCode),
-        rawResponse: result.rawResponse
-      };
-    } else {
-      return { success: false, error: result.error };
-    }
-    
-  } catch (error) {
-    console.error('Enhanced PID read error:', error);
-    return { success: false, error: error.message };
-  }
-});
-
-// =============================================
-// CALCULATED PID MANAGEMENT IPC HANDLERS  
-// =============================================
-
-// Open Formula Builder window
-ipcMain.on('open-formula-builder', () => {
-  openFormulaBuilder();
-});
-
-// Get all calculated PIDs
-ipcMain.handle('get-calculated-pids', async () => {
-  try {
-    const manager = initializeCalculatedPIDManager();
-    return { success: true, pids: manager.getAllPIDs() };
-  } catch (error) {
-    console.error('Error getting calculated PIDs:', error);
-    return { success: false, error: error.message };
-  }
-});
-
-// Add calculated PID
-ipcMain.handle('add-calculated-pid', async (event, pidDefinition) => {
-  try {
-    const manager = initializeCalculatedPIDManager();
-    const pidId = manager.addCalculatedPID(pidDefinition);
-    return { success: true, pidId };
-  } catch (error) {
-    console.error('Error adding calculated PID:', error);
-    return { success: false, error: error.message };
-  }
-});
-
-// Update calculated PID
-ipcMain.handle('update-calculated-pid', async (event, pidId, updates) => {
-  try {
-    const manager = initializeCalculatedPIDManager();
-    manager.updateCalculatedPID(pidId, updates);
-    return { success: true };
-  } catch (error) {
-    console.error('Error updating calculated PID:', error);
-    return { success: false, error: error.message };
-  }
-});
-
-// Remove calculated PID
-ipcMain.handle('remove-calculated-pid', async (event, pidId) => {
-  try {
-    const manager = initializeCalculatedPIDManager();
-    manager.removeCalculatedPID(pidId);
-    return { success: true };
-  } catch (error) {
-    console.error('Error removing calculated PID:', error);
-    return { success: false, error: error.message };
-  }
-});
-
-// Clear all calculated PIDs
-ipcMain.handle('clear-calculated-pids', async () => {
-  try {
-    const manager = initializeCalculatedPIDManager();
-    manager.clearAllCalculatedPIDs();
-    return { success: true };
-  } catch (error) {
-    console.error('Error clearing calculated PIDs:', error);
-    return { success: false, error: error.message };
-  }
-});
-
-// Get calculated PID info
-ipcMain.handle('get-calculated-pid-info', async (event, pidId) => {
-  try {
-    const manager = initializeCalculatedPIDManager();
-    const info = manager.getPIDInfo(pidId);
-    if (info) {
-      return { success: true, info };
-    } else {
-      return { success: false, error: 'Calculated PID not found' };
-    }
-  } catch (error) {
-    console.error('Error getting calculated PID info:', error);
-    return { success: false, error: error.message };
-  }
-});
-
-// Evaluate calculated PIDs with current OBD data
-ipcMain.handle('evaluate-calculated-pids', async (event, obdData) => {
-  try {
-    const manager = initializeCalculatedPIDManager();
-    const results = manager.evaluateAll(obdData || {});
-    return { success: true, results };
-  } catch (error) {
-    console.error('Error evaluating calculated PIDs:', error);
-    return { success: false, error: error.message };
-  }
-});
-
-// Get calculated PID statistics
-ipcMain.handle('get-calculated-pid-stats', async () => {
-  try {
-    const manager = initializeCalculatedPIDManager();
-    const stats = manager.getStatistics();
-    return { success: true, stats };
-  } catch (error) {
-    console.error('Error getting calculated PID stats:', error);
-    return { success: false, error: error.message };
-  }
-});
-
-// Validate formula
-ipcMain.handle('validate-formula', async (event, formula) => {
-  try {
-    const manager = initializeCalculatedPIDManager();
-    const validation = manager.formulaEngine.validate(formula);
-    return { success: true, validation };
-  } catch (error) {
-    console.error('Error validating formula:', error);
-    return { success: false, error: error.message };
-  }
-});
-
-// Test formula evaluation
-ipcMain.handle('test-formula', async (event, formula, variables) => {
-  try {
-    const manager = initializeCalculatedPIDManager();
-    const result = manager.formulaEngine.evaluate(formula, variables || {});
-    return { success: true, result };
-  } catch (error) {
-    console.error('Error testing formula:', error);
-    return { success: false, error: error.message };
-  }
-});
-
-// =============================================
-// END CALCULATED PID IPC HANDLERS
-// =============================================
-
-// Get OBD Status and Metrics
-ipcMain.handle('get-obd-status', async () => {
-  try {
-    return { success: true, status: await getOBDStatusInternal() };
-  } catch (error) {
-    console.error('Error getting OBD status:', error);
-    return { success: false, error: error.message };
-  }
-});
-
-// Mock function to get units for PID (in real implementation this would come from PID database)
-function getUnitsForPID(pidCode) {
-  const pidUnits = {
-    '05': '°C',
-    '0C': 'RPM',
-    '0D': 'km/h',
-    '0F': '°C',
-    '10': 'g/s',
-    '11': '%',
-    '23': 'kPa',
-    '2F': '%'
-  };
-  return pidUnits[pidCode] || '';
-}
-
-// =============================================
-// LIVE DATA MONITORING WITH CALCULATED PIDS
-// =============================================
-
-let liveDataInterval = null;
-let isMonitoring = false;
-
-// Start live data monitoring
-ipcMain.handle('start-live-monitoring', async (event, config) => {
-  try {
-    if (isMonitoring) {
-      return { success: false, error: 'Monitoring already active' };
-    }
-
-    const obdMgr = initializeOBDManager();
-    const calcPIDMgr = initializeCalculatedPIDManager();
-    
-    if (!obdMgr) {
-      return { success: false, error: 'OBD manager not available' };
-    }
-
-    // Get configuration
-    const updateInterval = config.updateInterval || 1000; // Default 1 second
-    const monitoredPIDs = config.pids || ['05', '0C', '0D', '0F', '10', '11']; // Default PIDs
-    
-    isMonitoring = true;
-    
-    // Start monitoring loop
-    liveDataInterval = setInterval(async () => {
-      try {
-        // Collect OBD data
-        const obdData = {};
+/**
+ * Main Application Class - Coordinates all modules
+ */
+class GaugeForgeApp {
+    constructor() {
+        this.settingsManager = new SettingsManager();
+        this.windowManager = new WindowManager();
+        this.configManager = new ConfigManager(this.windowManager, this.settingsManager);
+        this.menuManager = new MenuManager(this.windowManager, this.configManager, this.settingsManager);
         
-        for (const pidCode of monitoredPIDs) {
-          try {
-            const result = await obdMgr.readPID(pidCode);
-            if (result.success) {
-              obdData[pidCode] = result.value;
+        // Error handling system
+        this.errorHandler = getGlobalErrorHandler();
+        this.logger = getGlobalLogger();
+        
+        // Platform management
+        this.platformManager = new PlatformManager();
+        
+        // OBD and PID managers (to be refactored later)
+        this.obdManager = null;
+        this.calculatedPIDManager = null;
+        this.alertSystem = null;
+        this.alertDashboard = null;
+        
+        // Gauge simulation components
+        this.simulationEngine = null;
+        this.simulationDashboard = null;
+        
+        // Live monitoring state
+        this.liveDataInterval = null;
+        this.isMonitoring = false;
+        
+        this.init();
+    }
+
+    /**
+     * Initialize the application
+     */
+    init() {
+        this.setupAppEventHandlers();
+        this.setupRemainingIPCHandlers();
+        this.initializeOBDManager();
+        this.initializeCalculatedPIDManager();
+        this.initializeAdvancedAlertSystem();
+        this.setupSimulationEngineIPCHandlers();
+    }
+
+    /**
+     * Setup main app event handlers
+     */
+    setupAppEventHandlers() {
+        app.whenReady().then(() => {
+            const mainWindow = this.windowManager.createMainWindow();
+            this.menuManager.createMenu();
+            
+            // The renderer will request the initial configuration load when it's ready
+        });
+
+        app.on('window-all-closed', () => {
+            if (process.platform !== 'darwin') {
+                app.quit();
             }
-          } catch (error) {
-            console.warn(`Failed to read PID ${pidCode}:`, error.message);
-          }
-        }
+        });
 
-        // Evaluate calculated PIDs with current OBD data
-        const calculatedResults = calcPIDMgr.evaluateAll(obdData);
+        app.on('activate', () => {
+            if (this.windowManager.getMainWindow() === null) {
+                this.windowManager.createMainWindow();
+            }
+        });
+    }
+
+    /**
+     * Initialize OBD Manager
+     */
+    initializeOBDManager() {
+        if (!this.obdManager) {
+            this.obdManager = new EnhancedOBDManager();
+            
+            // Set up event forwarding for alert system
+            this.obdManager.on('dataUpdate', (data) => {
+                // Forward OBD data updates to alert system
+                if (this.alertSystem) {
+                    this.alertSystem.handleDataSourceUpdate(data.sourceId, data.data);
+                }
+            });
+            
+            // Set up connection status events
+            this.obdManager.on('connected', (info) => {
+                console.log('OBD Manager connected:', info);
+            });
+            
+            this.obdManager.on('disconnected', (info) => {
+                console.log('OBD Manager disconnected:', info);
+            });
+            
+            this.obdManager.on('connectionError', (error) => {
+                console.error('OBD Manager connection error:', error);
+            });
+        }
+    }
+
+    /**
+     * Initialize Calculated PID Manager
+     */
+    initializeCalculatedPIDManager() {
+        if (!this.calculatedPIDManager) {
+            this.calculatedPIDManager = new CalculatedPIDManager();
+        }
+    }
+
+    /**
+     * Initialize Advanced Alert System
+     */
+    initializeAdvancedAlertSystem() {
+        if (!this.alertSystem) {
+            this.alertSystem = new AdvancedAlertSystem({
+                maxActiveAlerts: 50,
+                alertHistorySize: 1000,
+                evaluationInterval: 100,
+                notificationConfig: {
+                    enableAudio: true,
+                    enableDesktop: true,
+                    enableVisual: true
+                }
+            });
+            
+            // Register OBD data source when available
+            if (this.obdManager) {
+                this.alertSystem.registerDataSource('obd', this.obdManager);
+            }
+            
+            // Register calculated PID data source when available
+            if (this.calculatedPIDManager) {
+                this.alertSystem.registerDataSource('calculated', this.calculatedPIDManager);
+            }
+            
+            // Setup event listeners for alert system
+            this.setupAlertSystemEvents();
+            
+            this.logger.logInfo('Advanced Alert System initialized');
+        }
+    }
+
+    /**
+     * Setup event listeners for the alert system
+     */
+    setupAlertSystemEvents() {
+        if (!this.alertSystem) return;
         
-        // Combine all data for transmission
-        const liveData = {
-          timestamp: new Date().toISOString(),
-          obd: obdData,
-          calculated: calculatedResults.results,
-          calculatedErrors: calculatedResults.errors,
-          obdStatus: await getOBDStatusInternal()
+        // Listen for alerts being triggered
+        this.alertSystem.on('alertTriggered', (alert) => {
+            this.logger.logInfo(`Alert triggered: ${alert.name} (${alert.severity})`);
+            
+            // Send alert to renderer process for display
+            const mainWindow = this.windowManager.getMainWindow();
+            if (mainWindow) {
+                mainWindow.webContents.send('alert-triggered', alert);
+            }
+        });
+        
+        // Listen for alerts being acknowledged
+        this.alertSystem.on('alertAcknowledged', (alert) => {
+            this.logger.logInfo(`Alert acknowledged: ${alert.name}`);
+            
+            const mainWindow = this.windowManager.getMainWindow();
+            if (mainWindow) {
+                mainWindow.webContents.send('alert-acknowledged', alert);
+            }
+        });
+        
+        // Listen for alerts being resolved
+        this.alertSystem.on('alertResolved', (alert) => {
+            this.logger.logInfo(`Alert resolved: ${alert.name}`);
+            
+            const mainWindow = this.windowManager.getMainWindow();
+            if (mainWindow) {
+                mainWindow.webContents.send('alert-resolved', alert);
+            }
+        });
+        
+        // Listen for system status changes
+        this.alertSystem.on('monitoringStarted', () => {
+            this.logger.logInfo('Alert system monitoring started');
+            
+            const mainWindow = this.windowManager.getMainWindow();
+            if (mainWindow) {
+                mainWindow.webContents.send('alert-monitoring-status', { active: true });
+            }
+        });
+        
+        this.alertSystem.on('monitoringStopped', () => {
+            this.logger.logInfo('Alert system monitoring stopped');
+            
+            const mainWindow = this.windowManager.getMainWindow();
+            if (mainWindow) {
+                mainWindow.webContents.send('alert-monitoring-status', { active: false });
+            }
+        });
+    }
+
+    /**
+     * Initialize Gauge Simulation Engine
+     */
+    initializeSimulationEngine() {
+        if (!this.simulationEngine) {
+            // Note: Canvas will be created in the renderer process
+            this.simulationEngine = new GaugeSimulationEngine({
+                width: 800,
+                height: 600,
+                backgroundColor: '#1a202c'
+            });
+            
+            this.simulationDashboard = new GaugeSimulationDashboard(this.simulationEngine);
+            this.logger.logInfo('Gauge Simulation Engine initialized');
+        }
+    }
+
+    /**
+     * Setup IPC handlers for Gauge Simulation Engine
+     */
+    setupSimulationEngineIPCHandlers() {
+        // Initialize simulation engine
+        ipcMain.handle('init-simulation-engine', async (event, config = {}) => {
+            try {
+                this.initializeSimulationEngine();
+                return { success: true, message: 'Simulation engine initialized' };
+            } catch (error) {
+                this.logger.logError('Failed to initialize simulation engine', error);
+                return { error: error.message };
+            }
+        });
+
+        // Show/hide simulation dashboard
+        ipcMain.handle('show-simulation-dashboard', async () => {
+            try {
+                if (!this.simulationDashboard) {
+                    this.initializeSimulationEngine();
+                }
+                // Dashboard will be shown in renderer process
+                return { success: true };
+            } catch (error) {
+                return { error: error.message };
+            }
+        });
+
+        // Create gauge
+        ipcMain.handle('create-simulation-gauge', async (event, { gaugeId, templateId, options }) => {
+            try {
+                if (!this.simulationEngine) {
+                    this.initializeSimulationEngine();
+                }
+                
+                const gauge = this.simulationEngine.createGauge(gaugeId, templateId, options);
+                return { 
+                    success: true, 
+                    gauge: {
+                        id: gauge.id,
+                        templateId: gauge.templateId,
+                        position: gauge.getPosition(),
+                        size: gauge.size
+                    }
+                };
+            } catch (error) {
+                return { error: error.message };
+            }
+        });
+
+        // Remove gauge
+        ipcMain.handle('remove-simulation-gauge', async (event, gaugeId) => {
+            try {
+                if (!this.simulationEngine) {
+                    return { error: 'Simulation engine not initialized' };
+                }
+                
+                const removed = this.simulationEngine.removeGauge(gaugeId);
+                return { success: removed };
+            } catch (error) {
+                return { error: error.message };
+            }
+        });
+
+        // Bind gauge data
+        ipcMain.handle('bind-gauge-data', async (event, { gaugeId, sourceId, parameter }) => {
+            try {
+                if (!this.simulationEngine) {
+                    return { error: 'Simulation engine not initialized' };
+                }
+                
+                const result = this.simulationEngine.bindGaugeData(gaugeId, sourceId, parameter);
+                return { success: result };
+            } catch (error) {
+                return { error: error.message };
+            }
+        });
+
+        // Start simulation
+        ipcMain.handle('start-simulation', async () => {
+            try {
+                if (!this.simulationEngine) {
+                    this.initializeSimulationEngine();
+                }
+                
+                this.simulationEngine.start();
+                return { success: true, message: 'Simulation started' };
+            } catch (error) {
+                return { error: error.message };
+            }
+        });
+
+        // Stop simulation
+        ipcMain.handle('stop-simulation', async () => {
+            try {
+                if (!this.simulationEngine) {
+                    return { error: 'Simulation engine not initialized' };
+                }
+                
+                this.simulationEngine.stop();
+                return { success: true, message: 'Simulation stopped' };
+            } catch (error) {
+                return { error: error.message };
+            }
+        });
+
+        // Get simulation status
+        ipcMain.handle('get-simulation-status', async () => {
+            try {
+                if (!this.simulationEngine) {
+                    return { 
+                        running: false, 
+                        gaugeCount: 0,
+                        fps: 0,
+                        performance: { renderTime: 0, updateTime: 0 }
+                    };
+                }
+                
+                return {
+                    running: this.simulationEngine.animation.running,
+                    gaugeCount: this.simulationEngine.gauges.size,
+                    fps: this.simulationEngine.animation.fps,
+                    performance: this.simulationEngine.performance
+                };
+            } catch (error) {
+                return { error: error.message };
+            }
+        });
+
+        // Export simulation configuration
+        ipcMain.handle('export-simulation-config', async (event, filePath) => {
+            try {
+                if (!this.simulationEngine) {
+                    return { error: 'Simulation engine not initialized' };
+                }
+                
+                const config = this.simulationEngine.exportConfiguration();
+                const jsonString = JSON.stringify(config, null, 2);
+                
+                fs.writeFileSync(filePath, jsonString, 'utf8');
+                return { success: true, message: 'Simulation configuration exported' };
+            } catch (error) {
+                return { error: error.message };
+            }
+        });
+
+        // Import simulation configuration
+        ipcMain.handle('import-simulation-config', async (event, filePath) => {
+            try {
+                if (!this.simulationEngine) {
+                    this.initializeSimulationEngine();
+                }
+                
+                const configData = fs.readFileSync(filePath, 'utf8');
+                const config = JSON.parse(configData);
+                
+                this.simulationEngine.importConfiguration(config);
+                return { success: true, message: 'Simulation configuration imported' };
+            } catch (error) {
+                return { error: error.message };
+            }
+        });
+
+        // Get gauge templates
+        ipcMain.handle('get-gauge-templates', async () => {
+            try {
+                if (!this.simulationEngine) {
+                    this.initializeSimulationEngine();
+                }
+                
+                const templates = {};
+                for (const [id, template] of this.simulationEngine.gaugeTemplates) {
+                    templates[id] = {
+                        id,
+                        name: template.name,
+                        type: template.type,
+                        description: template.description || 'Gauge template'
+                    };
+                }
+                
+                return { success: true, templates };
+            } catch (error) {
+                return { error: error.message };
+            }
+        });
+
+        // Update gauge properties
+        ipcMain.handle('update-gauge-properties', async (event, { gaugeId, properties }) => {
+            try {
+                if (!this.simulationEngine) {
+                    return { error: 'Simulation engine not initialized' };
+                }
+                
+                const gauge = this.simulationEngine.getGauge(gaugeId);
+                if (!gauge) {
+                    return { error: 'Gauge not found' };
+                }
+                
+                // Apply properties
+                if (properties.position) {
+                    gauge.setPosition(properties.position.x, properties.position.y);
+                }
+                if (properties.size) {
+                    gauge.setSize(properties.size.width, properties.size.height);
+                }
+                if (properties.rotation !== undefined) {
+                    gauge.rotation = properties.rotation;
+                }
+                if (properties.scale !== undefined) {
+                    gauge.scale = properties.scale;
+                }
+                if (properties.opacity !== undefined) {
+                    gauge.opacity = properties.opacity;
+                }
+                if (properties.visible !== undefined) {
+                    gauge.isVisible = properties.visible;
+                }
+                if (properties.active !== undefined) {
+                    gauge.isActive = properties.active;
+                }
+                
+                return { success: true };
+            } catch (error) {
+                return { error: error.message };
+            }
+        });
+
+        // Connect simulation to OBD data
+        ipcMain.handle('connect-simulation-to-obd', async () => {
+            try {
+                if (!this.simulationEngine || !this.obdManager) {
+                    return { error: 'Simulation engine or OBD manager not initialized' };
+                }
+                
+                // Setup data bridge between OBD manager and simulation engine
+                const obdDataSource = this.simulationEngine.dataSources.get('obd');
+                if (obdDataSource) {
+                    // Connect OBD data updates to simulation
+                    this.obdManager.on('dataReceived', (data) => {
+                        for (const [pid, value] of Object.entries(data)) {
+                            obdDataSource.updateData(pid, value);
+                        }
+                    });
+                    
+                    obdDataSource.connected = this.obdManager.isConnected();
+                }
+                
+                return { success: true, message: 'Simulation connected to OBD data' };
+            } catch (error) {
+                return { error: error.message };
+            }
+        });
+    }
+
+    /**
+     * Setup remaining IPC handlers that haven't been moved to modules yet
+     */
+    setupRemainingIPCHandlers() {
+        // Serial ports
+        ipcMain.handle('get-serial-ports', async (event) => {
+            try {
+                const { SerialPort } = require('serialport');
+                const ports = await SerialPort.list();
+                return { success: true, ports };
+            } catch (error) {
+                return { error: error.message };
+            }
+        });
+
+        ipcMain.handle('connect-obd', async (event, { portPath, baudRate }) => {
+            if (!this.obdManager) {
+                return { error: 'OBD Manager not available' };
+            }
+            try {
+                await this.obdManager.connect(portPath, baudRate || 38400);
+                
+                // Start data monitoring for alert system with common PIDs
+                const commonPIDs = [
+                    { pid: '05', name: 'Coolant Temperature', unit: '°C' },
+                    { pid: '0C', name: 'Engine RPM', unit: 'rpm' },
+                    { pid: '0D', name: 'Vehicle Speed', unit: 'km/h' },
+                    { pid: '0F', name: 'Intake Air Temperature', unit: '°C' },
+                    { pid: '11', name: 'Throttle Position', unit: '%' },
+                    { pid: '23', name: 'Fuel Rail Pressure', unit: 'kPa' },
+                    { pid: '2F', name: 'Fuel Level', unit: '%' }
+                ];
+                
+                this.obdManager.startDataMonitoring(commonPIDs, 250);
+                
+                return { success: true, message: 'Connected to OBD port and started data monitoring' };
+            } catch (error) {
+                return { error: error.message };
+            }
+        });
+
+        ipcMain.handle('disconnect-obd', async () => {
+            if (!this.obdManager) {
+                return { error: 'OBD Manager not available' };
+            }
+            try {
+                // Stop data monitoring first
+                this.obdManager.stopDataMonitoring();
+                
+                // Then disconnect
+                await this.obdManager.disconnect();
+                return { success: true, message: 'Disconnected from OBD port and stopped data monitoring' };
+            } catch (error) {
+                return { error: error.message };
+            }
+        });
+
+        // File operation handlers
+        ipcMain.handle('save-file', async (event, options) => {
+            const { dialog } = require('electron');
+            const mainWindow = this.windowManager.getMainWindow();
+            if (!mainWindow) return { error: 'Main window not available' };
+            
+            try {
+                const result = await dialog.showSaveDialog(mainWindow, options);
+                return result;
+            } catch (error) {
+                return { error: error.message };
+            }
+        });
+
+        ipcMain.handle('write-file', async (event, filePath, content) => {
+            try {
+                fs.writeFileSync(filePath, content, 'utf8');
+                return { success: true };
+            } catch (error) {
+                return { error: error.message };
+            }
+        });
+
+        // Export gauge configuration
+        ipcMain.handle('export-gauge-config', async (event, filePath, configData) => {
+            try {
+                const yamlString = yaml.dump(configData, { 
+                    indent: 2,
+                    lineWidth: 120,
+                    noRefs: true
+                });
+                
+                fs.writeFileSync(filePath, yamlString, 'utf8');
+                return { success: true };
+            } catch (error) {
+                console.error('Error exporting gauge config:', error);
+                return { error: error.message };
+            }
+        });
+
+        // Enhanced PID Reading - THIS WAS MISSING!
+        ipcMain.handle('read-pid', async (event, pidCode) => {
+            try {
+                this.initializeOBDManager();
+                if (!this.obdManager) {
+                    return { success: false, error: 'OBD manager not initialized' };
+                }
+                
+                const result = await this.obdManager.readPID(pidCode);
+                
+                if (result.success) {
+                    // The alert system will automatically evaluate conditions through data source events
+                    // No need for manual evaluation here as the alert system monitors data sources
+                    
+                    return {
+                        success: true,
+                        value: result.value,
+                        units: this.getUnitsForPID(pidCode),
+                        rawResponse: result.rawResponse
+                    };
+                } else {
+                    return { success: false, error: result.error };
+                }
+                
+            } catch (error) {
+                console.error('Enhanced PID read error:', error);
+                return { success: false, error: error.message };
+            }
+        });
+
+        // Arduino code generation
+        ipcMain.handle('generate-arduino-code', async (event, { config }) => {
+            try {
+                const { dialog } = require('electron');
+                
+                // Read the base Arduino template file
+                const templatePath = path.join(__dirname, '..', 'gaugeforge.ino');
+                const templateCode = fs.readFileSync(templatePath, 'utf8');
+                
+                // Generate custom Arduino code with pin assignments
+                const customCode = this.generateCustomArduinoCode(templateCode, config);
+                
+                // Show save dialog to let user choose where to save
+                const mainWindow = this.windowManager.getMainWindow();
+                const result = await dialog.showSaveDialog(mainWindow, {
+                    title: 'Save Custom Arduino Code',
+                    defaultPath: 'gaugeforge-custom.ino',
+                    filters: [
+                        { name: 'Arduino Sketch', extensions: ['ino'] },
+                        { name: 'All Files', extensions: ['*'] }
+                    ]
+                });
+
+                if (result.canceled) {
+                    return { success: false, cancelled: true };
+                }
+
+                // Write the custom code to the selected file
+                fs.writeFileSync(result.filePath, customCode, 'utf8');
+                
+                return { 
+                    success: true, 
+                    filePath: result.filePath,
+                    message: 'Custom Arduino code saved successfully'
+                };
+                
+            } catch (error) {
+                console.error('Error generating Arduino code:', error);
+                return { success: false, error: error.message };
+            }
+        });
+
+        // Arduino ports and upload functionality
+        ipcMain.handle('get-arduino-ports', async (event) => {
+            try {
+                const { SerialPort } = require('serialport');
+                const ports = await SerialPort.list();
+                return { 
+                    success: true, 
+                    ports: ports.map(port => ({
+                        path: port.path,
+                        manufacturer: port.manufacturer,
+                        serialNumber: port.serialNumber,
+                        pnpId: port.pnpId,
+                        locationId: port.locationId,
+                        productId: port.productId,
+                        vendorId: port.vendorId
+                    }))
+                };
+            } catch (error) {
+                return { success: false, error: error.message };
+            }
+        });
+
+        ipcMain.handle('update-arduino-controller', async (event, { config, port, board, baudRate }) => {
+            try {
+                const result = await this.compileAndUploadArduino(config, port, board, baudRate);
+                return result;
+            } catch (error) {
+                return { success: false, error: error.message };
+            }
+        });
+
+        // Hardware testing (to be moved to Hardware Testing module)
+        ipcMain.handle('send-test-value', async (event, { gaugeId, value }) => {
+            return { error: 'Hardware testing module not yet implemented' };
+        });
+
+        // ================================================================
+        // SMART PID FEATURES HANDLERS
+        // ================================================================
+
+        // Auto discovery
+        ipcMain.handle('start-auto-discovery', async (event, { vehicleInfo, options }) => {
+            try {
+                const SmartPIDAutoDiscovery = require('./smart-pid-autodiscovery');
+                
+                if (!this.smartPIDAutoDiscovery) {
+                    this.smartPIDAutoDiscovery = new SmartPIDAutoDiscovery({
+                        manufacturerLibrary: require('./enhanced-manufacturer-pid-library'),
+                        responseValidator: require('./pid-response-validator')
+                    });
+                }
+
+                const results = await this.smartPIDAutoDiscovery.startDiscovery(vehicleInfo, options);
+                return { success: true, results };
+            } catch (error) {
+                console.error('Error starting auto discovery:', error);
+                return { success: false, error: error.message };
+            }
+        });
+
+        // Stop auto discovery
+        ipcMain.handle('stop-auto-discovery', async (event) => {
+            try {
+                if (this.smartPIDAutoDiscovery) {
+                    await this.smartPIDAutoDiscovery.stopDiscovery();
+                    return { success: true };
+                }
+                return { success: false, error: 'Auto discovery not active' };
+            } catch (error) {
+                console.error('Error stopping auto discovery:', error);
+                return { success: false, error: error.message };
+            }
+        });
+
+        // Get auto discovery status
+        ipcMain.handle('get-auto-discovery-status', async (event) => {
+            try {
+                if (this.smartPIDAutoDiscovery) {
+                    const status = this.smartPIDAutoDiscovery.getDiscoveryStatus();
+                    return { success: true, status };
+                }
+                return { success: false, status: { active: false, discovered: [], progress: 0 } };
+            } catch (error) {
+                console.error('Error getting auto discovery status:', error);
+                return { success: false, error: error.message };
+            }
+        });
+
+        // Start performance profiling
+        ipcMain.handle('start-performance-profiling', async (event, pidCodes) => {
+            try {
+                const IntelligentPIDScheduler = require('./intelligent-pid-scheduler');
+                
+                if (!this.pidScheduler) {
+                    this.pidScheduler = new IntelligentPIDScheduler();
+                }
+
+                const results = await this.pidScheduler.startProfiling(pidCodes);
+                return { success: true, results };
+            } catch (error) {
+                console.error('Error starting performance profiling:', error);
+                return { success: false, error: error.message };
+            }
+        });
+
+        // Get performance metrics
+        ipcMain.handle('get-performance-metrics', async (event, pidCode) => {
+            try {
+                if (this.pidScheduler) {
+                    const metrics = this.pidScheduler.getPerformanceMetrics(pidCode);
+                    return { success: true, metrics };
+                }
+                return { success: false, error: 'Performance profiler not active' };
+            } catch (error) {
+                console.error('Error getting performance metrics:', error);
+                return { success: false, error: error.message };
+            }
+        });
+
+        // Set conditional activation
+        ipcMain.handle('set-conditional-activation', async (event, { pidCode, conditions }) => {
+            try {
+                const ConditionalPIDActivationEngine = require('./conditional-pid-activation-engine');
+                
+                if (!this.conditionalEngine) {
+                    this.conditionalEngine = new ConditionalPIDActivationEngine();
+                }
+
+                const result = this.conditionalEngine.setConditions(pidCode, conditions);
+                return { success: true, result };
+            } catch (error) {
+                console.error('Error setting conditional activation:', error);
+                return { success: false, error: error.message };
+            }
+        });
+
+        // Get conditional status
+        ipcMain.handle('get-conditional-status', async (event, pidCode) => {
+            try {
+                if (this.conditionalEngine) {
+                    const status = this.conditionalEngine.getActivationStatus(pidCode);
+                    return { success: true, status };
+                }
+                return { success: false, error: 'Conditional engine not active' };
+            } catch (error) {
+                console.error('Error getting conditional status:', error);
+                return { success: false, error: error.message };
+            }
+        });
+
+        // Create PID batch
+        ipcMain.handle('create-pid-batch', async (event, { batchConfig, pidCodes }) => {
+            try {
+                const PIDGroupingBatchingOptimizer = require('./pid-grouping-batching-optimizer');
+                
+                if (!this.batchOptimizer) {
+                    this.batchOptimizer = new PIDGroupingBatchingOptimizer();
+                }
+
+                const batch = await this.batchOptimizer.createBatch(batchConfig, pidCodes);
+                return { success: true, batch };
+            } catch (error) {
+                console.error('Error creating PID batch:', error);
+                return { success: false, error: error.message };
+            }
+        });
+
+        // Optimize PID batches
+        ipcMain.handle('optimize-pid-batches', async (event, options) => {
+            try {
+                if (this.batchOptimizer) {
+                    const optimizedBatches = await this.batchOptimizer.optimizeAllBatches(options);
+                    return { success: true, batches: optimizedBatches };
+                }
+                return { success: false, error: 'Batch optimizer not active' };
+            } catch (error) {
+                console.error('Error optimizing PID batches:', error);
+                return { success: false, error: error.message };
+            }
+        });
+
+        // ================================================================
+        // I2C EXPANSION HANDLERS
+        // ================================================================
+
+        // Initialize I2C expansion manager
+        ipcMain.handle('init-i2c-expansion', async (event, config) => {
+            try {
+                const I2CExpansionManager = require('./i2c-expansion-manager');
+                
+                if (this.i2cExpansion) {
+                    this.i2cExpansion.destroy();
+                }
+
+                this.i2cExpansion = new I2CExpansionManager(config);
+                return { success: true };
+            } catch (error) {
+                console.error('Error initializing I2C expansion:', error);
+                return { success: false, error: error.message };
+            }
+        });
+
+        // Add MCP23017 expander
+        ipcMain.handle('add-i2c-expander', async (event, { address, config }) => {
+            try {
+                if (!this.i2cExpansion) {
+                    return { success: false, error: 'I2C expansion not initialized' };
+                }
+
+                const expander = this.i2cExpansion.addExpander(address, config);
+                return { success: true, expander: expander.getStatus() };
+            } catch (error) {
+                console.error('Error adding I2C expander:', error);
+                return { success: false, error: error.message };
+            }
+        });
+
+        // Remove I2C expander
+        ipcMain.handle('remove-i2c-expander', async (event, address) => {
+            try {
+                if (!this.i2cExpansion) {
+                    return { success: false, error: 'I2C expansion not initialized' };
+                }
+
+                const removed = this.i2cExpansion.removeExpander(address);
+                return { success: removed };
+            } catch (error) {
+                console.error('Error removing I2C expander:', error);
+                return { success: false, error: error.message };
+            }
+        });
+
+        // Assign pins for gauge via I2C expansion
+        ipcMain.handle('assign-i2c-pins', async (event, { gaugeId, pinCount }) => {
+            try {
+                if (!this.i2cExpansion) {
+                    return { success: false, error: 'I2C expansion not initialized' };
+                }
+
+                const assignments = this.i2cExpansion.assignPinsForGauge(gaugeId, pinCount);
+                return { success: true, assignments };
+            } catch (error) {
+                console.error('Error assigning I2C pins:', error);
+                return { success: false, error: error.message };
+            }
+        });
+
+        // Release I2C pins for gauge
+        ipcMain.handle('release-i2c-pins', async (event, gaugeId) => {
+            try {
+                if (!this.i2cExpansion) {
+                    return { success: false, error: 'I2C expansion not initialized' };
+                }
+
+                const released = this.i2cExpansion.releasePinsForGauge(gaugeId);
+                return { success: true, released };
+            } catch (error) {
+                console.error('Error releasing I2C pins:', error);
+                return { success: false, error: error.message };
+            }
+        });
+
+        // Get I2C expansion status
+        ipcMain.handle('get-i2c-expansion-status', async (event) => {
+            try {
+                if (!this.i2cExpansion) {
+                    return { success: false, error: 'I2C expansion not initialized' };
+                }
+
+                const status = this.i2cExpansion.getAllExpanderStatuses();
+                return { success: true, status };
+            } catch (error) {
+                console.error('Error getting I2C expansion status:', error);
+                return { success: false, error: error.message };
+            }
+        });
+
+        // Scan for I2C expanders
+        ipcMain.handle('scan-i2c-expanders', async (event) => {
+            try {
+                if (!this.i2cExpansion) {
+                    return { success: false, error: 'I2C expansion not initialized' };
+                }
+
+                await this.i2cExpansion.scanForExpanders();
+                const status = this.i2cExpansion.getAllExpanderStatuses();
+                return { success: true, status };
+            } catch (error) {
+                console.error('Error scanning I2C expanders:', error);
+                return { success: false, error: error.message };
+            }
+        });
+
+        // Generate Arduino code for I2C expansion
+        ipcMain.handle('generate-i2c-arduino-code', async (event) => {
+            try {
+                if (!this.i2cExpansion) {
+                    return { success: false, error: 'I2C expansion not initialized' };
+                }
+
+                const code = this.i2cExpansion.generateArduinoCode();
+                return { success: true, code };
+            } catch (error) {
+                console.error('Error generating I2C Arduino code:', error);
+                return { success: false, error: error.message };
+            }
+        });
+
+        // Assign pins from I2C expanders
+        ipcMain.handle('i2c-assign-pins', async (event, { purpose, pinsRequired, preferredExpander }) => {
+            try {
+                if (!this.i2cExpansion) {
+                    return { success: false, error: 'I2C expansion not initialized' };
+                }
+
+                const assignment = this.i2cExpansion.assignPins(purpose, pinsRequired, preferredExpander);
+                if (assignment) {
+                    return { 
+                        success: true, 
+                        expander: assignment.expander,
+                        pins: assignment.pins 
+                    };
+                } else {
+                    return { success: false, error: 'No available pins on I2C expanders' };
+                }
+            } catch (error) {
+                console.error('Error assigning I2C pins:', error);
+                return { success: false, error: error.message };
+            }
+        });
+
+        // ================================================================
+        // ADVANCED ALERT SYSTEM HANDLERS
+        // ================================================================
+
+        // Create alert condition
+        ipcMain.handle('create-alert-condition', async (event, conditionConfig) => {
+            try {
+                if (!this.alertSystem) {
+                    return { success: false, error: 'Alert system not initialized' };
+                }
+                const conditionId = this.alertSystem.addCondition(conditionConfig);
+                return { success: true, conditionId };
+            } catch (error) {
+                console.error('Error creating alert condition:', error);
+                return { success: false, error: error.message };
+            }
+        });
+
+        // Update alert condition
+        ipcMain.handle('update-alert-condition', async (event, { conditionId, updates }) => {
+            try {
+                if (!this.alertSystem) {
+                    return { success: false, error: 'Alert system not initialized' };
+                }
+                const success = this.alertSystem.updateCondition(conditionId, updates);
+                return { success };
+            } catch (error) {
+                console.error('Error updating alert condition:', error);
+                return { success: false, error: error.message };
+            }
+        });
+
+        // Remove alert condition
+        ipcMain.handle('remove-alert-condition', async (event, conditionId) => {
+            try {
+                if (!this.alertSystem) {
+                    return { success: false, error: 'Alert system not initialized' };
+                }
+                const success = this.alertSystem.removeCondition(conditionId);
+                return { success };
+            } catch (error) {
+                console.error('Error removing alert condition:', error);
+                return { success: false, error: error.message };
+            }
+        });
+
+        // Toggle alert condition
+        ipcMain.handle('toggle-alert-condition', async (event, { conditionId, enabled }) => {
+            try {
+                if (!this.alertSystem) {
+                    return { success: false, error: 'Alert system not initialized' };
+                }
+                this.alertSystem.toggleCondition(conditionId, enabled);
+                return { success: true };
+            } catch (error) {
+                console.error('Error toggling alert condition:', error);
+                return { success: false, error: error.message };
+            }
+        });
+
+        // Get all alert conditions
+        ipcMain.handle('get-alert-conditions', async (event) => {
+            try {
+                if (!this.alertSystem) {
+                    return { success: false, error: 'Alert system not initialized' };
+                }
+                const conditions = Array.from(this.alertSystem.conditions.values());
+                return { success: true, conditions };
+            } catch (error) {
+                console.error('Error getting alert conditions:', error);
+                return { success: false, error: error.message };
+            }
+        });
+
+        // Get active alerts
+        ipcMain.handle('get-active-alerts', async (event) => {
+            try {
+                if (!this.alertSystem) {
+                    return { success: false, error: 'Alert system not initialized' };
+                }
+                const activeAlerts = this.alertSystem.getActiveAlerts();
+                return { success: true, activeAlerts };
+            } catch (error) {
+                console.error('Error getting active alerts:', error);
+                return { success: false, error: error.message };
+            }
+        });
+
+        // Get alert history
+        ipcMain.handle('get-alert-history', async (event, options = {}) => {
+            try {
+                if (!this.alertSystem) {
+                    return { success: false, error: 'Alert system not initialized' };
+                }
+                const limit = options.limit || 100;
+                const history = this.alertSystem.getAlertHistory(limit);
+                return { success: true, history };
+            } catch (error) {
+                console.error('Error getting alert history:', error);
+                return { success: false, error: error.message };
+            }
+        });
+
+        // Acknowledge alert
+        ipcMain.handle('acknowledge-alert', async (event, { alertId, user }) => {
+            try {
+                if (!this.alertSystem) {
+                    return { success: false, error: 'Alert system not initialized' };
+                }
+                const success = this.alertSystem.acknowledgeAlert(alertId, user);
+                return { success };
+            } catch (error) {
+                console.error('Error acknowledging alert:', error);
+                return { success: false, error: error.message };
+            }
+        });
+
+        // Resolve alert
+        ipcMain.handle('resolve-alert', async (event, alertId) => {
+            try {
+                if (!this.alertSystem) {
+                    return { success: false, error: 'Alert system not initialized' };
+                }
+                const success = this.alertSystem.resolveAlert(alertId);
+                return { success };
+            } catch (error) {
+                console.error('Error resolving alert:', error);
+                return { success: false, error: error.message };
+            }
+        });
+
+        // Start alert monitoring
+        ipcMain.handle('start-alert-monitoring', async (event) => {
+            try {
+                if (!this.alertSystem) {
+                    return { success: false, error: 'Alert system not initialized' };
+                }
+                this.alertSystem.startMonitoring();
+                return { success: true };
+            } catch (error) {
+                console.error('Error starting alert monitoring:', error);
+                return { success: false, error: error.message };
+            }
+        });
+
+        // Stop alert monitoring
+        ipcMain.handle('stop-alert-monitoring', async (event) => {
+            try {
+                if (!this.alertSystem) {
+                    return { success: false, error: 'Alert system not initialized' };
+                }
+                this.alertSystem.stopMonitoring();
+                return { success: true };
+            } catch (error) {
+                console.error('Error stopping alert monitoring:', error);
+                return { success: false, error: error.message };
+            }
+        });
+
+        // Get alert system statistics
+        ipcMain.handle('get-alert-statistics', async (event) => {
+            try {
+                if (!this.alertSystem) {
+                    return { success: false, error: 'Alert system not initialized' };
+                }
+                const statistics = this.alertSystem.getStatistics();
+                return { success: true, statistics };
+            } catch (error) {
+                console.error('Error getting alert statistics:', error);
+                return { success: false, error: error.message };
+            }
+        });
+
+        // Export alert configuration
+        ipcMain.handle('export-alert-configuration', async (event) => {
+            try {
+                if (!this.alertSystem) {
+                    return { success: false, error: 'Alert system not initialized' };
+                }
+                const configuration = this.alertSystem.exportConfiguration();
+                return { success: true, configuration };
+            } catch (error) {
+                console.error('Error exporting alert configuration:', error);
+                return { success: false, error: error.message };
+            }
+        });
+
+        // Import alert configuration
+        ipcMain.handle('import-alert-configuration', async (event, configuration) => {
+            try {
+                if (!this.alertSystem) {
+                    return { success: false, error: 'Alert system not initialized' };
+                }
+                this.alertSystem.importConfiguration(configuration);
+                return { success: true };
+            } catch (error) {
+                console.error('Error importing alert configuration:', error);
+                return { success: false, error: error.message };
+            }
+        });
+
+        // Show alert dashboard
+        ipcMain.handle('show-alert-dashboard', async (event) => {
+            try {
+                if (!this.alertSystem) {
+                    return { success: false, error: 'Alert system not initialized' };
+                }
+                
+                // Send message to renderer to show dashboard
+                const mainWindow = this.windowManager.getMainWindow();
+                if (mainWindow) {
+                    mainWindow.webContents.send('show-alert-dashboard');
+                }
+                
+                return { success: true };
+            } catch (error) {
+                console.error('Error showing alert dashboard:', error);
+                return { success: false, error: error.message };
+            }
+        });
+
+        // ================================================================
+        // PLATFORM MANAGEMENT HANDLERS
+        // ================================================================
+
+        // Get all available platforms
+        ipcMain.handle('get-platforms', async (event) => {
+            try {
+                const platforms = this.platformManager.getAllPlatforms();
+                const currentPlatform = this.platformManager.getCurrentPlatform();
+                return { 
+                    success: true, 
+                    platforms,
+                    currentPlatform: currentPlatform ? currentPlatform.name : null
+                };
+            } catch (error) {
+                console.error('Error getting platforms:', error);
+                return { success: false, error: error.message };
+            }
+        });
+
+        // Set current platform
+        ipcMain.handle('set-platform', async (event, platformName) => {
+            try {
+                const platform = this.platformManager.setPlatform(platformName);
+                return { 
+                    success: true, 
+                    platform: {
+                        name: platform.name,
+                        displayName: platform.displayName,
+                        specifications: platform.specifications,
+                        maxGauges: platform.getMaxGauges()
+                    }
+                };
+            } catch (error) {
+                console.error('Error setting platform:', error);
+                return { success: false, error: error.message };
+            }
+        });
+
+        // Get current platform
+        ipcMain.handle('get-current-platform', async (event) => {
+            try {
+                const platform = this.platformManager.getCurrentPlatform();
+                if (platform) {
+                    return { 
+                        success: true, 
+                        platform: {
+                            name: platform.name,
+                            displayName: platform.displayName,
+                            specifications: platform.specifications,
+                            maxGauges: platform.getMaxGauges(),
+                            features: Array.from(platform.features)
+                        }
+                    };
+                } else {
+                    return { success: false, error: 'No platform selected' };
+                }
+            } catch (error) {
+                console.error('Error getting current platform:', error);
+                return { success: false, error: error.message };
+            }
+        });
+
+        // Validate configuration for current platform
+        ipcMain.handle('validate-platform-configuration', async (event, config) => {
+            try {
+                const validation = this.platformManager.validateConfiguration(config);
+                return { success: true, validation };
+            } catch (error) {
+                console.error('Error validating platform configuration:', error);
+                return { success: false, error: error.message };
+            }
+        });
+
+        // Get recommended pin assignments
+        ipcMain.handle('get-recommended-pins', async (event, gaugeCount) => {
+            try {
+                const recommendations = this.platformManager.getRecommendedPinAssignments(gaugeCount);
+                return { success: true, recommendations };
+            } catch (error) {
+                console.error('Error getting recommended pins:', error);
+                return { success: false, error: error.message };
+            }
+        });
+
+        // Generate platform-specific Arduino code
+        ipcMain.handle('generate-platform-code', async (event, config) => {
+            try {
+                const code = this.platformManager.generatePlatformCode(config);
+                return { success: true, code };
+            } catch (error) {
+                console.error('Error generating platform code:', error);
+                return { success: false, error: error.message };
+            }
+        });
+
+        // ================================================================
+        // CALCULATED PID HANDLERS
+        // ================================================================
+
+        // Get all calculated PIDs
+        ipcMain.handle('get-calculated-pids', async (event) => {
+            try {
+                if (!this.calculatedPIDManager) {
+                    return { success: false, error: 'Calculated PID Manager not available' };
+                }
+                const pids = this.calculatedPIDManager.getAllPIDs();
+                return { success: true, pids };
+            } catch (error) {
+                console.error('Error getting calculated PIDs:', error);
+                return { success: false, error: error.message };
+            }
+        });
+
+        // Add calculated PID
+        ipcMain.handle('add-calculated-pid', async (event, pidDefinition) => {
+            try {
+                if (!this.calculatedPIDManager) {
+                    return { success: false, error: 'Calculated PID Manager not available' };
+                }
+                const pidId = this.calculatedPIDManager.addCalculatedPID(pidDefinition);
+                return { success: true, pidId };
+            } catch (error) {
+                console.error('Error adding calculated PID:', error);
+                return { success: false, error: error.message };
+            }
+        });
+
+        // Update calculated PID
+        ipcMain.handle('update-calculated-pid', async (event, pidId, updates) => {
+            try {
+                if (!this.calculatedPIDManager) {
+                    return { success: false, error: 'Calculated PID Manager not available' };
+                }
+                this.calculatedPIDManager.updateCalculatedPID(pidId, updates);
+                return { success: true };
+            } catch (error) {
+                console.error('Error updating calculated PID:', error);
+                return { success: false, error: error.message };
+            }
+        });
+
+        // Remove calculated PID
+        ipcMain.handle('remove-calculated-pid', async (event, pidId) => {
+            try {
+                if (!this.calculatedPIDManager) {
+                    return { success: false, error: 'Calculated PID Manager not available' };
+                }
+                this.calculatedPIDManager.removeCalculatedPID(pidId);
+                return { success: true };
+            } catch (error) {
+                console.error('Error removing calculated PID:', error);
+                return { success: false, error: error.message };
+            }
+        });
+
+        // Delete calculated PID (alias for remove)
+        ipcMain.handle('delete-calculated-pid', async (event, pidId) => {
+            return ipcMain.invoke('remove-calculated-pid', pidId);
+        });
+
+        // Clear all calculated PIDs
+        ipcMain.handle('clear-calculated-pids', async (event) => {
+            try {
+                if (!this.calculatedPIDManager) {
+                    return { success: false, error: 'Calculated PID Manager not available' };
+                }
+                const count = this.calculatedPIDManager.clearAllCalculatedPIDs();
+                return { success: true, clearedCount: count };
+            } catch (error) {
+                console.error('Error clearing calculated PIDs:', error);
+                return { success: false, error: error.message };
+            }
+        });
+
+        // Test calculated PID formula
+        ipcMain.handle('test-calculated-pid', async (event, formula, inputs) => {
+            try {
+                if (!this.calculatedPIDManager) {
+                    return { success: false, error: 'Calculated PID Manager not available' };
+                }
+                
+                // Create a temporary PID definition for testing
+                const testPid = {
+                    id: 'test_pid',
+                    name: 'Test PID',
+                    formula: formula,
+                    inputs: inputs,
+                    output: { unit: 'test' }
+                };
+                
+                // Validate the formula
+                const validation = this.calculatedPIDManager.formulaEngine.validate(formula);
+                if (!validation.valid) {
+                    return { success: false, error: `Invalid formula: ${validation.error}` };
+                }
+                
+                // Try to evaluate with sample data
+                const sampleData = {};
+                inputs.forEach(input => {
+                    if (input.pid) {
+                        sampleData[input.pid] = input.defaultValue || 0;
+                    }
+                });
+                
+                const result = this.calculatedPIDManager.formulaEngine.evaluate(formula, sampleData);
+                return { success: true, result, validation };
+                
+            } catch (error) {
+                console.error('Error testing calculated PID:', error);
+                return { success: false, error: error.message };
+            }
+        });
+
+        // ================================================================
+        // ERROR HANDLING AND LOGGING HANDLERS
+        // ================================================================
+
+        // Get error logs
+        ipcMain.handle('get-error-logs', async (event, options = {}) => {
+            try {
+                const { level, count = 100 } = options;
+                
+                let logs;
+                if (level) {
+                    logs = this.logger.getLogsByLevel(level);
+                } else {
+                    logs = this.logger.getRecentLogs(count);
+                }
+
+                return { success: true, logs };
+            } catch (error) {
+                console.error('Error getting logs:', error);
+                return { success: false, error: error.message };
+            }
+        });
+
+        // Clear error logs
+        ipcMain.handle('clear-error-logs', async (event) => {
+            try {
+                this.logger.clearLogs();
+                return { success: true };
+            } catch (error) {
+                console.error('Error clearing logs:', error);
+                return { success: false, error: error.message };
+            }
+        });
+
+        // Set log level
+        ipcMain.handle('set-log-level', async (event, level) => {
+            try {
+                this.logger.setLogLevel(level);
+                return { success: true, level };
+            } catch (error) {
+                console.error('Error setting log level:', error);
+                return { success: false, error: error.message };
+            }
+        });
+
+        // Handle error from renderer
+        ipcMain.handle('report-error', async (event, errorData) => {
+            try {
+                const { message, code, details, stack } = errorData;
+                
+                // Create appropriate error type
+                let error;
+                if (code && code.startsWith('CONFIG_')) {
+                    error = new ConfigurationError(message, code, details);
+                } else if (code && code.startsWith('PLATFORM_')) {
+                    error = new PlatformError(message, code, details);
+                } else {
+                    error = new Error(message);
+                    error.code = code;
+                    error.details = details;
+                }
+
+                if (stack) {
+                    error.stack = stack;
+                }
+
+                const handledError = await this.errorHandler.handleError(error, { source: 'renderer' });
+                
+                return { 
+                    success: true, 
+                    logId: handledError.logEntry.id,
+                    userMessage: handledError.userMessage,
+                    recovery: handledError.recovery
+                };
+            } catch (error) {
+                console.error('Error handling renderer error:', error);
+                return { success: false, error: error.message };
+            }
+        });
+
+        // Test error handling
+        ipcMain.handle('test-error-handling', async (event, errorType) => {
+            try {
+                let testError;
+                
+                switch (errorType) {
+                    case 'configuration':
+                        testError = new ConfigurationError(
+                            'Test configuration error', 
+                            'TEST_CONFIG_ERROR', 
+                            { userMessage: 'This is a test configuration error for demonstration.' }
+                        );
+                        break;
+                    case 'platform':
+                        testError = new PlatformError(
+                            'Test platform error', 
+                            'TEST_PLATFORM_ERROR',
+                            { userMessage: 'This is a test platform error for demonstration.' }
+                        );
+                        break;
+                    default:
+                        testError = new Error('Generic test error');
+                        testError.code = 'TEST_ERROR';
+                }
+
+                const handledError = await this.errorHandler.handleError(testError, { source: 'test' });
+                
+                return { 
+                    success: true,
+                    result: handledError,
+                    message: 'Test error was handled successfully'
+                };
+            } catch (error) {
+                console.error('Error in test error handling:', error);
+                return { success: false, error: error.message };
+            }
+        });
+
+        // Debugging handler to confirm renderer is loaded
+        ipcMain.handle('renderer-ready', async (event) => {
+            console.log('✅ Renderer is ready and calling main process');
+            return { success: true };
+        });
+    }
+
+    /**
+     * Get units for a PID
+     */
+    getUnitsForPID(pidCode) {
+        // Load PID database and get units
+        try {
+            const pidsPath = path.join(__dirname, '..', 'pids.yaml');
+            if (fs.existsSync(pidsPath)) {
+                const pidsData = fs.readFileSync(pidsPath, 'utf8');
+                const pids = yaml.load(pidsData);
+                
+                if (pids && pids.pids && pids.pids[pidCode] && pids.pids[pidCode].units) {
+                    return pids.pids[pidCode].units;
+                }
+            }
+        } catch (error) {
+            console.warn('Could not load units for PID:', pidCode);
+        }
+        
+        return '';
+    }
+
+    /**
+     * Load last configuration or default - delegated to ConfigManager
+     */
+    loadLastConfigOrDefault() {
+        // This is now handled by the ConfigManager module
+        // The module has its own loadLastConfigOrDefault method
+        return this.configManager.loadLastConfigOrDefault();
+    }
+
+    /**
+     * Generate custom Arduino code with pin assignments
+     */
+    generateCustomArduinoCode(templateCode, config) {
+        let customCode = templateCode;
+        
+        // Get enabled gauges
+        const enabledGauges = Object.entries(config.gauges || {})
+            .filter(([_, gauge]) => gauge.enabled)
+            .map(([name, gauge]) => ({ name, ...gauge }));
+            
+        if (enabledGauges.length > 0) {
+            // Generate pin assignments
+            const pinAssignments = this.generatePinAssignments(enabledGauges, config.pins || {});
+            
+            // Replace pin assignments in code
+            customCode = this.replacePinAssignments(customCode, pinAssignments);
+            
+            // Replace gauge configuration
+            const gaugeConfig = this.generateGaugeConfiguration(enabledGauges);
+            customCode = this.replaceGaugeConfiguration(customCode, gaugeConfig);
+        }
+        
+        return customCode;
+    }
+
+    /**
+     * Generate pin assignments for enabled gauges
+     */
+    generatePinAssignments(enabledGauges, pinsConfig) {
+        let assignments = '// Pin Assignments\n';
+        enabledGauges.forEach(gauge => {
+            if (gauge.pins) {
+                assignments += `#define ${gauge.name.toUpperCase()}_A1 ${gauge.pins.a1}\n`;
+                assignments += `#define ${gauge.name.toUpperCase()}_A2 ${gauge.pins.a2}\n`;
+                assignments += `#define ${gauge.name.toUpperCase()}_B1 ${gauge.pins.b1}\n`;
+                assignments += `#define ${gauge.name.toUpperCase()}_B2 ${gauge.pins.b2}\n`;
+            }
+        });
+        return assignments;
+    }
+
+    /**
+     * Replace pin assignments in template code
+     */
+    replacePinAssignments(code, pinAssignments) {
+        const marker = '// PIN ASSIGNMENTS - GENERATED';
+        if (code.includes(marker)) {
+            return code.replace(marker, pinAssignments);
+        }
+        return code;
+    }
+
+    /**
+     * Generate gauge configuration
+     */
+    generateGaugeConfiguration(enabledGauges) {
+        let config = '';
+        enabledGauges.forEach(gauge => {
+            config += `// ${gauge.name} configuration\n`;
+            config += `// PID: ${gauge.pid}, Min: ${gauge.min}, Max: ${gauge.max}\n`;
+        });
+        return config;
+    }
+
+    /**
+     * Replace gauge configuration in template
+     */
+    replaceGaugeConfiguration(code, config) {
+        const marker = '// GAUGE CONFIGURATION - GENERATED';
+        if (code.includes(marker)) {
+            return code.replace(marker, config);
+        }
+        return code;
+    }
+
+    /**
+     * Compile and upload Arduino code
+     */
+    async compileAndUploadArduino(config, port, board, baudRate) {
+        // This would implement actual Arduino compilation and upload
+        // For now, return a placeholder
+        return { 
+            success: false, 
+            error: 'Arduino compilation and upload not implemented in this version' 
         };
-
-        // Send to renderer
-        if (mainWindow && !mainWindow.isDestroyed()) {
-          mainWindow.webContents.send('live-data-update', liveData);
-        }
-
-      } catch (error) {
-        console.error('Error in live data monitoring loop:', error);
-        
-        // Send error to renderer
-        if (mainWindow && !mainWindow.isDestroyed()) {
-          mainWindow.webContents.send('live-data-error', { error: error.message });
-        }
-      }
-    }, updateInterval);
-
-    console.log('Live data monitoring started');
-    return { success: true, interval: updateInterval, pids: monitoredPIDs };
-
-  } catch (error) {
-    console.error('Error starting live monitoring:', error);
-    isMonitoring = false;
-    return { success: false, error: error.message };
-  }
-});
-
-// Stop live data monitoring
-ipcMain.handle('stop-live-monitoring', async () => {
-  try {
-    if (liveDataInterval) {
-      clearInterval(liveDataInterval);
-      liveDataInterval = null;
     }
-    
-    isMonitoring = false;
-    console.log('Live data monitoring stopped');
-    
-    return { success: true };
-  } catch (error) {
-    console.error('Error stopping live monitoring:', error);
-    return { success: false, error: error.message };
-  }
-});
-
-// Get monitoring status
-ipcMain.handle('get-monitoring-status', async () => {
-  return {
-    success: true,
-    isMonitoring,
-    hasInterval: !!liveDataInterval
-  };
-});
-
-// Internal function to get OBD status (reusable)
-async function getOBDStatusInternal() {
-  try {
-    if (!obdManager) {
-      return { connected: false };
-    }
-    
-    const status = obdManager.getStatus();
-    const metrics = obdManager.getMetrics();
-    
-    return {
-      connected: status.state === 'CONNECTED',
-      state: status.state,
-      adapterType: status.adapterType,
-      adapterName: status.adapterName,
-      protocol: status.protocol,
-      protocolName: status.protocolName,
-      connectionQuality: status.connectionQuality,
-      metrics: metrics
-    };
-  } catch (error) {
-    return { connected: false, error: error.message };
-  }
 }
 
-// Hardware Testing Functions
-ipcMain.handle('send-test-value', async (event, { gaugeId, value }) => {
-  // In real implementation, this would send value to Arduino
-  console.log(`Sending test value ${value} to gauge ${gaugeId}`);
-  
-  // Simulate Arduino communication
-  return new Promise((resolve) => {
-    setTimeout(() => {
-      resolve({ success: true });
-    }, 500);
-  });
-});
-
-ipcMain.handle('run-sweep-test', async (event, { gaugeId }) => {
-  console.log(`Running sweep test for gauge ${gaugeId}`);
-  
-  return new Promise((resolve) => {
-    setTimeout(() => {
-      resolve({ success: true });
-    }, 2000);
-  });
-});
-
-ipcMain.handle('run-calibration', async (event, { gaugeId }) => {
-  console.log(`Running calibration for gauge ${gaugeId}`);
-  
-  return new Promise((resolve) => {
-    setTimeout(() => {
-      resolve({ success: true });
-    }, 3000);
-  });
-});
-
-ipcMain.handle('test-stepper-move', async (event, { gaugeId, steps }) => {
-  console.log(`Moving stepper ${gaugeId} by ${steps} steps`);
-  
-  return new Promise((resolve) => {
-    setTimeout(() => {
-      resolve({ success: true });
-    }, 1000);
-  });
-});
-
-ipcMain.handle('test-stepper-zero', async (event, { gaugeId }) => {
-  console.log(`Zeroing stepper ${gaugeId}`);
-  
-  return new Promise((resolve) => {
-    setTimeout(() => {
-      resolve({ success: true });
-    }, 1500);
-  });
-});
-
-ipcMain.handle('test-stepper-full-sweep', async (event, { gaugeId }) => {
-  console.log(`Running full sweep for stepper ${gaugeId}`);
-  
-  return new Promise((resolve) => {
-    setTimeout(() => {
-      resolve({ success: true });
-    }, 3000);
-  });
-});
-
-ipcMain.handle('test-pin-output', async (event, { pin, state }) => {
-  console.log(`Setting pin ${pin} to ${state}`);
-  
-  return new Promise((resolve) => {
-    setTimeout(() => {
-      resolve({ success: true });
-    }, 200);
-  });
-});
-
-ipcMain.handle('test-pin-pwm', async (event, { pin, value }) => {
-  console.log(`Setting pin ${pin} PWM to ${value}`);
-  
-  return new Promise((resolve) => {
-    setTimeout(() => {
-      resolve({ success: true });
-    }, 200);
-  });
-});
-
-// =============================================
-// END LIVE DATA IPC HANDLERS
-// =============================================
-
-// File operations for data export
-ipcMain.handle('save-file', async (event, options) => {
-  try {
-    const result = await dialog.showSaveDialog(mainWindow, options);
-    return result;
-  } catch (error) {
-    return { error: error.message };
-  }
-});
-
-ipcMain.handle('write-file', async (event, filePath, content) => {
-  try {
-    fs.writeFileSync(filePath, content, 'utf8');
-    return { success: true };
-  } catch (error) {
-    return { error: error.message };
-  }
-});
-
-app.whenReady().then(createWindow);
-
-app.on('window-all-closed', () => {
-  if (process.platform !== 'darwin') {
-    app.quit();
-  }
-});
-
-app.on('activate', () => {
-  if (mainWindow === null) {
-    createWindow();
-  }
-});
+// Create and initialize the application
+const gaugeForgeApp = new GaugeForgeApp();

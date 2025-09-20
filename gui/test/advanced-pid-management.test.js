@@ -11,7 +11,7 @@
  * - Integration between all components
  */
 
-const { AdvancedPIDManager } = require('../advanced-pid-manager');
+const AdvancedPIDManager = require('../advanced-pid-manager');
 const { EnhancedMultiBytePIDParser, BitFieldExtractor, DATA_TYPES } = require('../enhanced-multibyte-pid-parser');
 const { PIDResponseValidator, DataStatistics, VALIDATION_ERRORS, SEVERITY_LEVELS } = require('../pid-response-validator');
 const { IntelligentPIDScheduler, PerformanceMetrics } = require('../intelligent-pid-scheduler');

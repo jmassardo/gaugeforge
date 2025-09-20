@@ -3,24 +3,36 @@ module.exports = {
   testEnvironment: 'node',
   setupFilesAfterEnv: ['<rootDir>/test/setup.js'],
 
-  // Coverage configuration (disabled for now since main.js and script.js are not modularized)
-  collectCoverage: false,
+  // Coverage configuration - now enabled with modular architecture
+  collectCoverage: true,
   collectCoverageFrom: [
     'main.js',
+    'modules/**/*.js',
+    'calculated-pid-manager.js',
+    'enhanced-obd-manager.js',
+    'formula-engine.js',
     'renderer/**/*.js',
     '!renderer/index.html',
+    '!main-original.js',
+    '!main-refactored.js',
     '!dist/**',
     '!node_modules/**',
     '!test/**'
   ],
   coverageDirectory: 'coverage',
-  coverageReporters: ['text', 'lcov', 'html'],
+  coverageReporters: ['text', 'lcov', 'html', 'json-summary'],
   coverageThreshold: {
     global: {
-      branches: 10,
-      functions: 10,
-      lines: 10,
-      statements: 10
+      branches: 30,
+      functions: 40,
+      lines: 35,
+      statements: 35
+    },
+    './modules/': {
+      branches: 60,
+      functions: 70,
+      lines: 65,
+      statements: 65
     }
   },
 

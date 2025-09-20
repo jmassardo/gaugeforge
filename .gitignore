@@ -71,6 +71,7 @@ gui/yarn-error.log
 gui/dist/
 gui/.electron-gyp/
 gui/electron-builder.env
+gui/coverage/
 
 # Local configuration overrides
 config.local.json

@@ -185,6 +185,218 @@ class PerformanceMetrics {
       lastResetTime: Date.now()
     };
   }
+
+  /**
+   * Get comprehensive PID performance profile
+   */
+  getPIDPerformanceProfile(pidCode) {
+    const metrics = this.getPIDMetrics(pidCode);
+    if (!metrics) {
+      return null;
+    }
+
+    const timeSinceLastRequest = Date.now() - metrics.lastRequestTime;
+    const successRate = (metrics.successfulRequests / metrics.totalRequests) * 100;
+    
+    // Performance classification
+    let performanceClass = 'Unknown';
+    let recommendedAction = 'Monitor';
+    
+    if (successRate > 95 && metrics.avgResponseTime < 100) {
+      performanceClass = 'Excellent';
+      recommendedAction = 'Increase polling frequency if needed';
+    } else if (successRate > 80 && metrics.avgResponseTime < 500) {
+      performanceClass = 'Good';
+      recommendedAction = 'Current settings optimal';
+    } else if (successRate > 60 && metrics.avgResponseTime < 2000) {
+      performanceClass = 'Fair';
+      recommendedAction = 'Consider reducing polling frequency';
+    } else {
+      performanceClass = 'Poor';
+      recommendedAction = 'Investigate connection issues or disable PID';
+    }
+
+    return {
+      pidCode,
+      performanceClass,
+      successRate: Math.round(successRate),
+      avgResponseTime: Math.round(metrics.avgResponseTime),
+      minResponseTime: Math.round(metrics.minResponseTime),
+      maxResponseTime: Math.round(metrics.maxResponseTime),
+      totalRequests: metrics.totalRequests,
+      errorCount: metrics.errorCount,
+      consecutiveErrors: metrics.consecutiveErrors,
+      dataTransferred: metrics.dataTransferred,
+      timeSinceLastRequest: Math.round(timeSinceLastRequest / 1000),
+      recommendedAction,
+      efficiency: Math.round(successRate * (1000 / metrics.avgResponseTime)),
+      stability: metrics.consecutiveErrors === 0 ? 100 : Math.max(0, 100 - (metrics.consecutiveErrors * 10))
+    };
+  }
+
+  /**
+   * Get system-wide performance analysis
+   */
+  getSystemPerformanceAnalysis() {
+    const globalMetrics = this.getGlobalMetrics();
+    const allPIDs = Array.from(this.metrics.keys());
+    
+    // Analyze overall system health
+    const systemHealth = {
+      overallSuccessRate: globalMetrics.totalRequests > 0 ? 
+        Math.round(((globalMetrics.totalRequests - globalMetrics.totalErrors) / globalMetrics.totalRequests) * 100) : 0,
+      avgSystemResponseTime: Math.round(globalMetrics.avgResponseTime),
+      requestThroughput: Math.round(globalMetrics.requestsPerSecond * 10) / 10,
+      activePIDs: allPIDs.length,
+      problemPIDs: this.getProblematicPIDs().length
+    };
+
+    // System performance classification
+    let systemClass = 'Unknown';
+    let systemRecommendation = 'Monitor system';
+    
+    if (systemHealth.overallSuccessRate > 95 && systemHealth.avgSystemResponseTime < 200) {
+      systemClass = 'Excellent';
+      systemRecommendation = 'System performing optimally';
+    } else if (systemHealth.overallSuccessRate > 85 && systemHealth.avgSystemResponseTime < 500) {
+      systemClass = 'Good';
+      systemRecommendation = 'System performing well';
+    } else if (systemHealth.overallSuccessRate > 70 && systemHealth.avgSystemResponseTime < 1000) {
+      systemClass = 'Fair';
+      systemRecommendation = 'Consider optimizing polling strategy';
+    } else {
+      systemClass = 'Poor';
+      systemRecommendation = 'System needs attention - check connection and reduce PID load';
+    }
+
+    return {
+      systemClass,
+      systemRecommendation,
+      ...systemHealth,
+      topPerformers: this.getTopPerformingPIDs(5),
+      problematicPIDs: this.getProblematicPIDs(0.15),
+      recommendations: this.generateOptimizationRecommendations()
+    };
+  }
+
+  /**
+   * Generate optimization recommendations based on performance data
+   */
+  generateOptimizationRecommendations() {
+    const recommendations = [];
+    const globalMetrics = this.getGlobalMetrics();
+    const problematicPIDs = this.getProblematicPIDs(0.2);
+    
+    // High error rate recommendation
+    if ((globalMetrics.totalErrors / globalMetrics.totalRequests) > 0.1) {
+      recommendations.push({
+        type: 'error_rate',
+        severity: 'high',
+        title: 'High System Error Rate',
+        description: `System error rate is ${Math.round((globalMetrics.totalErrors / globalMetrics.totalRequests) * 100)}%`,
+        action: 'Check OBD adapter connection and reduce polling frequency'
+      });
+    }
+
+    // Slow response time recommendation
+    if (globalMetrics.avgResponseTime > 1000) {
+      recommendations.push({
+        type: 'response_time',
+        severity: 'medium',
+        title: 'Slow Response Times',
+        description: `Average response time is ${Math.round(globalMetrics.avgResponseTime)}ms`,
+        action: 'Consider using a faster OBD adapter or reduce concurrent PID requests'
+      });
+    }
+
+    // High throughput recommendation
+    if (globalMetrics.requestsPerSecond > 10) {
+      recommendations.push({
+        type: 'throughput',
+        severity: 'medium',
+        title: 'High Request Throughput',
+        description: `Making ${Math.round(globalMetrics.requestsPerSecond)} requests/second`,
+        action: 'Monitor for potential OBD bus overload'
+      });
+    }
+
+    // Problematic PIDs recommendation
+    if (problematicPIDs.length > 0) {
+      recommendations.push({
+        type: 'problematic_pids',
+        severity: 'medium',
+        title: `${problematicPIDs.length} Problematic PIDs`,
+        description: `PIDs with high error rates: ${problematicPIDs.map(p => p.pidCode).join(', ')}`,
+        action: 'Consider disabling or reducing frequency for these PIDs'
+      });
+    }
+
+    // Resource efficiency recommendation
+    const efficiency = this.calculateSystemEfficiency();
+    if (efficiency < 70) {
+      recommendations.push({
+        type: 'efficiency',
+        severity: 'low',
+        title: 'Low System Efficiency',
+        description: `System efficiency is ${efficiency}%`,
+        action: 'Optimize PID selection and polling intervals'
+      });
+    }
+
+    return recommendations;
+  }
+
+  /**
+   * Calculate overall system efficiency score
+   */
+  calculateSystemEfficiency() {
+    const globalMetrics = this.getGlobalMetrics();
+    
+    if (globalMetrics.totalRequests === 0) return 100;
+    
+    const successRate = ((globalMetrics.totalRequests - globalMetrics.totalErrors) / globalMetrics.totalRequests) * 100;
+    const responseScore = Math.max(0, 100 - (globalMetrics.avgResponseTime / 20)); // 20ms = 1 point penalty
+    const throughputScore = Math.min(100, globalMetrics.requestsPerSecond * 10); // Up to 10 req/sec optimal
+    
+    return Math.round((successRate * 0.5) + (responseScore * 0.3) + (throughputScore * 0.2));
+  }
+
+  /**
+   * Export performance report
+   */
+  exportPerformanceReport() {
+    return {
+      timestamp: new Date().toISOString(),
+      globalMetrics: this.getGlobalMetrics(),
+      systemAnalysis: this.getSystemPerformanceAnalysis(),
+      individualPIDProfiles: Array.from(this.metrics.keys()).map(pidCode => 
+        this.getPIDPerformanceProfile(pidCode)
+      ),
+      summary: {
+        totalPIDsTracked: this.metrics.size,
+        systemEfficiency: this.calculateSystemEfficiency(),
+        uptime: Math.round((Date.now() - this.globalMetrics.lastResetTime) / 1000),
+        dataPoints: this.globalMetrics.totalRequests
+      }
+    };
+  }
+
+  /**
+   * Reset all performance metrics
+   */
+  reset() {
+    this.metrics.clear();
+    this.globalMetrics = {
+      totalRequests: 0,
+      totalErrors: 0,
+      avgResponseTime: 0,
+      maxResponseTime: 0,
+      minResponseTime: Infinity,
+      bandwidthUtilization: 0,
+      requestsPerSecond: 0,
+      lastResetTime: Date.now()
+    };
+  }
 }
 
 /**
@@ -699,6 +911,238 @@ class IntelligentPIDScheduler extends EventEmitter {
     
     this.emit('metricsReset');
     console.log('PID scheduler metrics and state reset');
+  }
+
+  // ========================================================================
+  // PID PERFORMANCE PROFILING METHODS
+  // ========================================================================
+
+  /**
+   * Get detailed performance profile for a specific PID
+   */
+  getPIDPerformanceProfile(pidCode) {
+    return this.metrics.getPIDPerformanceProfile(pidCode);
+  }
+
+  /**
+   * Get system-wide performance analysis
+   */
+  getSystemPerformanceAnalysis() {
+    return this.metrics.getSystemPerformanceAnalysis();
+  }
+
+  /**
+   * Get all PID performance profiles
+   */
+  getAllPIDPerformanceProfiles() {
+    const profiles = [];
+    for (const pidCode of this.activePIDs.keys()) {
+      const profile = this.getPIDPerformanceProfile(pidCode);
+      if (profile) {
+        profiles.push(profile);
+      }
+    }
+    return profiles.sort((a, b) => b.efficiency - a.efficiency);
+  }
+
+  /**
+   * Get performance recommendations for the current setup
+   */
+  getPerformanceRecommendations() {
+    return this.metrics.generateOptimizationRecommendations();
+  }
+
+  /**
+   * Generate comprehensive performance report
+   */
+  generatePerformanceReport() {
+    const report = this.metrics.exportPerformanceReport();
+    
+    // Add scheduler-specific information
+    report.schedulerInfo = {
+      strategy: this.strategy.name,
+      activePIDs: this.activePIDs.size,
+      pollingQueues: Array.from(this.pollingQueues.entries()).map(([priority, queue]) => ({
+        priority,
+        queueLength: queue.length
+      })),
+      isPolling: this.isPolling,
+      totalPollingTime: this.isPolling ? Date.now() - this.pollingStartTime : 0
+    };
+
+    return report;
+  }
+
+  /**
+   * Automatically optimize polling based on performance data
+   */
+  autoOptimizePolling() {
+    if (!this.isPolling) {
+      console.warn('Cannot optimize - polling not active');
+      return;
+    }
+
+    const recommendations = this.getPerformanceRecommendations();
+    let optimizationsMade = 0;
+
+    for (const recommendation of recommendations) {
+      switch (recommendation.type) {
+        case 'problematic_pids':
+          // Reduce frequency of problematic PIDs
+          const problematicPIDs = this.metrics.getProblematicPIDs(0.2);
+          problematicPIDs.forEach(pid => {
+            const pidConfig = this.activePIDs.get(pid.pidCode);
+            if (pidConfig) {
+              pidConfig.adaptiveInterval *= 1.5; // Reduce frequency by 50%
+              console.log(`Auto-optimized: Reduced frequency for problematic PID ${pid.pidCode}`);
+              optimizationsMade++;
+            }
+          });
+          break;
+
+        case 'response_time':
+          // Reduce overall system load
+          const averageInterval = Array.from(this.activePIDs.values())
+            .reduce((sum, config) => sum + config.adaptiveInterval, 0) / this.activePIDs.size;
+          
+          if (averageInterval < 1000) {
+            // Increase intervals globally by 20%
+            this.activePIDs.forEach((config, pidCode) => {
+              config.adaptiveInterval *= 1.2;
+            });
+            console.log('Auto-optimized: Increased all PID intervals to reduce response times');
+            optimizationsMade++;
+          }
+          break;
+
+        case 'throughput':
+          // Implement load balancing
+          if (this.strategy.name !== 'BANDWIDTH_LIMITED') {
+            this.setPollingStrategy('BANDWIDTH_LIMITED');
+            console.log('Auto-optimized: Switched to bandwidth-limited strategy');
+            optimizationsMade++;
+          }
+          break;
+      }
+    }
+
+    this.emit('autoOptimizationCompleted', {
+      optimizationsMade,
+      recommendations: recommendations.length
+    });
+
+    return {
+      optimizationsMade,
+      totalRecommendations: recommendations.length,
+      message: `Applied ${optimizationsMade} of ${recommendations.length} optimization recommendations`
+    };
+  }
+
+  /**
+   * Get PID efficiency ranking
+   */
+  getPIDEfficiencyRanking() {
+    const profiles = this.getAllPIDPerformanceProfiles();
+    return profiles.map((profile, index) => ({
+      rank: index + 1,
+      pidCode: profile.pidCode,
+      efficiency: profile.efficiency,
+      performanceClass: profile.performanceClass,
+      avgResponseTime: profile.avgResponseTime,
+      successRate: profile.successRate
+    }));
+  }
+
+  /**
+   * Monitor performance and emit alerts for issues
+   */
+  startPerformanceMonitoring() {
+    if (this.performanceMonitorInterval) {
+      clearInterval(this.performanceMonitorInterval);
+    }
+
+    this.performanceMonitorInterval = setInterval(() => {
+      const analysis = this.getSystemPerformanceAnalysis();
+      
+      // Alert on system performance issues
+      if (analysis.systemClass === 'Poor') {
+        this.emit('performanceAlert', {
+          type: 'system_performance',
+          severity: 'high',
+          message: analysis.systemRecommendation,
+          data: analysis
+        });
+      }
+
+      // Alert on individual PID issues
+      const problematicPIDs = this.metrics.getProblematicPIDs(0.3);
+      if (problematicPIDs.length > 0) {
+        this.emit('performanceAlert', {
+          type: 'problematic_pids',
+          severity: 'medium',
+          message: `${problematicPIDs.length} PIDs showing poor performance`,
+          data: problematicPIDs
+        });
+      }
+
+    }, 30000); // Check every 30 seconds
+  }
+
+  /**
+   * Stop performance monitoring
+   */
+  stopPerformanceMonitoring() {
+    if (this.performanceMonitorInterval) {
+      clearInterval(this.performanceMonitorInterval);
+      this.performanceMonitorInterval = null;
+    }
+  }
+
+  /**
+   * Set the OBD manager for the scheduler
+   */
+  setOBDManager(obdManager) {
+    this.obdManager = obdManager;
+    this.emit('obdManagerSet', { manager: obdManager });
+  }
+
+  /**
+   * Stop all polling operations
+   */
+  stopPolling() {
+    this.isPolling = false;
+    
+    if (this.currentPollingLoop) {
+      clearInterval(this.currentPollingLoop);
+      this.currentPollingLoop = null;
+    }
+    
+    this.stopPerformanceMonitoring();
+    this.emit('pollingStopped');
+  }
+
+  /**
+   * Reset the scheduler to initial state
+   */
+  reset() {
+    this.stopPolling();
+    
+    // Clear all PIDs and queues
+    this.activePIDs.clear();
+    for (const [priority, queue] of this.pollingQueues) {
+      queue.length = 0; // Clear array
+    }
+    
+    // Reset metrics
+    this.metrics.reset();
+    
+    // Reset intervals to base values
+    for (let priority = 1; priority <= 5; priority++) {
+      this.adaptiveIntervals.set(priority, this.baseIntervals.get(priority));
+    }
+    
+    this.lastOptimization = Date.now();
+    this.emit('reset');
   }
 }
 

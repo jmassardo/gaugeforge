@@ -5,6 +5,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>GaugeForge Configuration</title>
     <link rel="stylesheet" href="styles.css">
+    <link rel="stylesheet" href="template-browser.css">
+    <link rel="stylesheet" href="diagnostic-dashboard.css">
+    <link rel="stylesheet" href="hardware-testing.css">
+    <link rel="stylesheet" href="gauge-simulation-dashboard.css">
+    <link rel="stylesheet" href="alert-dashboard.css">
 </head>
 <body>
     <div id="app">
@@ -28,8 +33,21 @@
                         🔄 Load Defaults
                     </button>
                     <div class="separator"></div>
+                    <button id="auto-save-toggle-btn" class="toolbar-btn active" title="Toggle Auto-save (Currently Enabled)">
+                        🔄 Auto-save
+                    </button>
                     <button id="discard-changes-btn" class="toolbar-btn warning" title="Discard Changes">
                         ❌ Discard
+                    </button>
+                    <div class="separator"></div>
+                    <button id="diagnostic-dashboard-btn" class="toolbar-btn" title="Vehicle Diagnostics">
+                        🩺 Diagnostics
+                    </button>
+                    <button id="hardware-testing-btn" class="toolbar-btn" title="Hardware Testing Interface">
+                        🔧 Hardware Test
+                    </button>
+                    <button id="gauge-simulation-btn" class="toolbar-btn" title="Real-time Gauge Simulation">
+                        📊 Simulation
                     </button>
                 </div>
             </div>
@@ -49,8 +67,12 @@
                             <li><a href="#gauges" class="nav-link" data-section="gauges">Gauges</a></li>
                             <li><a href="#pids" class="nav-link" data-section="pids">PID Database</a></li>
                             <li><a href="#calculated-pids" class="nav-link" data-section="calculated-pids">🧮 Calculated PIDs</a></li>
+                            <li><a href="#alerts" class="nav-link" data-section="alerts">🔔 Alert System</a></li>
                             <li><a href="#livedata" class="nav-link" data-section="livedata">🔴 Live Data</a></li>
                             <li><a href="#obd" class="nav-link" data-section="obd">OBD Settings</a></li>
+                            <li><a href="#i2c-expansion" class="nav-link" data-section="i2c-expansion">🔌 I2C Expansion</a></li>
+                            <li><a href="#platform" class="nav-link" data-section="platform">🖥️ Platform</a></li>
+                            <li><a href="#error-logs" class="nav-link" data-section="error-logs">📋 Error Logs</a></li>
                             <li><a href="#stepper" class="nav-link" data-section="stepper">Stepper Motors</a></li>
                             <li><a href="#illumination" class="nav-link" data-section="illumination">RGB Illumination</a></li>
                             <li><a href="#validation" class="nav-link" data-section="validation">Validation</a></li>
@@ -61,7 +83,7 @@
 
             <div class="content">
                 <!-- General Section -->
-                <section id="general" class="config-section active">
+                <section id="general" class="config-section active" data-context-menu="config-section">
                     <h2>General Settings</h2>
                     <div class="form-group">
                         <label for="version">Configuration Version:</label>
@@ -86,7 +108,7 @@
                 </section>
 
                 <!-- Gauges Section -->
-                <section id="gauges" class="config-section">
+                <section id="gauges" class="config-section" data-context-menu="config-section">
                     <h2>Dashboard Layout</h2>
                     <div id="dashboard-container" class="dashboard">
                         <!-- Visual gauge dashboard will be rendered here -->
@@ -94,7 +116,7 @@
                 </section>
 
                 <!-- PID Database Section -->
-                <section id="pids" class="config-section">
+                <section id="pids" class="config-section" data-context-menu="config-section">
                     <h2>PID Database Management</h2>
                     <div class="pid-controls">
                         <button id="add-pid" class="btn btn-primary">Add New PID</button>
@@ -237,7 +259,7 @@
                 </section>
 
                 <!-- Calculated PIDs Section -->
-                <section id="calculated-pids" class="config-section">
+                <section id="calculated-pids" class="config-section" data-context-menu="config-section">
                     <h2>🧮 Calculated PIDs</h2>
                     <p class="section-description">
                         Create custom derived values using mathematical formulas that combine existing OBD-II data. 
@@ -273,14 +295,102 @@
                     </div>
                 </section>
 
+                <!-- Alert System Section -->
+                <section id="alerts" class="config-section" data-context-menu="config-section">
+                    <h2>🔔 Advanced Alert System</h2>
+                    <p class="section-description">
+                        Configure intelligent alerts for PID value thresholds, system health monitoring, 
+                        and automated notifications. Create rules to monitor engine parameters and receive
+                        visual/audio alerts when critical conditions are detected.
+                    </p>
+                    
+                    <div class="alerts-header">
+                        <div class="alerts-controls">
+                            <button id="create-pid-alert-btn" class="btn btn-primary">
+                                ➕ Create PID Alert
+                            </button>
+                            <button id="create-system-alert-btn" class="btn btn-secondary">
+                                ⚙️ Create System Alert
+                            </button>
+                            <button id="alert-settings-btn" class="btn btn-secondary">
+                                🔧 Alert Settings
+                            </button>
+                        </div>
+                        <div class="alerts-stats">
+                            <span class="stats-item">
+                                <strong id="active-alerts-count">0</strong> active alerts
+                            </span>
+                            <span class="stats-item">
+                                <strong id="alert-rules-count">0</strong> alert rules
+                            </span>
+                        </div>
+                    </div>
+
+                    <div class="alerts-tabs">
+                        <div class="tab-buttons">
+                            <button class="tab-btn active" data-tab="active-alerts">Active Alerts</button>
+                            <button class="tab-btn" data-tab="alert-rules">Alert Rules</button>
+                            <button class="tab-btn" data-tab="alert-history">Alert History</button>
+                        </div>
+
+                        <!-- Active Alerts Tab -->
+                        <div id="active-alerts-tab" class="tab-content active">
+                            <h3>Current Active Alerts</h3>
+                            <div id="active-alerts-container" class="alerts-container">
+                                <div id="no-active-alerts" class="empty-state">
+                                    <div class="empty-icon">🔔</div>
+                                    <h3>No Active Alerts</h3>
+                                    <p>All systems are operating within normal parameters.</p>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Alert Rules Tab -->
+                        <div id="alert-rules-tab" class="tab-content">
+                            <h3>Alert Rule Configuration</h3>
+                            <div id="alert-rules-container" class="alerts-container">
+                                <div id="no-alert-rules" class="empty-state">
+                                    <div class="empty-icon">⚙️</div>
+                                    <h3>No Alert Rules Configured</h3>
+                                    <p>Create alert rules to monitor PID values and system health.</p>
+                                    <button class="btn btn-primary" onclick="document.getElementById('create-pid-alert-btn').click()">
+                                        Create Your First Alert Rule
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Alert History Tab -->
+                        <div id="alert-history-tab" class="tab-content">
+                            <h3>Alert History & Statistics</h3>
+                            <div class="alert-history-controls">
+                                <button id="clear-alert-history-btn" class="btn btn-warning">
+                                    🗑️ Clear History
+                                </button>
+                                <button id="export-alert-history-btn" class="btn btn-secondary">
+                                    📤 Export History
+                                </button>
+                            </div>
+                            <div id="alert-history-container" class="alerts-container">
+                                <div id="no-alert-history" class="empty-state">
+                                    <div class="empty-icon">📋</div>
+                                    <h3>No Alert History</h3>
+                                    <p>Alert history will appear here once alerts have been triggered.</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
                 <!-- Live Data Section -->
-                <section id="livedata" class="config-section">
+                <section id="livedata" class="config-section" data-context-menu="config-section">
                     <h2>🔴 Live Data & Testing</h2>
                     
                     <div class="live-data-tabs">
                         <div class="tab-buttons">
                             <button class="tab-btn active" data-tab="connection">Connection</button>
                             <button class="tab-btn" data-tab="monitor">PID Monitor</button>
+                            <button class="tab-btn" data-tab="autodiscovery">Auto-Discovery</button>
                             <button class="tab-btn" data-tab="simulation">Gauge Sim</button>
                             <button class="tab-btn" data-tab="hardware">Hardware Test</button>
                         </div>
@@ -385,6 +495,169 @@
                                 <h4>Min/Max Values (Current Session)</h4>
                                 <div id="minmax-display">
                                     <p class="no-data">Start recording to track min/max values</p>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Auto-Discovery Tab -->
+                        <div id="autodiscovery-tab" class="tab-content">
+                            <h3>🔍 Smart PID Auto-Discovery</h3>
+                            
+                            <div class="discovery-main">
+                                <!-- Discovery Controls -->
+                                <div class="discovery-controls">
+                                    <div class="control-section">
+                                        <h4>Vehicle Information (Optional)</h4>
+                                        <div class="vehicle-form">
+                                            <div class="form-row">
+                                                <div class="form-group">
+                                                    <label for="discovery-manufacturer">Manufacturer:</label>
+                                                    <select id="discovery-manufacturer">
+                                                        <option value="">Auto-detect from VIN</option>
+                                                        <option value="FORD">Ford</option>
+                                                        <option value="GENERAL MOTORS">General Motors</option>
+                                                        <option value="TOYOTA">Toyota</option>
+                                                        <option value="HONDA">Honda</option>
+                                                        <option value="NISSAN">Nissan</option>
+                                                        <option value="CHRYSLER">Chrysler</option>
+                                                    </select>
+                                                </div>
+                                                <div class="form-group">
+                                                    <label for="discovery-model">Model:</label>
+                                                    <input type="text" id="discovery-model" placeholder="e.g., F-150, Prius">
+                                                </div>
+                                                <div class="form-group">
+                                                    <label for="discovery-year">Year:</label>
+                                                    <input type="number" id="discovery-year" min="1996" max="2025" placeholder="e.g., 2020">
+                                                </div>
+                                            </div>
+                                            <div class="form-row">
+                                                <div class="form-group">
+                                                    <label for="discovery-engine">Engine:</label>
+                                                    <input type="text" id="discovery-engine" placeholder="e.g., EcoBoost V6, Hybrid">
+                                                </div>
+                                                <div class="form-group">
+                                                    <label for="discovery-vin">VIN (Optional):</label>
+                                                    <input type="text" id="discovery-vin" placeholder="17-character VIN" maxlength="17">
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <div class="control-section">
+                                        <h4>Discovery Options</h4>
+                                        <div class="discovery-options">
+                                            <div class="option-group">
+                                                <label class="checkbox-label">
+                                                    <input type="checkbox" id="enable-vin-decoding" checked>
+                                                    <span class="checkmark"></span>
+                                                    Enable VIN Decoding
+                                                </label>
+                                                <small>Automatically detect vehicle info from VIN</small>
+                                            </div>
+                                            <div class="option-group">
+                                                <label class="checkbox-label">
+                                                    <input type="checkbox" id="enable-manufacturer-scanning" checked>
+                                                    <span class="checkmark"></span>
+                                                    Manufacturer-Specific PIDs
+                                                </label>
+                                                <small>Scan for brand-specific enhanced PIDs</small>
+                                            </div>
+                                            <div class="option-group">
+                                                <label class="checkbox-label">
+                                                    <input type="checkbox" id="enable-adaptive-scanning" checked>
+                                                    <span class="checkmark"></span>
+                                                    Adaptive Discovery
+                                                </label>
+                                                <small>Intelligent PID discovery based on detected features</small>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <div class="discovery-actions">
+                                        <button id="start-discovery" class="btn primary large">
+                                            🚀 Start Auto-Discovery
+                                        </button>
+                                        <button id="stop-discovery" class="btn secondary" disabled>
+                                            ⏹️ Stop Discovery
+                                        </button>
+                                        <button id="clear-discovery" class="btn secondary">
+                                            🗑️ Clear Results
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <!-- Discovery Progress -->
+                                <div id="discovery-progress" class="discovery-progress" style="display: none;">
+                                    <div class="progress-header">
+                                        <h4 id="discovery-phase">Initializing...</h4>
+                                        <div class="progress-stats">
+                                            <span id="discovery-time">00:00</span>
+                                            <span id="discovery-found">0 PIDs found</span>
+                                        </div>
+                                    </div>
+                                    <div class="progress-bar">
+                                        <div class="progress-fill" id="discovery-progress-fill" style="width: 0%"></div>
+                                    </div>
+                                    <div id="discovery-current-action" class="current-action">
+                                        Starting discovery...
+                                    </div>
+                                </div>
+
+                                <!-- Discovery Results -->
+                                <div id="discovery-results" class="discovery-results" style="display: none;">
+                                    <!-- Vehicle Info Panel -->
+                                    <div class="results-section">
+                                        <h4>🚗 Vehicle Information</h4>
+                                        <div id="vehicle-info-display" class="info-panel">
+                                            <!-- Vehicle details will be populated here -->
+                                        </div>
+                                    </div>
+
+                                    <!-- Supported PIDs Panel -->
+                                    <div class="results-section">
+                                        <h4>📊 Discovered PIDs</h4>
+                                        <div class="pid-results-tabs">
+                                            <button class="pid-tab-btn active" data-category="standard">Standard PIDs</button>
+                                            <button class="pid-tab-btn" data-category="manufacturer">Manufacturer PIDs</button>
+                                            <button class="pid-tab-btn" data-category="all">All PIDs</button>
+                                        </div>
+                                        <div class="pid-results-content">
+                                            <div id="standard-pids-list" class="pid-category active">
+                                                <div class="pid-list-container">
+                                                    <!-- Standard PIDs will be listed here -->
+                                                </div>
+                                            </div>
+                                            <div id="manufacturer-pids-list" class="pid-category">
+                                                <div class="pid-list-container">
+                                                    <!-- Manufacturer PIDs will be listed here -->
+                                                </div>
+                                            </div>
+                                            <div id="all-pids-list" class="pid-category">
+                                                <div class="pid-list-container">
+                                                    <!-- All PIDs will be listed here -->
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <!-- Discovery Summary -->
+                                    <div class="results-section">
+                                        <h4>📈 Discovery Summary</h4>
+                                        <div id="discovery-summary" class="summary-panel">
+                                            <!-- Summary metrics will be shown here -->
+                                        </div>
+                                    </div>
+
+                                    <!-- Actions -->
+                                    <div class="results-actions">
+                                        <button id="export-discovery-results" class="btn secondary">
+                                            💾 Export Results
+                                        </button>
+                                        <button id="add-discovered-pids" class="btn primary">
+                                            ➕ Add PIDs to Configuration
+                                        </button>
+                                    </div>
                                 </div>
                             </div>
                         </div>
@@ -505,7 +778,7 @@
                 </section>
 
                 <!-- OBD Section -->
-                <section id="obd" class="config-section">
+                <section id="obd" class="config-section" data-context-menu="config-section">
                     <h2>OBD-II Settings</h2>
                     <div class="form-group">
                         <label for="obd-rx-pin">RX Pin:</label>
@@ -543,8 +816,241 @@
                     </div>
                 </section>
 
+                <!-- I2C Expansion Section -->
+                <section id="i2c-expansion" class="config-section" data-context-menu="config-section">
+                    <h2>I2C Expansion Management</h2>
+                    <div class="expansion-overview">
+                        <div class="expansion-status">
+                            <div class="status-card">
+                                <h3>Expansion Status</h3>
+                                <div id="expansion-summary">
+                                    <div class="status-item">
+                                        <span class="label">Total Expanders:</span>
+                                        <span id="total-expanders">0</span>
+                                    </div>
+                                    <div class="status-item">
+                                        <span class="label">Available Pins:</span>
+                                        <span id="available-pins">0</span>
+                                    </div>
+                                    <div class="status-item">
+                                        <span class="label">Max Gauges:</span>
+                                        <span id="max-gauges">0</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <div class="expansion-controls">
+                            <button id="init-i2c-expansion" class="btn btn-primary">Initialize I2C Expansion</button>
+                            <button id="scan-expanders" class="btn btn-secondary" disabled>Scan for Expanders</button>
+                            <button id="add-expander-manual" class="btn btn-secondary" disabled>Add Expander Manually</button>
+                        </div>
+                    </div>
+
+                    <div class="expander-configuration" id="expander-config" style="display: none;">
+                        <h3>MCP23017 Expanders</h3>
+                        
+                        <div class="expander-settings">
+                            <div class="form-group">
+                                <label for="allocation-strategy">Pin Allocation Strategy:</label>
+                                <select id="allocation-strategy">
+                                    <option value="balanced">Balanced - Fill expanders evenly</option>
+                                    <option value="sequential">Sequential - Fill expanders in order</option>
+                                </select>
+                            </div>
+                            <div class="form-group">
+                                <label>
+                                    <input type="checkbox" id="auto-discovery" checked>
+                                    Enable Auto-Discovery
+                                </label>
+                            </div>
+                        </div>
+
+                        <div id="expander-list" class="expander-list">
+                            <!-- Expander cards will be populated dynamically -->
+                        </div>
+                    </div>
+
+                    <!-- Add Expander Modal -->
+                    <div id="add-expander-modal" class="modal" style="display: none;">
+                        <div class="modal-content">
+                            <div class="modal-header">
+                                <h3>Add MCP23017 Expander</h3>
+                                <span class="close-modal">&times;</span>
+                            </div>
+                            <div class="modal-body">
+                                <div class="form-group">
+                                    <label for="expander-address">I2C Address:</label>
+                                    <select id="expander-address">
+                                        <option value="0x20">0x20 (default)</option>
+                                        <option value="0x21">0x21</option>
+                                        <option value="0x22">0x22</option>
+                                        <option value="0x23">0x23</option>
+                                        <option value="0x24">0x24</option>
+                                        <option value="0x25">0x25</option>
+                                        <option value="0x26">0x26</option>
+                                        <option value="0x27">0x27</option>
+                                    </select>
+                                </div>
+                                <div class="form-group">
+                                    <label for="expander-name">Name:</label>
+                                    <input type="text" id="expander-name" placeholder="e.g., Main Expander">
+                                </div>
+                                <div class="form-group">
+                                    <label for="expander-description">Description:</label>
+                                    <textarea id="expander-description" placeholder="Optional description"></textarea>
+                                </div>
+                                <div class="form-group">
+                                    <label>
+                                        <input type="checkbox" id="expander-pullup" checked>
+                                        Enable Pull-up Resistors
+                                    </label>
+                                </div>
+                            </div>
+                            <div class="modal-footer">
+                                <button id="cancel-add-expander" class="btn btn-secondary">Cancel</button>
+                                <button id="confirm-add-expander" class="btn btn-primary">Add Expander</button>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Platform Management Section -->
+                <section id="platform" class="config-section" data-context-menu="config-section">
+                    <h2>Platform Configuration</h2>
+                    <p>Select and configure your target Arduino platform. Different platforms support different numbers of gauges and have varying capabilities.</p>
+                    
+                    <div class="platform-selector">
+                        <h3>Select Platform</h3>
+                        <div class="platform-grid" id="platform-grid">
+                            <!-- Platforms will be populated here -->
+                        </div>
+                    </div>
+
+                    <div class="current-platform-info" id="current-platform-info">
+                        <h3>Current Platform</h3>
+                        <div class="platform-details">
+                            <div class="platform-card active" id="current-platform-card">
+                                <h4 id="current-platform-name">No platform selected</h4>
+                                <div class="platform-specs">
+                                    <div class="spec-item">
+                                        <span class="spec-label">Max Gauges:</span>
+                                        <span class="spec-value" id="current-max-gauges">0</span>
+                                    </div>
+                                    <div class="spec-item">
+                                        <span class="spec-label">Flash Memory:</span>
+                                        <span class="spec-value" id="current-flash-memory">-</span>
+                                    </div>
+                                    <div class="spec-item">
+                                        <span class="spec-label">SRAM:</span>
+                                        <span class="spec-value" id="current-sram-memory">-</span>
+                                    </div>
+                                    <div class="spec-item">
+                                        <span class="spec-label">Clock Speed:</span>
+                                        <span class="spec-value" id="current-clock-speed">-</span>
+                                    </div>
+                                </div>
+                                <div class="platform-features" id="current-platform-features">
+                                    <!-- Features will be populated here -->
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="platform-actions">
+                        <button id="validate-configuration-btn" class="btn btn-secondary">
+                            🔍 Validate Configuration
+                        </button>
+                        <button id="get-recommended-pins-btn" class="btn btn-secondary">
+                            📌 Get Recommended Pins
+                        </button>
+                        <button id="generate-platform-code-btn" class="btn btn-primary">
+                            🔧 Generate Platform Code
+                        </button>
+                    </div>
+
+                    <div class="validation-results" id="validation-results" style="display: none;">
+                        <h3>Configuration Validation</h3>
+                        <div id="validation-content">
+                            <!-- Validation results will be shown here -->
+                        </div>
+                    </div>
+
+                    <div class="pin-recommendations" id="pin-recommendations" style="display: none;">
+                        <h3>Recommended Pin Assignments</h3>
+                        <div id="pin-recommendations-content">
+                            <!-- Pin recommendations will be shown here -->
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Error Logs Section -->
+                <section id="error-logs" class="config-section" data-context-menu="config-section">
+                    <h2>Error Logs & Diagnostics</h2>
+                    <p>View application error logs, diagnostic information, and test error handling functionality.</p>
+                    
+                    <div class="error-log-controls">
+                        <div class="log-filters">
+                            <label for="log-level-filter">Filter by Level:</label>
+                            <select id="log-level-filter">
+                                <option value="">All Levels</option>
+                                <option value="error">Errors Only</option>
+                                <option value="warning">Warnings Only</option>
+                                <option value="info">Info Only</option>
+                                <option value="debug">Debug Only</option>
+                            </select>
+                        </div>
+                        
+                        <div class="log-actions">
+                            <button id="refresh-logs-btn" class="btn btn-secondary">🔄 Refresh</button>
+                            <button id="clear-logs-btn" class="btn btn-warning">🗑️ Clear Logs</button>
+                            <button id="export-logs-btn" class="btn btn-secondary">💾 Export</button>
+                        </div>
+                    </div>
+
+                    <div class="error-statistics" id="error-statistics">
+                        <h3>Error Statistics</h3>
+                        <div class="stats-grid">
+                            <!-- Statistics will be populated here -->
+                        </div>
+                    </div>
+
+                    <div class="error-log-viewer">
+                        <h3>Recent Logs</h3>
+                        <div class="log-container" id="error-log-container">
+                            <div class="log-placeholder">
+                                Loading error logs...
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="error-testing">
+                        <h3>Error Handling Testing</h3>
+                        <p>Test the error handling system with different error types:</p>
+                        <div class="test-actions">
+                            <button id="test-config-error-btn" class="btn btn-secondary">Test Configuration Error</button>
+                            <button id="test-platform-error-btn" class="btn btn-secondary">Test Platform Error</button>
+                            <button id="test-js-error-btn" class="btn btn-secondary">Test JavaScript Error</button>
+                            <button id="test-promise-error-btn" class="btn btn-secondary">Test Promise Rejection</button>
+                        </div>
+                    </div>
+
+                    <div class="log-level-settings">
+                        <h3>Logging Settings</h3>
+                        <div class="form-group">
+                            <label for="global-log-level">Global Log Level:</label>
+                            <select id="global-log-level">
+                                <option value="debug">Debug (All Messages)</option>
+                                <option value="info" selected>Info (Standard Messages)</option>
+                                <option value="warning">Warning (Important Messages Only)</option>
+                                <option value="error">Error (Critical Messages Only)</option>
+                            </select>
+                        </div>
+                    </div>
+                </section>
+
                 <!-- Stepper Section -->
-                <section id="stepper" class="config-section">
+                <section id="stepper" class="config-section" data-context-menu="config-section">
                     <h2>Stepper Motor Settings</h2>
                     <div class="form-group">
                         <label for="steps-per-revolution">Steps per Revolution:</label>
@@ -589,7 +1095,7 @@
                 </section>
 
                 <!-- RGB Illumination Section -->
-                <section id="illumination" class="config-section">
+                <section id="illumination" class="config-section" data-context-menu="config-section">
                     <h2>RGB Illumination Settings</h2>
                     <div class="form-group">
                         <label>
@@ -693,7 +1199,7 @@
                 </section>
 
                 <!-- Validation Section -->
-                <section id="validation" class="config-section">
+                <section id="validation" class="config-section" data-context-menu="config-section">
                     <h2>Configuration Validation</h2>
                     <div class="validation-controls">
                         <button id="validate-config" class="btn btn-primary">Validate Configuration</button>
@@ -890,6 +1396,186 @@
         </div>
     </div>
 
+    <!-- Platform Code Modal -->
+    <div id="platform-code-modal" class="modal">
+        <div class="modal-content large">
+            <div class="modal-header">
+                <h3>Platform-Specific Arduino Code</h3>
+                <span class="close-modal">&times;</span>
+            </div>
+            <div class="modal-body">
+                <div class="platform-code-info">
+                    <div class="code-section">
+                        <h4>Platform Information</h4>
+                        <div id="platform-code-info">
+                            <!-- Platform info will be populated here -->
+                        </div>
+                    </div>
+                    
+                    <div class="code-section">
+                        <h4>Configuration Validation</h4>
+                        <div id="platform-validation-results">
+                            <!-- Validation results will be shown here -->
+                        </div>
+                    </div>
+                    
+                    <div class="code-section">
+                        <h4>Generated Arduino Code</h4>
+                        <div class="code-tabs">
+                            <button class="code-tab active" data-tab="includes">Includes</button>
+                            <button class="code-tab" data-tab="defines">Defines</button>
+                            <button class="code-tab" data-tab="setup">Setup Code</button>
+                            <button class="code-tab" data-tab="loop">Loop Code</button>
+                        </div>
+                        <div class="code-content">
+                            <textarea id="platform-code-includes" class="code-area active" readonly></textarea>
+                            <textarea id="platform-code-defines" class="code-area" readonly></textarea>
+                            <textarea id="platform-code-setup" class="code-area" readonly></textarea>
+                            <textarea id="platform-code-loop" class="code-area" readonly></textarea>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button id="copy-platform-code-btn" class="btn btn-primary">Copy All Code</button>
+                <button id="save-platform-code-btn" class="btn btn-secondary">Save to File</button>
+                <button id="platform-code-cancel-btn" class="btn btn-secondary">Close</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Alert System Modals -->
+    <div id="create-pid-alert-modal" class="modal" style="display: none;">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3>Create PID Alert Rule</h3>
+                <span class="close" id="close-pid-alert-modal">&times;</span>
+            </div>
+            <div class="modal-body">
+                <div class="form-group">
+                    <label for="alert-pid-select">PID to Monitor:</label>
+                    <select id="alert-pid-select" class="form-control">
+                        <option value="">Select PID...</option>
+                        <!-- Options will be populated dynamically -->
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="alert-description">Alert Description:</label>
+                    <input type="text" id="alert-description" class="form-control" placeholder="e.g., High Engine RPM Alert">
+                </div>
+                <div class="form-group">
+                    <label for="warning-threshold">Warning Threshold:</label>
+                    <input type="number" id="warning-threshold" class="form-control" placeholder="Warning value">
+                </div>
+                <div class="form-group">
+                    <label for="critical-threshold">Critical Threshold:</label>
+                    <input type="number" id="critical-threshold" class="form-control" placeholder="Critical value">
+                </div>
+                <div class="form-group">
+                    <label for="threshold-condition">Condition:</label>
+                    <select id="threshold-condition" class="form-control">
+                        <option value="greater_than">Greater Than</option>
+                        <option value="less_than">Less Than</option>
+                        <option value="equals">Equals</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <div class="checkbox-group">
+                        <label>
+                            <input type="checkbox" id="alert-audio-enabled" checked> Audio Alert
+                        </label>
+                        <label>
+                            <input type="checkbox" id="alert-visual-enabled" checked> Visual Alert
+                        </label>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button id="save-pid-alert-btn" class="btn btn-primary">Create Alert Rule</button>
+                <button id="cancel-pid-alert-btn" class="btn btn-secondary">Cancel</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="create-system-alert-modal" class="modal" style="display: none;">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3>Create System Alert Rule</h3>
+                <span class="close" id="close-system-alert-modal">&times;</span>
+            </div>
+            <div class="modal-body">
+                <div class="form-group">
+                    <label for="system-alert-type">System Metric:</label>
+                    <select id="system-alert-type" class="form-control">
+                        <option value="health">System Health Score</option>
+                        <option value="errors">Error Count</option>
+                        <option value="warnings">Warning Count</option>
+                        <option value="response_time">Response Time</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="system-alert-description">Alert Description:</label>
+                    <input type="text" id="system-alert-description" class="form-control" placeholder="e.g., Low System Health">
+                </div>
+                <div class="form-group">
+                    <label for="system-alert-threshold">Threshold Value:</label>
+                    <input type="number" id="system-alert-threshold" class="form-control" placeholder="Threshold value">
+                </div>
+                <div class="form-group">
+                    <label for="system-alert-condition">Condition:</label>
+                    <select id="system-alert-condition" class="form-control">
+                        <option value="less_than">Less Than</option>
+                        <option value="greater_than">Greater Than</option>
+                        <option value="equals">Equals</option>
+                    </select>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button id="save-system-alert-btn" class="btn btn-primary">Create Alert Rule</button>
+                <button id="cancel-system-alert-btn" class="btn btn-secondary">Cancel</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="alert-settings-modal" class="modal" style="display: none;">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3>Alert System Settings</h3>
+                <span class="close" id="close-alert-settings-modal">&times;</span>
+            </div>
+            <div class="modal-body">
+                <div class="form-group">
+                    <div class="checkbox-group">
+                        <label>
+                            <input type="checkbox" id="global-audio-enabled" checked> Enable Audio Alerts
+                        </label>
+                        <label>
+                            <input type="checkbox" id="global-visual-enabled" checked> Enable Visual Alerts
+                        </label>
+                        <label>
+                            <input type="checkbox" id="system-alerts-enabled" checked> Enable System Alerts
+                        </label>
+                        <label>
+                            <input type="checkbox" id="debug-mode-enabled"> Debug Mode
+                        </label>
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label for="notification-timeout">Notification Display Time (seconds):</label>
+                    <input type="number" id="notification-timeout" class="form-control" value="5" min="1" max="30">
+                </div>
+                <div class="form-group">
+                    <label for="cooldown-period">Alert Cooldown Period (seconds):</label>
+                    <input type="number" id="cooldown-period" class="form-control" value="30" min="5" max="300">
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button id="save-alert-settings-btn" class="btn btn-primary">Save Settings</button>
+                <button id="cancel-alert-settings-btn" class="btn btn-secondary">Cancel</button>
+            </div>
+        </div>
+    </div>
+
     <footer class="status-footer">
         <div class="status-bar">
             <span id="status-message">Ready</span>
@@ -902,6 +1588,60 @@
         </div>
     </footer>
 
+    <!-- Context Menus -->
+    <div id="gauge-context-menu" class="context-menu" style="display: none;">
+        <ul>
+            <li data-action="configure">📊 Configure Gauge</li>
+            <li data-action="duplicate">📋 Duplicate</li>
+            <li data-action="test">🧪 Test Gauge</li>
+            <li class="separator"></li>
+            <li data-action="calibrate">🎯 Calibrate</li>
+            <li data-action="reset-position">↺ Reset Position</li>
+            <li class="separator"></li>
+            <li data-action="delete" class="danger">🗑️ Delete</li>
+        </ul>
+    </div>
+
+    <div id="pid-context-menu" class="context-menu" style="display: none;">
+        <ul>
+            <li data-action="edit">✏️ Edit PID</li>
+            <li data-action="duplicate">📋 Duplicate</li>
+            <li data-action="test">🧪 Test PID</li>
+            <li class="separator"></li>
+            <li data-action="export">📤 Export</li>
+            <li data-action="view-details">📋 View Details</li>
+            <li class="separator"></li>
+            <li data-action="delete" class="danger">🗑️ Delete</li>
+        </ul>
+    </div>
+
+    <div id="config-section-context-menu" class="context-menu" style="display: none;">
+        <ul>
+            <li data-action="export-section">📤 Export Section</li>
+            <li data-action="import-section">📥 Import Section</li>
+            <li data-action="reset-section">↺ Reset to Defaults</li>
+            <li class="separator"></li>
+            <li data-action="copy-settings">📋 Copy Settings</li>
+            <li data-action="paste-settings">📄 Paste Settings</li>
+        </ul>
+    </div>
+
+    <script src="client-error-handler.js"></script>
+    <script src="../undo-redo-manager.js"></script>
+    <script src="../configuration-template-manager.js"></script>
+    <script src="../modules/configuration-template-system.js"></script>
+    <script src="../modules/template-manager-interface.js"></script>
+    <script src="../modules/diagnostic-trouble-codes.js"></script>
+    <script src="../modules/diagnostic-dashboard-interface.js"></script>
+    <script src="../modules/hardware-testing-interface.js"></script>
+    <script src="../modules/hardware-testing-dashboard.js"></script>
+    <script src="../modules/gauge-simulation-engine.js"></script>
+    <script src="../modules/gauge-simulation-dashboard.js"></script>
+    <script src="../modules/advanced-alert-system.js"></script>
+    <script src="../modules/alert-dashboard.js"></script>
+    <script src="alert-system-integration.js"></script>
+    <script src="../performance-monitor.js"></script>
+    <script src="../performance-dashboard.js"></script>
     <script src="script.js"></script>
 </body>
 </html>

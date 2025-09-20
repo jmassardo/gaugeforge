@@ -1,0 +1,39 @@
+# Prettier ignore patterns
+# These files should not be formatted automatically
+
+# Generated files
+node_modules/
+dist/
+build/
+coverage/
+
+# Minified files
+*.min.js
+*.min.css
+
+# Documentation builds
+docs/_build/
+_site/
+
+# Configuration files that have specific formatting requirements
+package-lock.json
+yarn.lock
+
+# Binary assets
+*.png
+*.jpg
+*.jpeg
+*.gif
+*.ico
+*.svg
+*.woff
+*.woff2
+*.ttf
+*.eot
+
+# IDE files
+.vscode/
+.idea/
+
+# Logs
+*.log

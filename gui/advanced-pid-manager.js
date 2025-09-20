@@ -882,6 +882,46 @@ class AdvancedPIDManager extends EventEmitter {
   }
 
   /**
+   * Reset the PID manager to initial state
+   */
+  reset() {
+    // Stop any active polling
+    if (this.isPolling) {
+      this.stopPolling();
+    }
+    
+    // Clear all runtime data structures
+    this.activePids.clear();
+    this.pollingSchedule.clear();
+    this.responseTimeStats.clear();
+    this.validationHistory.clear();
+    this.suspiciousPatterns.clear();
+    
+    // Reset state
+    this.isPolling = false;
+    this.currentPollCycle = 0;
+    this.pollingInterval = null;
+    
+    // Reinitialize categories
+    this.initializePidCategories();
+    
+    this.emit('reset');
+    console.log('Advanced PID Manager reset to initial state');
+  }
+
+  /**
+   * Stop polling operations
+   */
+  stopPolling() {
+    if (this.pollingInterval) {
+      clearInterval(this.pollingInterval);
+      this.pollingInterval = null;
+    }
+    this.isPolling = false;
+    this.emit('pollingStopped');
+  }
+
+  /**
    * Initialize PID categories
    */
   initializePidCategories() {

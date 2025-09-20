@@ -11,6 +11,8 @@
 
 const { SerialPort } = require('serialport');
 const EventEmitter = require('events');
+const { SmartPIDAutoDiscovery } = require('./smart-pid-autodiscovery');
+const { EnhancedManufacturerPIDLibrary } = require('./enhanced-manufacturer-pid-library');
 
 // Import architecture definitions
 const {
@@ -59,6 +61,51 @@ class EnhancedOBDManager extends EventEmitter {
     this.commandQueue = [];
     this.currentCommand = null;
     this.isProcessingQueue = false;
+
+    // Initialize auto-discovery system
+    this.manufacturerLibrary = new EnhancedManufacturerPIDLibrary();
+    this.autoDiscovery = new SmartPIDAutoDiscovery(
+      this, // Pass OBD manager reference
+      this.manufacturerLibrary,
+      {
+        timeoutDuration: 3000,
+        maxConcurrentScans: 2,
+        enableManufacturerScanning: true,
+        enableVINDecoding: true,
+        enableAdaptiveScanning: true,
+        scanRetryAttempts: 2
+      }
+    );
+
+    // Set up auto-discovery event forwarding
+    this.autoDiscovery.on('discoveryStarted', (data) => this.emit('autoDiscoveryStarted', data));
+    this.autoDiscovery.on('vehicleIdentified', (data) => this.emit('vehicleIdentified', data));
+    this.autoDiscovery.on('standardPIDsDiscovered', (data) => this.emit('standardPIDsDiscovered', data));
+    this.autoDiscovery.on('manufacturerPIDsDiscovered', (data) => this.emit('manufacturerPIDsDiscovered', data));
+    this.autoDiscovery.on('adaptivePIDsDiscovered', (data) => this.emit('adaptivePIDsDiscovered', data));
+    this.autoDiscovery.on('discoveryCompleted', (data) => this.emit('autoDiscoveryCompleted', data));
+    this.autoDiscovery.on('discoveryError', (error) => this.emit('autoDiscoveryError', error));
+    this.autoDiscovery.on('scanProgress', (progress) => this.emit('autoDiscoveryScanProgress', progress));
+    this.autoDiscovery.on('pidDiscovered', (pidInfo) => this.emit('pidDiscovered', pidInfo));
+
+    // Data source capabilities for alert system
+    this.dataSource = {
+      isMonitoring: false,
+      monitoredPIDs: new Map(), // PID -> { interval, lastValue, callback }
+      monitoringInterval: null,
+      dataCache: new Map(), // PID -> { value, timestamp }
+      updateRate: 250 // Default 250ms updates
+    };
+    
+    // Initialize data source identifier
+    this.dataSourceId = 'obd-manager';
+    this.dataSourceName = 'Enhanced OBD Manager';
+    this.dataSourceCapabilities = {
+      realTime: true,
+      historical: false,
+      alertCompatible: true,
+      supportedDataTypes: ['numeric', 'boolean']
+    };
   }
 
   // ========================================================================
@@ -1005,6 +1052,311 @@ class EnhancedOBDManager extends EventEmitter {
     } catch (error) {
       return { success: false, error: error.message };
     }
+  }
+
+  // ========================================================================
+  // DATA SOURCE CAPABILITIES FOR ALERT SYSTEM
+  // ========================================================================
+
+  /**
+   * Start monitoring PIDs for real-time data
+   */
+  startDataMonitoring(pidList = [], updateRate = 250) {
+    if (this.currentState !== CONNECTION_STATES.CONNECTED) {
+      throw new Error('Must be connected to start data monitoring');
+    }
+
+    if (this.dataSource.isMonitoring) {
+      this.stopDataMonitoring();
+    }
+
+    this.dataSource.updateRate = updateRate;
+    this.dataSource.isMonitoring = true;
+
+    // Set up monitoring for requested PIDs
+    if (pidList.length > 0) {
+      pidList.forEach(pidConfig => {
+        this.addPIDToMonitoring(pidConfig);
+      });
+    }
+
+    // Start monitoring loop
+    this.dataSource.monitoringInterval = setInterval(() => {
+      this.performDataMonitoringCycle();
+    }, this.dataSource.updateRate);
+
+    this.emit('dataMonitoringStarted', {
+      pidCount: this.dataSource.monitoredPIDs.size,
+      updateRate: this.dataSource.updateRate
+    });
+
+    console.log(`Data monitoring started with ${this.dataSource.monitoredPIDs.size} PIDs at ${updateRate}ms intervals`);
+  }
+
+  /**
+   * Stop PID data monitoring
+   */
+  stopDataMonitoring() {
+    if (!this.dataSource.isMonitoring) return;
+
+    if (this.dataSource.monitoringInterval) {
+      clearInterval(this.dataSource.monitoringInterval);
+      this.dataSource.monitoringInterval = null;
+    }
+
+    this.dataSource.isMonitoring = false;
+    this.dataSource.monitoredPIDs.clear();
+    this.dataSource.dataCache.clear();
+
+    this.emit('dataMonitoringStopped');
+    console.log('Data monitoring stopped');
+  }
+
+  /**
+   * Add PID to monitoring list
+   */
+  addPIDToMonitoring(pidConfig) {
+    const { pid, name, unit, formula } = pidConfig;
+    
+    this.dataSource.monitoredPIDs.set(pid, {
+      name: name || `PID_${pid}`,
+      unit: unit || 'raw',
+      formula: formula || null,
+      lastValue: null,
+      lastUpdate: null,
+      errorCount: 0
+    });
+
+    console.log(`Added PID ${pid} (${name}) to monitoring`);
+  }
+
+  /**
+   * Remove PID from monitoring
+   */
+  removePIDFromMonitoring(pid) {
+    if (this.dataSource.monitoredPIDs.has(pid)) {
+      this.dataSource.monitoredPIDs.delete(pid);
+      this.dataSource.dataCache.delete(pid);
+      console.log(`Removed PID ${pid} from monitoring`);
+    }
+  }
+
+  /**
+   * Perform one cycle of data monitoring
+   */
+  async performDataMonitoringCycle() {
+    if (!this.dataSource.isMonitoring || this.dataSource.monitoredPIDs.size === 0) {
+      return;
+    }
+
+    const timestamp = Date.now();
+    const updatedData = {};
+
+    // Query each monitored PID
+    for (const [pid, config] of this.dataSource.monitoredPIDs) {
+      try {
+        const result = await this.readPID(pid);
+        
+        if (result.success) {
+          let value = result.value;
+          
+          // Apply formula if provided
+          if (config.formula && typeof config.formula === 'function') {
+            value = config.formula(value);
+          }
+
+          // Update cache and config
+          config.lastValue = value;
+          config.lastUpdate = timestamp;
+          config.errorCount = 0;
+
+          this.dataSource.dataCache.set(pid, {
+            value,
+            timestamp,
+            unit: config.unit,
+            name: config.name
+          });
+
+          updatedData[pid] = {
+            pid,
+            name: config.name,
+            value,
+            unit: config.unit,
+            timestamp
+          };
+
+        } else {
+          config.errorCount++;
+          console.warn(`Failed to read PID ${pid}: ${result.error}`);
+        }
+
+      } catch (error) {
+        config.errorCount++;
+        console.error(`Error reading PID ${pid}:`, error.message);
+      }
+    }
+
+    // Emit data update event for alert system
+    if (Object.keys(updatedData).length > 0) {
+      this.emit('dataUpdate', {
+        sourceId: this.dataSourceId,
+        timestamp,
+        data: updatedData
+      });
+    }
+  }
+
+  /**
+   * Get current cached data for all monitored PIDs
+   */
+  getCurrentData() {
+    const data = {};
+    
+    for (const [pid, cacheEntry] of this.dataSource.dataCache) {
+      data[pid] = {
+        pid,
+        name: cacheEntry.name,
+        value: cacheEntry.value,
+        unit: cacheEntry.unit,
+        timestamp: cacheEntry.timestamp
+      };
+    }
+    
+    return data;
+  }
+
+  /**
+   * Get specific PID value by ID
+   */
+  getDataValue(pid) {
+    const cached = this.dataSource.dataCache.get(pid);
+    return cached ? cached.value : null;
+  }
+
+  /**
+   * Get data source information for alert system registration
+   */
+  getDataSourceInfo() {
+    return {
+      id: this.dataSourceId,
+      name: this.dataSourceName,
+      capabilities: this.dataSourceCapabilities,
+      isConnected: this.currentState === CONNECTION_STATES.CONNECTED,
+      isMonitoring: this.dataSource.isMonitoring,
+      monitoredPIDs: Array.from(this.dataSource.monitoredPIDs.keys()),
+      updateRate: this.dataSource.updateRate
+    };
+  }
+
+  /**
+   * Get available data points for alert system
+   */
+  getAvailableDataPoints() {
+    const dataPoints = [];
+    
+    // Add currently monitored PIDs
+    for (const [pid, config] of this.dataSource.monitoredPIDs) {
+      dataPoints.push({
+        id: pid,
+        name: config.name,
+        unit: config.unit,
+        type: 'numeric',
+        category: 'obd',
+        description: `OBD PID ${pid} - ${config.name}`
+      });
+    }
+    
+    // Add standard PIDs that could be monitored
+    const standardPIDs = [
+      { pid: '05', name: 'Coolant Temperature', unit: '°C' },
+      { pid: '0C', name: 'Engine RPM', unit: 'rpm' },
+      { pid: '0D', name: 'Vehicle Speed', unit: 'km/h' },
+      { pid: '0F', name: 'Intake Air Temperature', unit: '°C' },
+      { pid: '11', name: 'Throttle Position', unit: '%' },
+      { pid: '23', name: 'Fuel Rail Pressure', unit: 'kPa' },
+      { pid: '2F', name: 'Fuel Level', unit: '%' }
+    ];
+    
+    for (const standardPID of standardPIDs) {
+      if (!this.dataSource.monitoredPIDs.has(standardPID.pid)) {
+        dataPoints.push({
+          id: standardPID.pid,
+          name: standardPID.name,
+          unit: standardPID.unit,
+          type: 'numeric',
+          category: 'obd',
+          description: `Standard OBD PID ${standardPID.pid} - ${standardPID.name}`
+        });
+      }
+    }
+    
+    return dataPoints;
+  }
+
+  // ========================================================================
+  // AUTO-DISCOVERY INTEGRATION
+  // ========================================================================
+
+  /**
+   * Start auto-discovery of supported PIDs for connected vehicle
+   */
+  async startAutoDiscovery(vehicleInfo = null) {
+    if (this.currentState !== CONNECTION_STATES.CONNECTED) {
+      throw new Error('Must be connected to start auto-discovery');
+    }
+
+    if (this.autoDiscovery.isScanning()) {
+      throw new Error('Auto-discovery already in progress');
+    }
+
+    console.log('Starting PID auto-discovery...');
+    
+    try {
+      const results = await this.autoDiscovery.startAutoDiscovery(vehicleInfo);
+      return results;
+    } catch (error) {
+      console.error('Auto-discovery failed:', error);
+      throw error;
+    }
+  }
+
+  /**
+   * Stop ongoing auto-discovery process
+   */
+  stopAutoDiscovery() {
+    if (this.autoDiscovery.isScanning()) {
+      this.autoDiscovery.stopDiscovery();
+      console.log('Auto-discovery stopped');
+    }
+  }
+
+  /**
+   * Get current auto-discovery state and progress
+   */
+  getAutoDiscoveryState() {
+    return this.autoDiscovery.getDiscoveryState();
+  }
+
+  /**
+   * Get auto-discovery scan metrics and history
+   */
+  getAutoDiscoveryMetrics() {
+    return this.autoDiscovery.getScanMetrics();
+  }
+
+  /**
+   * Reset auto-discovery system (clear previous results)
+   */
+  resetAutoDiscovery() {
+    this.autoDiscovery.reset();
+    console.log('Auto-discovery system reset');
+  }
+
+  /**
+   * Check if auto-discovery is currently running
+   */
+  isAutoDiscoveryRunning() {
+    return this.autoDiscovery.isScanning();
   }
 }
 

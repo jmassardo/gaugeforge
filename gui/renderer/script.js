@@ -1,5 +1,58 @@
-const { ipcRenderer } = require('electron');
-const yaml = require('js-yaml');
+// Prevent multiple script execution using IIFE wrapper
+(function() {
+    'use strict';
+    
+    // Prevent multiple script execution
+    if (window.gaugeForgeScriptLoaded) {
+        console.warn('⚠️  Script already loaded, preventing duplicate execution');
+        return;
+    }
+    window.gaugeForgeScriptLoaded = true;
+    console.log('🚀 Loading GaugeForge renderer script...');
+
+    // Use the secure API provided by the preload script
+    // Access the secure API exposed by the preload script
+    console.log('🔍 Debug: window.gaugeForgeAPI available?', !!window.gaugeForgeAPI);
+    console.log('🔍 Debug: window object keys:', Object.keys(window));
+
+    // Get reference to the API (don't try to modify the read-only property)
+    var gaugeForgeAPI = window.gaugeForgeAPI;
+
+    // Check if API is available and provide fallback
+    if (!gaugeForgeAPI) {
+        console.error('❌ GaugeForge API not available! This will cause functionality to fail.');
+        console.error('This usually means the preload script failed to load or expose the API.');
+        console.error('🔍 Debug: Available window properties:', Object.keys(window).filter(key => key.includes('gauge') || key.includes('API')));
+        
+        // Create a mock API to prevent immediate crashes (as local variable)
+        gaugeForgeAPI = {
+            system: { ready: () => Promise.resolve() },
+            config: {
+                loadPIDs: () => Promise.reject(new Error('API not available')),
+                reloadCurrent: () => Promise.reject(new Error('API not available')),
+                open: () => Promise.reject(new Error('API not available'))
+            },
+            on: {
+                configLoaded: () => () => {},
+                error: () => () => {}
+            }
+        };
+    } else {
+        console.log('✅ GaugeForge API is available!');
+    }
+
+// Load required modules (these would be loaded through the main process in a real Electron app)
+// For development purposes, we'll include them directly
+let PinMappingVisualizer;
+try {
+    // In Electron, this would use require() through the main process
+    // For now, we'll assume the class is loaded globally or through script tags
+    if (typeof require !== 'undefined') {
+        PinMappingVisualizer = require('../pin-mapping-visualizer.js');
+    }
+} catch (error) {
+    console.warn('⚠️  Pin Mapping Visualizer not available:', error);
+}
 
 // Global variables
 let currentDashboardLayout = 'dual-split';
@@ -12,6 +65,12 @@ class GaugeForgeConfig {
         this.currentEditingPosition = null; // Track position for new gauge placement
         this.gridSize = 200; // Default grid size matches gauge card dimensions
         this.snapToGrid = true; // Default snap-to-grid enabled
+        
+        // Auto-save settings
+        this.autoSaveEnabled = true;
+        this.autoSaveDelay = 2000; // 2 seconds delay after last change
+        this.autoSaveTimeout = null;
+        
         // Extended pin list for Arduino Mega support
         this.availablePins = [
             2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31,
@@ -21,19 +80,50 @@ class GaugeForgeConfig {
         this.pidDatabase = null;
         this.calculatedPids = []; // Store calculated PIDs
         
+        // Initialize pin mapping visualizer
+        this.pinVisualizer = null;
+        
         this.init();
     }
 
     async init() {
+        // Signal to main process that renderer is starting
+        await gaugeForgeAPI.system.ready();
+        
         this.setupNavigation();
         this.setupEventListeners();
         this.setupLiveDataFeatures(); // Add Live Data initialization
-        // Don't load default config here - main process will load last config or default
+        this.setupPinMappingVisualizer(); // Initialize pin mapping visualizer
+        this.setupUndoRedoSystem(); // Initialize undo/redo system
+        this.setupTemplateManager(); // Initialize configuration templates
+        this.setupPerformanceMonitor(); // Initialize performance monitoring dashboard
+        this.setupDiagnosticSystem(); // Initialize vehicle diagnostics
+        this.setupHardwareTestingSystem(); // Initialize hardware testing interface
+        this.setupGaugeSimulationSystem(); // Initialize real-time gauge simulation
+        this.setupAlertSystem(); // Initialize advanced alert system
+        
+        // Load PID database first
         await this.loadPidDatabase();
         this.setupPidManagement();
         
+        // Then request initial configuration load
+        await this.loadInitialConfiguration();
+        
         // Initialize file name display
         this.updateCurrentFile();
+    }
+
+    /**
+     * Load initial configuration from main process
+     */
+    async loadInitialConfiguration() {
+        try {
+            console.log('Requesting initial configuration load...');
+            await gaugeForgeAPI.config.reloadCurrent();
+        } catch (error) {
+            console.error('Failed to load initial configuration:', error);
+            this.updateStatus('Failed to load initial configuration', 'error');
+        }
     }
 
     setupNavigation() {
@@ -66,11 +156,20 @@ class GaugeForgeConfig {
     markUnsavedChanges() {
         this.hasUnsavedChanges = true;
         this.updateSaveStatus();
+        
+        // Trigger auto-save with debounce
+        this.triggerAutoSave();
     }
 
     markChangesSaved() {
         this.hasUnsavedChanges = false;
         this.updateSaveStatus();
+        
+        // Clear any pending auto-save
+        if (this.autoSaveTimeout) {
+            clearTimeout(this.autoSaveTimeout);
+            this.autoSaveTimeout = null;
+        }
     }
 
     updateSaveStatus() {
@@ -119,6 +218,68 @@ class GaugeForgeConfig {
         }
     }
 
+    /**
+     * Trigger auto-save with debounced delay
+     */
+    triggerAutoSave() {
+        if (!this.autoSaveEnabled || !this.currentFilePath) {
+            return;
+        }
+
+        // Clear any existing auto-save timer
+        if (this.autoSaveTimeout) {
+            clearTimeout(this.autoSaveTimeout);
+        }
+
+        // Set new auto-save timer
+        this.autoSaveTimeout = setTimeout(async () => {
+            try {
+                await this.performAutoSave();
+            } catch (error) {
+                console.error('Auto-save failed:', error);
+                this.updateStatus('Auto-save failed: ' + error.message, 'error');
+            }
+        }, this.autoSaveDelay);
+    }
+
+    /**
+     * Perform the actual auto-save operation
+     */
+    async performAutoSave() {
+        if (!this.hasUnsavedChanges || !this.currentFilePath) {
+            return;
+        }
+
+        try {
+            const result = await gaugeForgeAPI.config.save(this.currentConfig);
+            
+            if (result.success) {
+                this.markChangesSaved();
+                this.updateStatus('Auto-saved successfully', 'success');
+            } else {
+                console.error('Auto-save failed:', result.error);
+                this.updateStatus('Auto-save failed: ' + result.error, 'error');
+            }
+        } catch (error) {
+            console.error('Auto-save error:', error);
+            this.updateStatus('Auto-save error: ' + error.message, 'error');
+        }
+    }
+
+    /**
+     * Enable or disable auto-save
+     */
+    setAutoSaveEnabled(enabled) {
+        this.autoSaveEnabled = enabled;
+        
+        if (!enabled && this.autoSaveTimeout) {
+            clearTimeout(this.autoSaveTimeout);
+            this.autoSaveTimeout = null;
+        }
+
+        this.updateStatus(`Auto-save ${enabled ? 'enabled' : 'disabled'}`, 'info');
+    }
+
     setupEventListeners() {
         // Form change handlers
         document.addEventListener('change', (e) => {
@@ -143,43 +304,63 @@ class GaugeForgeConfig {
             this.showArduinoUpdateModal();
         });
 
-        // IPC listeners
-        ipcRenderer.on('load-configuration', (event, data) => {
-            this.loadConfiguration(data.config, data.filePath, data.isExample);
-        });
+        // Configuration event listeners using secure API
+        if (gaugeForgeAPI && gaugeForgeAPI.on) {
+            // Listen for configuration loaded events
+            gaugeForgeAPI.on.configLoaded((data) => {
+                this.loadConfiguration(data.config, data.filePath, data.isExample);
+            });
 
-        ipcRenderer.on('request-save', () => {
-            this.saveConfiguration();
-        });
+            // Listen for save requests
+            gaugeForgeAPI.on.configSaved((data) => {
+                if (data.success) {
+                    this.markChangesSaved();
+                    this.updateStatus('Configuration saved successfully', 'ok');
+                } else {
+                    this.updateStatus(`Save failed: ${data.error}`, 'error');
+                }
+            });
 
-        ipcRenderer.on('request-save-as', () => {
-            this.saveConfigurationAs();
-        });
-        
-        // Calculated PID event listeners
-        ipcRenderer.on('calculated-pid-added', (event, details) => {
-            console.log('Calculated PID added:', details);
-            this.loadCalculatedPids().then(() => {
-                this.populatePidDropdowns();
-                this.renderCalculatedPidsSection();
+            // Listen for errors
+            gaugeForgeAPI.on.error((error) => {
+                this.updateStatus(`Error: ${error.message}`, 'error');
             });
-        });
+        } else {
+            console.warn('GaugeForge API not available - event listeners not set up');
+        }
         
-        ipcRenderer.on('calculated-pid-removed', (event, details) => {
-            console.log('Calculated PID removed:', details);
-            this.loadCalculatedPids().then(() => {
-                this.populatePidDropdowns();
-                this.renderCalculatedPidsSection();
+        // Calculated PID event listeners (using secure API)
+        if (gaugeForgeAPI && gaugeForgeAPI.on) {
+            // Note: These event listeners may need to be implemented in the preload script
+            console.warn('⚠️  Calculated PID IPC events need to be implemented in secure API');
+            
+            // Temporary placeholder - these should be implemented in preload.js
+            /*
+            gaugeForgeAPI.on.calculatedPidAdded?.((details) => {
+                console.log('Calculated PID added:', details);
+                this.loadCalculatedPids().then(() => {
+                    this.populatePidDropdowns();
+                    this.renderCalculatedPidsSection();
+                });
             });
-        });
-        
-        ipcRenderer.on('calculated-pid-updated', (event, details) => {
-            console.log('Calculated PID updated:', details);
-            this.loadCalculatedPids().then(() => {
-                this.populatePidDropdowns();
-                this.renderCalculatedPidsSection();
+            
+            gaugeForgeAPI.on.calculatedPidRemoved?.((details) => {
+                console.log('Calculated PID removed:', details);
+                this.loadCalculatedPids().then(() => {
+                    this.populatePidDropdowns();
+                    this.renderCalculatedPidsSection();
+                });
             });
-        });
+            
+            gaugeForgeAPI.on.calculatedPidUpdated?.((details) => {
+                console.log('Calculated PID updated:', details);
+                this.loadCalculatedPids().then(() => {
+                    this.populatePidDropdowns();
+                    this.renderCalculatedPidsSection();
+                });
+            });
+            */
+        }
 
         // Calculated PIDs section handlers
         document.getElementById('add-calculated-pid-btn').addEventListener('click', () => {
@@ -271,7 +452,7 @@ class GaugeForgeConfig {
     setupToolbarButtons() {
         // Open configuration button
         document.getElementById('open-config-btn').addEventListener('click', () => {
-            ipcRenderer.invoke('open-configuration');
+            gaugeForgeAPI.config.open();
         });
 
         // Save configuration button
@@ -303,6 +484,550 @@ class GaugeForgeConfig {
                 }
             }
         });
+
+        // Auto-save toggle button
+        document.getElementById('auto-save-toggle-btn').addEventListener('click', () => {
+            this.autoSaveEnabled = !this.autoSaveEnabled;
+            const button = document.getElementById('auto-save-toggle-btn');
+            
+            if (this.autoSaveEnabled) {
+                button.classList.add('active');
+                button.title = 'Toggle Auto-save (Currently Enabled)';
+                button.textContent = '🔄 Auto-save';
+            } else {
+                button.classList.remove('active');
+                button.title = 'Toggle Auto-save (Currently Disabled)';
+                button.textContent = '❌ Auto-save';
+                
+                // Clear any pending auto-save
+                if (this.autoSaveTimeout) {
+                    clearTimeout(this.autoSaveTimeout);
+                    this.autoSaveTimeout = null;
+                }
+            }
+            
+            this.updateStatus(`Auto-save ${this.autoSaveEnabled ? 'enabled' : 'disabled'}`, 'info');
+        });
+
+        // Alert System Event Listeners
+        this.setupAlertSystemEventListeners();
+    }
+
+    /**
+     * Set up event listeners for the Advanced Alert System
+     */
+    setupAlertSystemEventListeners() {
+        console.log('🚨 Setting up Alert System Event Listeners...');
+
+        // Create PID Alert Modal Event Listeners
+        const createPidAlertBtn = document.getElementById('create-pid-alert-btn');
+        if (createPidAlertBtn) {
+            createPidAlertBtn.addEventListener('click', () => {
+                this.showCreatePidAlertModal();
+            });
+        }
+
+        const createSystemAlertBtn = document.getElementById('create-system-alert-btn');
+        if (createSystemAlertBtn) {
+            createSystemAlertBtn.addEventListener('click', () => {
+                this.showCreateSystemAlertModal();
+            });
+        }
+
+        const alertSettingsBtn = document.getElementById('alert-settings-btn');
+        if (alertSettingsBtn) {
+            alertSettingsBtn.addEventListener('click', () => {
+                this.showAlertSettingsModal();
+            });
+        }
+
+        // Modal Close Event Listeners
+        const pidAlertCloseBtn = document.getElementById('close-pid-alert-modal');
+        if (pidAlertCloseBtn) {
+            pidAlertCloseBtn.addEventListener('click', () => {
+                this.hideModal('create-pid-alert-modal');
+            });
+        }
+
+        const systemAlertCloseBtn = document.getElementById('close-system-alert-modal');
+        if (systemAlertCloseBtn) {
+            systemAlertCloseBtn.addEventListener('click', () => {
+                this.hideModal('create-system-alert-modal');
+            });
+        }
+
+        const alertSettingsCloseBtn = document.getElementById('close-alert-settings-modal');
+        if (alertSettingsCloseBtn) {
+            alertSettingsCloseBtn.addEventListener('click', () => {
+                this.hideModal('alert-settings-modal');
+            });
+        }
+
+        // Save Button Event Listeners
+        const savePidAlertBtn = document.getElementById('save-pid-alert-btn');
+        if (savePidAlertBtn) {
+            savePidAlertBtn.addEventListener('click', () => {
+                this.createPidAlert();
+            });
+        }
+
+        const saveSystemAlertBtn = document.getElementById('save-system-alert-btn');
+        if (saveSystemAlertBtn) {
+            saveSystemAlertBtn.addEventListener('click', () => {
+                this.createSystemAlert();
+            });
+        }
+
+        const saveAlertSettingsBtn = document.getElementById('save-alert-settings-btn');
+        if (saveAlertSettingsBtn) {
+            saveAlertSettingsBtn.addEventListener('click', () => {
+                this.saveAlertSettings();
+            });
+        }
+
+        // Cancel Button Event Listeners
+        const cancelPidAlertBtn = document.getElementById('cancel-pid-alert-btn');
+        if (cancelPidAlertBtn) {
+            cancelPidAlertBtn.addEventListener('click', () => {
+                this.hideModal('create-pid-alert-modal');
+            });
+        }
+
+        const cancelSystemAlertBtn = document.getElementById('cancel-system-alert-btn');
+        if (cancelSystemAlertBtn) {
+            cancelSystemAlertBtn.addEventListener('click', () => {
+                this.hideModal('create-system-alert-modal');
+            });
+        }
+
+        const cancelAlertSettingsBtn = document.getElementById('cancel-alert-settings-btn');
+        if (cancelAlertSettingsBtn) {
+            cancelAlertSettingsBtn.addEventListener('click', () => {
+                this.hideModal('alert-settings-modal');
+            });
+        }
+
+        // Alert tab navigation
+        document.addEventListener('click', (e) => {
+            if (e.target.classList.contains('alert-tab-btn')) {
+                const tabId = e.target.dataset.tab;
+                this.switchAlertTab(tabId);
+            }
+        });
+
+        // Alert action buttons (acknowledge, resolve, etc.)
+        document.addEventListener('click', (e) => {
+            if (e.target.classList.contains('acknowledge-alert-btn')) {
+                const alertId = e.target.dataset.alertId;
+                this.acknowledgeAlert(alertId);
+            } else if (e.target.classList.contains('resolve-alert-btn')) {
+                const alertId = e.target.dataset.alertId;
+                this.resolveAlert(alertId);
+            } else if (e.target.classList.contains('delete-alert-rule-btn')) {
+                const ruleId = e.target.dataset.ruleId;
+                this.deleteAlertRule(ruleId);
+            }
+        });
+
+        // Modal overlay click to close
+        document.addEventListener('click', (e) => {
+            if (e.target.classList.contains('modal')) {
+                this.hideModal(e.target.id);
+            }
+        });
+
+        // Escape key to close modals
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') {
+                const openModal = document.querySelector('.modal[style*="display: block"]');
+                if (openModal) {
+                    this.hideModal(openModal.id);
+                }
+            }
+        });
+
+        // Initialize alert system refresh
+        this.refreshAlertSystem();
+        
+        // Set up periodic alert system updates
+        setInterval(() => {
+            this.refreshAlertSystem();
+        }, 5000); // Update every 5 seconds
+
+        console.log('✅ Alert System Event Listeners setup complete');
+    }
+
+    /**
+     * Sets up the pin mapping visualizer
+     * Initializes visual pin mapping for Arduino boards with real-time assignment tracking
+     */
+    setupPinMappingVisualizer() {
+        console.log('🔌 Setting up Pin Mapping Visualizer...');
+        
+        if (!PinMappingVisualizer) {
+            console.warn('⚠️  PinMappingVisualizer class not available');
+            return;
+        }
+
+        try {
+            // Initialize the pin visualizer
+            this.pinVisualizer = new PinMappingVisualizer();
+
+            // Set up event listeners for pin mapping events
+            document.addEventListener('pinMapping:pinSelected', (event) => {
+                console.log('📍 Pin selected:', event.detail);
+                this.handlePinSelection(event.detail);
+            });
+
+            document.addEventListener('pinMapping:pinAssignmentRequested', (event) => {
+                console.log('📍 Pin assignment requested:', event.detail);
+                this.showPinAssignmentModal(event.detail);
+            });
+
+            document.addEventListener('pinMapping:pinAssigned', (event) => {
+                console.log('📍 Pin assigned:', event.detail);
+                this.updateConfigurationFromPinAssignment(event.detail);
+            });
+
+            document.addEventListener('pinMapping:pinUnassigned', (event) => {
+                console.log('📍 Pin unassigned:', event.detail);
+                this.updateConfigurationFromPinUnassignment(event.detail);
+            });
+
+            // Add pin mapping visualization to the UI
+            this.addPinMappingToInterface();
+
+            console.log('✅ Pin Mapping Visualizer setup complete');
+        } catch (error) {
+            console.error('❌ Failed to setup Pin Mapping Visualizer:', error);
+        }
+    }
+
+    /**
+     * Adds pin mapping visualization to the configuration interface
+     */
+    addPinMappingToInterface() {
+        // Find or create a container for pin mapping
+        let pinMappingSection = document.getElementById('pin-mapping-section');
+        
+        if (!pinMappingSection) {
+            // Create pin mapping section
+            pinMappingSection = document.createElement('div');
+            pinMappingSection.id = 'pin-mapping-section';
+            pinMappingSection.className = 'config-section';
+            pinMappingSection.innerHTML = `
+                <h2>📍 Pin Mapping Visualization</h2>
+                <div class="section-content">
+                    <div class="pin-mapping-controls">
+                        <label for="board-selector">Arduino Board:</label>
+                        <select id="board-selector" class="form-select">
+                            <option value="arduino-mega">Arduino Mega 2560</option>
+                            <option value="arduino-nano">Arduino Nano</option>
+                            <option value="esp32">ESP32 DevKit</option>
+                            <option value="stm32">STM32 Blue Pill</option>
+                        </select>
+                        <button id="refresh-pin-mapping" class="btn btn-secondary">🔄 Refresh</button>
+                        <button id="auto-assign-pins" class="btn btn-primary">✨ Auto Assign</button>
+                    </div>
+                    <div id="pin-mapping-container" class="pin-mapping-container">
+                        <!-- Pin mapping visualization will be inserted here -->
+                    </div>
+                    <div class="pin-mapping-info">
+                        <p class="text-muted">Click on pins to assign them to gauges. Visual indicators show pin status and conflicts.</p>
+                    </div>
+                </div>
+            `;
+
+            // Insert after hardware configuration section
+            const hardwareSection = document.querySelector('.config-section');
+            if (hardwareSection) {
+                hardwareSection.parentNode.insertBefore(pinMappingSection, hardwareSection.nextSibling);
+            } else {
+                // Fallback: append to main content
+                document.querySelector('.config-content, #config, main')?.appendChild(pinMappingSection);
+            }
+        }
+
+        // Set up pin mapping controls
+        this.setupPinMappingControls();
+        
+        // Create initial board visualization
+        this.updatePinMappingVisualization();
+    }
+
+    /**
+     * Sets up control handlers for pin mapping
+     */
+    setupPinMappingControls() {
+        const boardSelector = document.getElementById('board-selector');
+        const refreshButton = document.getElementById('refresh-pin-mapping');
+        const autoAssignButton = document.getElementById('auto-assign-pins');
+
+        if (boardSelector) {
+            boardSelector.addEventListener('change', () => {
+                this.updatePinMappingVisualization();
+            });
+        }
+
+        if (refreshButton) {
+            refreshButton.addEventListener('click', () => {
+                this.updatePinMappingVisualization();
+                this.updateStatus('Pin mapping visualization refreshed', 'ok');
+            });
+        }
+
+        if (autoAssignButton) {
+            autoAssignButton.addEventListener('click', () => {
+                this.autoAssignPins();
+            });
+        }
+    }
+
+    /**
+     * Updates the pin mapping visualization based on current configuration
+     */
+    updatePinMappingVisualization() {
+        if (!this.pinVisualizer) return;
+
+        const boardSelector = document.getElementById('board-selector');
+        const container = document.getElementById('pin-mapping-container');
+        
+        if (!boardSelector || !container) return;
+
+        const selectedBoard = boardSelector.value;
+        
+        // Clear existing visualization
+        container.innerHTML = '';
+
+        // Create new board visualization
+        const boardVisual = this.pinVisualizer.createBoardVisualization(selectedBoard, {
+            interactive: true,
+            showLabels: true,
+            scale: 1
+        });
+
+        container.appendChild(boardVisual);
+
+        // Update pin assignments if configuration is loaded
+        if (this.currentConfig && this.currentConfig.gauges) {
+            this.updatePinMappingFromConfiguration();
+        }
+    }
+
+    /**
+     * Updates pin mapping from current configuration
+     */
+    updatePinMappingFromConfiguration() {
+        if (!this.pinVisualizer || !this.currentConfig) return;
+
+        const assignments = {};
+        const conflicts = [];
+
+        // Extract pin assignments from current configuration
+        Object.entries(this.currentConfig.gauges || {}).forEach(([gaugeId, gauge]) => {
+            if (gauge.pins) {
+                assignments[gaugeId] = Object.values(gauge.pins);
+            }
+        });
+
+        // Detect conflicts
+        const detectedConflicts = this.pinVisualizer.detectConflicts(assignments);
+        detectedConflicts.forEach(conflict => {
+            conflicts.push(conflict.pin);
+        });
+
+        // Update visualization
+        const boardSelector = document.getElementById('board-selector');
+        if (boardSelector) {
+            this.pinVisualizer.updatePinAssignments(boardSelector.value, assignments, conflicts);
+        }
+    }
+
+    /**
+     * Handles pin selection events
+     */
+    handlePinSelection(detail) {
+        const { pin, platform, element } = detail;
+        
+        // Update UI to show selected pin information
+        this.updateStatus(`Pin ${pin} selected on ${platform}`, 'info');
+        
+        // You could also update form fields or show additional pin information here
+    }
+
+    /**
+     * Shows pin assignment modal
+     */
+    showPinAssignmentModal(detail) {
+        const { pin, currentState } = detail;
+        
+        // Create a simple assignment dialog
+        const gaugeOptions = Object.keys(this.currentConfig?.gauges || {})
+            .map(gaugeId => `<option value="${gaugeId}">${this.currentConfig.gauges[gaugeId].name || gaugeId}</option>`)
+            .join('');
+            
+        const pinFunctions = ['a1', 'a2', 'b1', 'b2']
+            .map(func => `<option value="${func}">${func.toUpperCase()}</option>`)
+            .join('');
+
+        const modalHtml = `
+            <div class="modal-overlay" id="pin-assignment-modal">
+                <div class="modal-content">
+                    <h3>Assign Pin ${pin}</h3>
+                    <form id="pin-assignment-form">
+                        <div class="form-group">
+                            <label for="assign-gauge">Gauge:</label>
+                            <select id="assign-gauge" required>${gaugeOptions}</select>
+                        </div>
+                        <div class="form-group">
+                            <label for="assign-function">Pin Function:</label>
+                            <select id="assign-function" required>${pinFunctions}</select>
+                        </div>
+                        <div class="form-actions">
+                            <button type="submit" class="btn btn-primary">Assign Pin</button>
+                            <button type="button" class="btn btn-secondary" id="cancel-assignment">Cancel</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        `;
+
+        // Add modal to page
+        document.body.insertAdjacentHTML('beforeend', modalHtml);
+        const modal = document.getElementById('pin-assignment-modal');
+
+        // Handle form submission
+        document.getElementById('pin-assignment-form').addEventListener('submit', (e) => {
+            e.preventDefault();
+            const gaugeId = document.getElementById('assign-gauge').value;
+            const pinFunction = document.getElementById('assign-function').value;
+            
+            this.assignPinToGauge(pin, gaugeId, pinFunction);
+            modal.remove();
+        });
+
+        // Handle cancel
+        document.getElementById('cancel-assignment').addEventListener('click', () => {
+            modal.remove();
+        });
+
+        // Handle background click
+        modal.addEventListener('click', (e) => {
+            if (e.target === modal) {
+                modal.remove();
+            }
+        });
+    }
+
+    /**
+     * Assigns a pin to a gauge in the configuration
+     */
+    assignPinToGauge(pin, gaugeId, pinFunction) {
+        if (!this.currentConfig || !this.currentConfig.gauges) return;
+
+        const gauge = this.currentConfig.gauges[gaugeId];
+        if (!gauge) {
+            this.updateStatus(`Gauge ${gaugeId} not found`, 'error');
+            return;
+        }
+
+        // Initialize pins object if it doesn't exist
+        if (!gauge.pins) {
+            gauge.pins = {};
+        }
+
+        // Assign the pin
+        gauge.pins[pinFunction] = pin;
+
+        // Update the visualizer
+        if (this.pinVisualizer) {
+            this.pinVisualizer.assignPin(pin, gaugeId, pinFunction);
+        }
+
+        // Mark as changed and update UI
+        this.markConfigurationChanged();
+        this.updateStatus(`Pin ${pin} assigned to ${gauge.name} (${pinFunction.toUpperCase()})`, 'ok');
+        
+        // Refresh the configuration form
+        this.populateForm();
+    }
+
+    /**
+     * Auto-assigns pins based on current gauge configuration
+     */
+    autoAssignPins() {
+        if (!this.currentConfig || !this.currentConfig.gauges) {
+            this.updateStatus('No configuration loaded for auto-assignment', 'error');
+            return;
+        }
+
+        const gauges = Object.entries(this.currentConfig.gauges);
+        const pinFunctions = ['a1', 'a2', 'b1', 'b2'];
+        let nextPin = 2; // Start from pin 2 (avoiding 0,1 for Serial)
+        let assignedCount = 0;
+
+        gauges.forEach(([gaugeId, gauge]) => {
+            if (!gauge.enabled) return;
+
+            // Initialize pins object
+            gauge.pins = {};
+
+            // Assign pins for this gauge
+            pinFunctions.forEach(pinFunc => {
+                // Skip reserved pins (0, 1 for Serial)
+                while ([0, 1].includes(nextPin)) {
+                    nextPin++;
+                }
+
+                gauge.pins[pinFunc] = nextPin;
+                nextPin++;
+                assignedCount++;
+            });
+        });
+
+        // Update visualization
+        this.updatePinMappingFromConfiguration();
+        
+        // Mark configuration as changed
+        this.markConfigurationChanged();
+        this.populateForm();
+        
+        this.updateStatus(`Auto-assigned ${assignedCount} pins to ${gauges.length} gauges`, 'ok');
+    }
+
+    /**
+     * Updates configuration from pin assignment
+     */
+    updateConfigurationFromPinAssignment(detail) {
+        const { pin, gaugeId, pinFunction } = detail;
+        this.assignPinToGauge(pin, gaugeId, pinFunction);
+    }
+
+    /**
+     * Updates configuration from pin unassignment
+     */
+    updateConfigurationFromPinUnassignment(detail) {
+        const { pin, previousState } = detail;
+        
+        if (!previousState || !this.currentConfig) return;
+
+        // Find and remove the pin assignment
+        Object.entries(this.currentConfig.gauges || {}).forEach(([gaugeId, gauge]) => {
+            if (gauge.pins) {
+                Object.entries(gauge.pins).forEach(([pinFunc, assignedPin]) => {
+                    if (assignedPin === pin) {
+                        delete gauge.pins[pinFunc];
+                    }
+                });
+            }
+        });
+
+        // Mark as changed and update UI
+        this.markConfigurationChanged();
+        this.populateForm();
+        this.updatePinMappingFromConfiguration();
+        
+        this.updateStatus(`Pin ${pin} unassigned`, 'info');
     }
 
     loadDefaultConfig() {
@@ -408,12 +1133,1562 @@ class GaugeForgeConfig {
         this.updateStatus('Default configuration loaded', 'ok');
     }
 
+    /**
+     * Initialize the Undo/Redo system with configuration change tracking
+     */
+    setupUndoRedoSystem() {
+        try {
+            // Initialize the undo/redo manager
+            window.undoRedoManager = new UndoRedoManager({
+                maxHistorySize: 100
+            });
+
+            // Add change listener to update UI state
+            window.undoRedoManager.addChangeListener((event) => {
+                this.handleUndoRedoStateChange(event);
+            });
+
+            // Mark current state as saved initially
+            window.undoRedoManager.markSaved();
+
+            console.log('Undo/Redo system initialized successfully');
+            this.updateStatus('Undo/Redo system ready', 'info');
+        } catch (error) {
+            console.error('Failed to initialize undo/redo system:', error);
+            this.updateStatus('Undo/Redo system initialization failed', 'warning');
+        }
+    }
+
+    /**
+     * Handle undo/redo state changes and update UI
+     * @param {object} event - The state change event
+     */
+    handleUndoRedoStateChange(event) {
+        const { event: eventType, data, state } = event;
+
+        try {
+            // Update UI elements based on undo/redo state
+            this.updateUndoRedoButtons(state);
+
+            // Update dirty state in main app
+            if (eventType === 'dirtyStateChanged') {
+                this.hasUnsavedChanges = data;
+                this.updateSaveStatus();
+            }
+
+            // Show feedback for undo/redo operations
+            if (eventType === 'undo' && data) {
+                this.updateStatus(`Undone: ${data.description}`, 'ok');
+                // Refresh form and dashboard to reflect changes
+                this.refreshAfterUndoRedo();
+            } else if (eventType === 'redo' && data) {
+                this.updateStatus(`Redone: ${data.description}`, 'ok');
+                // Refresh form and dashboard to reflect changes
+                this.refreshAfterUndoRedo();
+            } else if (eventType === 'execute' && data) {
+                // Optional: Show feedback for executed commands
+                console.log(`Command executed: ${data.description}`);
+            }
+
+            // Handle errors
+            if (eventType === 'error') {
+                console.error('Undo/Redo error:', data.error);
+                this.updateStatus('Undo/Redo operation failed', 'error');
+            }
+        } catch (error) {
+            console.error('Error handling undo/redo state change:', error);
+        }
+    }
+
+    /**
+     * Update undo/redo button states
+     * @param {object} state - Current undo/redo state
+     */
+    updateUndoRedoButtons(state) {
+        // Update keyboard shortcut manager if it exists
+        if (this.keyboardShortcuts) {
+            // The shortcuts will automatically check the state when invoked
+            // No additional button updates needed as we're handling this through shortcuts
+        }
+
+        // Update any undo/redo buttons in the UI if they exist
+        const undoButton = document.querySelector('[data-action="undo"]');
+        const redoButton = document.querySelector('[data-action="redo"]');
+
+        if (undoButton) {
+            undoButton.disabled = !state.canUndo;
+            undoButton.title = state.canUndo ? 
+                `Undo: ${state.nextUndoCommand}` : 
+                'Nothing to undo';
+        }
+
+        if (redoButton) {
+            redoButton.disabled = !state.canRedo;
+            redoButton.title = state.canRedo ? 
+                `Redo: ${state.nextRedoCommand}` : 
+                'Nothing to redo';
+        }
+    }
+
+    /**
+     * Refresh UI after undo/redo operations
+     */
+    refreshAfterUndoRedo() {
+        try {
+            // Refresh the form with current configuration
+            this.populateForm();
+            
+            // Refresh the dashboard
+            this.renderDashboard();
+            
+            // Update pin mapping visualization
+            if (this.pinVisualizer) {
+                this.updatePinMappingFromConfiguration();
+            }
+            
+            // Update any live data displays
+            this.refreshLiveDataDropdowns();
+            
+        } catch (error) {
+            console.error('Error refreshing UI after undo/redo:', error);
+        }
+    }
+
+    /**
+     * Create a command for configuration changes
+     * @param {string} description - Description of the change
+     * @param {object} target - Target object to modify
+     * @param {string} property - Property to change
+     * @param {*} newValue - New value
+     * @param {*} oldValue - Old value
+     * @returns {Promise<boolean>} Success status
+     */
+    async executeConfigCommand(description, target, property, newValue, oldValue) {
+        if (!window.undoRedoManager) {
+            console.warn('Undo/Redo system not available');
+            return false;
+        }
+
+        try {
+            const command = new ConfigChangeCommand(target, property, newValue, oldValue);
+            command.description = description;
+            
+            return await window.undoRedoManager.executeCommand(command);
+        } catch (error) {
+            console.error('Error executing config command:', error);
+            return false;
+        }
+    }
+
+    /**
+     * Create a command for pin assignments
+     * @param {string} gaugeId - ID of the gauge
+     * @param {number} newPin - New pin number
+     * @param {number} oldPin - Old pin number
+     * @returns {Promise<boolean>} Success status
+     */
+    async executePinAssignmentCommand(gaugeId, newPin, oldPin) {
+        if (!window.undoRedoManager) {
+            console.warn('Undo/Redo system not available');
+            return false;
+        }
+
+        try {
+            // Get current pin mappings (we'd need to implement this)
+            const pinMappings = this.getCurrentPinMappings();
+            
+            const command = new PinAssignmentCommand(gaugeId, newPin, oldPin, pinMappings);
+            
+            return await window.undoRedoManager.executeCommand(command);
+        } catch (error) {
+            console.error('Error executing pin assignment command:', error);
+            return false;
+        }
+    }
+
+    /**
+     * Get current pin mappings for undo/redo operations
+     * @returns {object} Current pin mappings
+     */
+    getCurrentPinMappings() {
+        const mappings = {};
+        
+        if (this.currentConfig && this.currentConfig.gauges) {
+            Object.entries(this.currentConfig.gauges).forEach(([gaugeId, gauge]) => {
+                if (gauge.pins) {
+                    Object.entries(gauge.pins).forEach(([pinType, pin]) => {
+                        mappings[pin] = `${gaugeId}.${pinType}`;
+                    });
+                }
+            });
+        }
+        
+        return mappings;
+    }
+
+    /**
+     * Initialize the Enhanced Configuration Template System
+     */
+    setupTemplateManager() {
+        try {
+            // Initialize the enhanced template system
+            this.templateSystem = new ConfigurationTemplateSystem();
+            this.templateManagerInterface = new TemplateManagerInterface(this.templateSystem, this);
+            
+            // Keep the old template manager for compatibility
+            if (typeof ConfigurationTemplateManager !== 'undefined') {
+                this.legacyTemplateManager = new ConfigurationTemplateManager();
+            }
+            
+            // Set up template UI integration
+            this.setupEnhancedTemplateUI();
+            
+            console.log('Enhanced Configuration Template System initialized successfully');
+            this.updateStatus('Advanced template system ready', 'info');
+        } catch (error) {
+            console.error('Failed to initialize enhanced template system:', error);
+            this.updateStatus('Template system initialization failed', 'warning');
+            
+            // Fallback to legacy system
+            try {
+                if (typeof ConfigurationTemplateManager !== 'undefined') {
+                    this.templateManager = new ConfigurationTemplateManager();
+                    this.setupTemplateUI();
+                    console.log('Fallback: Legacy template manager initialized');
+                }
+            } catch (fallbackError) {
+                console.error('Fallback template system also failed:', fallbackError);
+            }
+        }
+    }
+
+    /**
+     * Set up the Enhanced Template UI
+     */
+    setupEnhancedTemplateUI() {
+        // Add template browser button to the main toolbar
+        this.addTemplateBrowserButton();
+        
+        // Set up template-related keyboard shortcuts
+        this.setupTemplateKeyboardShortcuts();
+        
+        // Migrate old template section if it exists
+        this.migrateOldTemplateSection();
+    }
+
+    /**
+     * Add template browser button to main toolbar
+     */
+    addTemplateBrowserButton() {
+        const toolbar = document.querySelector('.toolbar') || document.querySelector('.main-toolbar');
+        if (!toolbar) {
+            console.warn('No toolbar found to add template browser button');
+            return;
+        }
+
+        // Check if button already exists
+        if (document.getElementById('browse-templates-btn')) return;
+
+        const templateBrowserBtn = document.createElement('button');
+        templateBrowserBtn.id = 'browse-templates-btn';
+        templateBrowserBtn.className = 'btn btn-primary toolbar-btn';
+        templateBrowserBtn.innerHTML = `
+            <i class="fas fa-clipboard-list"></i>
+            <span>Templates</span>
+        `;
+        templateBrowserBtn.title = 'Browse Configuration Templates (Ctrl+T)';
+        
+        templateBrowserBtn.addEventListener('click', () => {
+            this.showTemplateBrowser();
+        });
+
+        // Insert before the settings button if it exists, otherwise append
+        const settingsBtn = document.querySelector('.settings-btn') || document.querySelector('[data-section="settings"]');
+        if (settingsBtn) {
+            settingsBtn.parentNode.insertBefore(templateBrowserBtn, settingsBtn);
+        } else {
+            toolbar.appendChild(templateBrowserBtn);
+        }
+    }
+
+    /**
+     * Set up keyboard shortcuts for template system
+     */
+    setupTemplateKeyboardShortcuts() {
+        document.addEventListener('keydown', (e) => {
+            // Ctrl+T or Cmd+T - Open template browser
+            if ((e.ctrlKey || e.metaKey) && e.key === 't') {
+                e.preventDefault();
+                this.showTemplateBrowser();
+            }
+        });
+    }
+
+    /**
+     * Migrate or enhance old template section
+     */
+    migrateOldTemplateSection() {
+        const oldTemplateSection = document.getElementById('template-section');
+        if (oldTemplateSection) {
+            // Add link to new template browser
+            const sectionHeader = oldTemplateSection.querySelector('.section-header');
+            if (sectionHeader) {
+                const enhancedBtn = document.createElement('button');
+                enhancedBtn.className = 'btn btn-outline btn-sm';
+                enhancedBtn.innerHTML = '<i class="fas fa-external-link-alt"></i> Browse All Templates';
+                enhancedBtn.addEventListener('click', () => this.showTemplateBrowser());
+                sectionHeader.appendChild(enhancedBtn);
+            }
+        }
+    }
+
+    /**
+     * Show the enhanced template browser
+     */
+    showTemplateBrowser() {
+        if (this.templateManagerInterface) {
+            this.templateManagerInterface.show();
+        } else {
+            console.warn('Template manager interface not available');
+            this.updateStatus('Template browser not available', 'warning');
+        }
+    }
+
+    /**
+     * Get current configuration for template creation
+     */
+    getCurrentConfiguration() {
+        return this.currentConfig;
+    }
+
+    /**
+     * Load configuration from template result
+     */
+    loadConfiguration(config) {
+        try {
+            // Validate configuration structure
+            if (!config || typeof config !== 'object') {
+                throw new Error('Invalid configuration format');
+            }
+
+            // Apply the configuration
+            this.currentConfig = JSON.parse(JSON.stringify(config)); // Deep copy
+            this.hasUnsavedChanges = true;
+
+            // Update the UI to reflect the new configuration
+            this.refreshConfigurationDisplay();
+            
+            // Update current file info
+            this.currentFilePath = null; // Mark as new/unsaved
+            this.updateCurrentFile();
+
+            this.updateStatus('Configuration loaded from template', 'success');
+            console.log('Configuration loaded from template:', config);
+
+        } catch (error) {
+            console.error('Error loading configuration:', error);
+            this.updateStatus(`Failed to load configuration: ${error.message}`, 'error');
+            throw error;
+        }
+    }
+
+    /**
+     * Refresh the configuration display after loading from template
+     */
+    refreshConfigurationDisplay() {
+        // Update gauges section
+        if (this.currentConfig.gauges) {
+            this.renderConfiguredGauges();
+        }
+
+        // Update platform settings
+        if (this.currentConfig.platform) {
+            this.updatePlatformSettings(this.currentConfig.platform);
+        }
+
+        // Update OBD settings
+        if (this.currentConfig.obd) {
+            this.updateOBDSettings(this.currentConfig.obd);
+        }
+
+        // Update alerts
+        if (this.currentConfig.alerts) {
+            this.updateAlertsDisplay(this.currentConfig.alerts);
+        }
+
+        // Refresh pin mapping visualizer
+        if (this.pinVisualizer) {
+            this.pinVisualizer.updateFromConfig(this.currentConfig);
+        }
+
+        // Refresh any other dependent UI components
+        this.refreshDashboard();
+    }
+
+    /**
+     * Set up the template selection and management UI
+     */
+    setupTemplateUI() {
+        // Add template section to the dashboard if it doesn't exist
+        this.addTemplateSection();
+        
+        // Bind template-related event handlers
+        this.bindTemplateEvents();
+        
+        // Populate template lists
+        this.populateTemplateSelectors();
+    }
+
+    /**
+     * Add template section to the dashboard
+     */
+    addTemplateSection() {
+        const dashboard = document.getElementById('dashboard-content');
+        if (!dashboard) return;
+
+        // Check if template section already exists
+        if (document.getElementById('template-section')) return;
+
+        const templateSection = document.createElement('div');
+        templateSection.id = 'template-section';
+        templateSection.className = 'dashboard-section';
+        templateSection.innerHTML = `
+            <div class="section-header">
+                <h3>Configuration Templates</h3>
+                <button id="manage-templates-btn" class="btn btn-secondary">Manage Templates</button>
+            </div>
+            <div class="section-content">
+                <div class="template-quick-select">
+                    <h4>Quick Select</h4>
+                    <div class="template-grid">
+                        <div class="template-card featured" data-template="gm-cobalt-2006-2010">
+                            <div class="template-thumbnail">
+                                <span class="template-icon">🚗</span>
+                            </div>
+                            <div class="template-info">
+                                <h5>GM Cobalt</h5>
+                                <p>2006-2010 Chevrolet Cobalt</p>
+                                <span class="gauge-count">4 Gauges</span>
+                            </div>
+                            <button class="template-apply-btn btn btn-primary" data-template="gm-cobalt-2006-2010">Apply</button>
+                        </div>
+                        <div class="template-card" data-template="generic-obdii-basic">
+                            <div class="template-thumbnail">
+                                <span class="template-icon">⚙️</span>
+                            </div>
+                            <div class="template-info">
+                                <h5>Generic OBD-II</h5>
+                                <p>Basic 3-gauge setup</p>
+                                <span class="gauge-count">3 Gauges</span>
+                            </div>
+                            <button class="template-apply-btn btn btn-primary" data-template="generic-obdii-basic">Apply</button>
+                        </div>
+                        <div class="template-card" data-template="performance-racing">
+                            <div class="template-thumbnail">
+                                <span class="template-icon">🏁</span>
+                            </div>
+                            <div class="template-info">
+                                <h5>Racing Setup</h5>
+                                <p>Performance monitoring</p>
+                                <span class="gauge-count">6 Gauges</span>
+                            </div>
+                            <button class="template-apply-btn btn btn-primary" data-template="performance-racing">Apply</button>
+                        </div>
+                        <div class="template-card create-custom">
+                            <div class="template-thumbnail">
+                                <span class="template-icon">➕</span>
+                            </div>
+                            <div class="template-info">
+                                <h5>Create Custom</h5>
+                                <p>From current config</p>
+                                <span class="gauge-count">Custom</span>
+                            </div>
+                            <button class="template-create-btn btn btn-secondary">Create</button>
+                        </div>
+                    </div>
+                </div>
+                <div class="template-actions">
+                    <select id="template-category-filter" class="form-control">
+                        <option value="">All Categories</option>
+                        <option value="General Motors">General Motors</option>
+                        <option value="Honda/Acura">Honda/Acura</option>
+                        <option value="Performance">Performance</option>
+                        <option value="Racing">Racing</option>
+                        <option value="Custom">Custom</option>
+                    </select>
+                    <button id="template-import-btn" class="btn btn-secondary">Import Template</button>
+                    <button id="template-export-btn" class="btn btn-secondary">Export Template</button>
+                </div>
+            </div>
+        `;
+
+        // Insert template section after the status section
+        const statusSection = dashboard.querySelector('.status-section');
+        if (statusSection) {
+            statusSection.parentNode.insertBefore(templateSection, statusSection.nextSibling);
+        } else {
+            dashboard.appendChild(templateSection);
+        }
+    }
+
+    /**
+     * Bind template-related event handlers
+     */
+    bindTemplateEvents() {
+        // Template application buttons
+        document.addEventListener('click', (event) => {
+            if (event.target.classList.contains('template-apply-btn')) {
+                const templateId = event.target.dataset.template;
+                this.applyTemplate(templateId);
+            }
+            
+            if (event.target.classList.contains('template-create-btn')) {
+                this.showCreateTemplateDialog();
+            }
+        });
+
+        // Template management button
+        const manageBtn = document.getElementById('manage-templates-btn');
+        if (manageBtn) {
+            manageBtn.addEventListener('click', () => {
+                this.showTemplateManager();
+            });
+        }
+
+        // Category filter
+        const categoryFilter = document.getElementById('template-category-filter');
+        if (categoryFilter) {
+            categoryFilter.addEventListener('change', (event) => {
+                this.filterTemplatesByCategory(event.target.value);
+            });
+        }
+
+        // Import/Export buttons
+        const importBtn = document.getElementById('template-import-btn');
+        const exportBtn = document.getElementById('template-export-btn');
+        
+        if (importBtn) {
+            importBtn.addEventListener('click', () => {
+                this.showImportTemplateDialog();
+            });
+        }
+        
+        if (exportBtn) {
+            exportBtn.addEventListener('click', () => {
+                this.showExportTemplateDialog();
+            });
+        }
+    }
+
+    /**
+     * Populate template selectors with available templates
+     */
+    populateTemplateSelectors() {
+        if (!this.templateManager) return;
+
+        const templates = this.templateManager.getAllTemplates();
+        
+        // Update template cards with real data
+        templates.forEach(template => {
+            const card = document.querySelector(`[data-template="${template.id}"]`);
+            if (card && !template.isBuiltIn) {
+                // Update custom template cards
+                const info = card.querySelector('.template-info');
+                if (info) {
+                    info.innerHTML = `
+                        <h5>${template.name}</h5>
+                        <p>${template.description}</p>
+                        <span class="gauge-count">${Object.keys(template.config.gauges || {}).length} Gauges</span>
+                    `;
+                }
+            }
+        });
+    }
+
+    /**
+     * Apply a template to the current configuration
+     * @param {string} templateId - Template ID to apply
+     */
+    async applyTemplate(templateId) {
+        if (!this.templateManager) {
+            this.updateStatus('Template manager not available', 'error');
+            return;
+        }
+
+        try {
+            // Show confirmation dialog
+            const template = this.templateManager.getTemplate(templateId);
+            if (!template) {
+                throw new Error('Template not found');
+            }
+
+            const confirmed = confirm(
+                `Apply template "${template.name}"?\n\n` +
+                `This will replace your current configuration.\n` +
+                `Gauge Count: ${Object.keys(template.config.gauges || {}).length}\n` +
+                `Category: ${template.category}\n\n` +
+                `Current configuration will be lost unless saved.`
+            );
+
+            if (!confirmed) return;
+
+            // Apply template
+            const config = await this.templateManager.applyTemplate(templateId);
+            
+            // Update current configuration
+            this.currentConfig = config;
+            
+            // Refresh UI
+            this.populateForm();
+            this.renderDashboard();
+            this.updatePinMappingFromConfiguration();
+            
+            // Mark as changed
+            this.markUnsavedChanges();
+            
+            this.updateStatus(`Template "${template.name}" applied successfully`, 'ok');
+            
+        } catch (error) {
+            console.error('Failed to apply template:', error);
+            this.updateStatus(`Failed to apply template: ${error.message}`, 'error');
+        }
+    }
+
+    /**
+     * Show create template dialog
+     */
+    showCreateTemplateDialog() {
+        if (!this.currentConfig) {
+            alert('No configuration loaded to create template from');
+            return;
+        }
+
+        const name = prompt('Template name:', 'My Custom Template');
+        if (!name) return;
+
+        const description = prompt('Template description:', 'Custom template created from current configuration');
+        if (description === null) return;
+
+        const category = prompt('Template category:', 'Custom');
+        if (category === null) return;
+
+        try {
+            const template = this.templateManager.createTemplateFromConfig(this.currentConfig, {
+                name,
+                description,
+                category,
+                author: 'User'
+            });
+
+            this.updateStatus(`Template "${template.name}" created successfully`, 'ok');
+            this.populateTemplateSelectors();
+            
+        } catch (error) {
+            console.error('Failed to create template:', error);
+            this.updateStatus(`Failed to create template: ${error.message}`, 'error');
+        }
+    }
+
+    /**
+     * Setup Performance Monitoring System
+     */
+    setupPerformanceMonitor() {
+        console.log('Setting up Performance Monitor...');
+        
+        // Initialize performance monitor
+        this.performanceMonitor = new PerformanceMonitor();
+        
+        // Initialize performance dashboard
+        const mainContent = document.getElementById('content');
+        this.performanceDashboard = new PerformanceDashboard(this.performanceMonitor, mainContent);
+        
+        // Add performance monitor button to navigation
+        this.addPerformanceNavigation();
+        
+        // Set up integration with existing systems
+        this.integratePerformanceMonitoring();
+        
+        console.log('Performance Monitor initialized');
+    }
+
+    /**
+     * Add performance monitoring navigation
+     */
+    addPerformanceNavigation() {
+        // Add performance tab to navigation
+        const nav = document.querySelector('.nav-tabs');
+        if (nav) {
+            const performanceTab = document.createElement('button');
+            performanceTab.className = 'nav-link';
+            performanceTab.id = 'performance-tab';
+            performanceTab.innerHTML = `
+                <i class="fas fa-tachometer-alt"></i>
+                <span>Performance</span>
+            `;
+            performanceTab.addEventListener('click', () => {
+                this.showPerformanceDashboard();
+            });
+            
+            nav.appendChild(performanceTab);
+        }
+
+        // Add keyboard shortcut
+        if (this.keyboardShortcutManager) {
+            this.keyboardShortcutManager.addShortcut('ctrl+shift+p', 'Show Performance Dashboard', () => {
+                this.showPerformanceDashboard();
+            });
+        }
+    }
+
+    /**
+     * Show performance dashboard
+     */
+    showPerformanceDashboard() {
+        // Hide other tabs/sections
+        const tabs = document.querySelectorAll('.nav-link');
+        tabs.forEach(tab => tab.classList.remove('active'));
+        
+        const sections = document.querySelectorAll('.tab-pane, .section');
+        sections.forEach(section => section.classList.add('hidden'));
+        
+        // Show performance dashboard
+        this.performanceDashboard.show();
+        
+        // Update active tab
+        const performanceTab = document.getElementById('performance-tab');
+        if (performanceTab) {
+            performanceTab.classList.add('active');
+        }
+    }
+
+    /**
+     * Integrate performance monitoring with existing systems
+     */
+    integratePerformanceMonitoring() {
+        // Monitor PID queries
+        if (this.smartPidManager) {
+            // Hook into PID query methods
+            const originalQueryPid = this.smartPidManager.queryPid?.bind(this.smartPidManager);
+            if (originalQueryPid) {
+                this.smartPidManager.queryPid = async (pid, ...args) => {
+                    const startTime = performance.now();
+                    let success = false;
+                    let timeout = false;
+                    
+                    try {
+                        const result = await originalQueryPid(pid, ...args);
+                        success = true;
+                        return result;
+                    } catch (error) {
+                        if (error.message.includes('timeout')) {
+                            timeout = true;
+                        }
+                        throw error;
+                    } finally {
+                        const responseTime = performance.now() - startTime;
+                        this.performanceMonitor.recordPidQuery(pid, responseTime, success, timeout);
+                    }
+                };
+            }
+        }
+
+        // Monitor gauge updates
+        const originalUpdateGauge = this.updateGaugeDisplay?.bind(this);
+        if (originalUpdateGauge) {
+            this.updateGaugeDisplay = (gaugeId, value, ...args) => {
+                const startTime = performance.now();
+                
+                const result = originalUpdateGauge(gaugeId, value, ...args);
+                
+                const renderTime = performance.now() - startTime;
+                this.performanceMonitor.recordGaugeUpdate(gaugeId, renderTime);
+                
+                return result;
+            };
+        }
+
+        // Monitor configuration changes for performance impact
+        if (this.undoRedoManager) {
+            this.undoRedoManager.onExecute((command) => {
+                this.performanceMonitor.recordMetric('config_changes', 1);
+                
+                // Track configuration complexity
+                if (command.type === 'ConfigChangeCommand' && this.currentConfig) {
+                    const gaugeCount = Object.keys(this.currentConfig.gauges || {}).length;
+                    this.performanceMonitor.recordMetric('active_gauges', gaugeCount);
+                }
+            });
+        }
+
+        // Monitor template applications
+        if (this.templateManager) {
+            const originalApplyTemplate = this.templateManager.applyTemplate?.bind(this.templateManager);
+            if (originalApplyTemplate) {
+                this.templateManager.applyTemplate = async (templateId, ...args) => {
+                    const startTime = performance.now();
+                    
+                    try {
+                        const result = await originalApplyTemplate(templateId, ...args);
+                        const applyTime = performance.now() - startTime;
+                        
+                        this.performanceMonitor.recordEvent('template_applied', {
+                            templateId: templateId,
+                            applyTime: applyTime,
+                            timestamp: Date.now()
+                        });
+                        
+                        return result;
+                    } catch (error) {
+                        this.performanceMonitor.recordEvent('template_apply_failed', {
+                            templateId: templateId,
+                            error: error.message,
+                            timestamp: Date.now()
+                        });
+                        throw error;
+                    }
+                };
+            }
+        }
+
+        // Start basic monitoring by default
+        setTimeout(() => {
+            if (!this.performanceMonitor.isMonitoring) {
+                this.performanceMonitor.startMonitoring();
+            }
+        }, 1000);
+    }
+
+    /**
+     * Get current performance metrics
+     */
+    getPerformanceMetrics() {
+        return this.performanceMonitor ? this.performanceMonitor.getAllMetrics() : {};
+    }
+
+    /**
+     * Export performance report
+     */
+    async exportPerformanceReport() {
+        if (!this.performanceMonitor) {
+            throw new Error('Performance monitor not initialized');
+        }
+        
+        const report = this.performanceMonitor.generateReport();
+        return report;
+    }
+
+    /**
+     * Show template manager interface
+     */
+    showTemplateManager() {
+        // This would open a more comprehensive template management interface
+        // For now, show a simple list
+        const templates = this.templateManager.getAllTemplates();
+        let templateList = 'Available Templates:\n\n';
+        
+        templates.forEach(template => {
+            const gaugeCount = Object.keys(template.config.gauges || {}).length;
+            templateList += `${template.name} (${template.category})\n`;
+            templateList += `  ${template.description}\n`;
+            templateList += `  ${gaugeCount} gauges, ${template.author}\n\n`;
+        });
+
+        alert(templateList);
+    }
+
+    /**
+     * Setup Diagnostic System
+     */
+    setupDiagnosticSystem() {
+        console.log('Setting up Diagnostic System...');
+        
+        try {
+            // Initialize diagnostic trouble code system with mock OBD interface for now
+            this.mockOBDInterface = new MockOBDInterface();
+            this.diagnosticSystem = new DiagnosticTroubleCodeSystem(this.mockOBDInterface);
+            
+            // Initialize diagnostic dashboard interface
+            this.diagnosticDashboard = new DiagnosticDashboardInterface(this.diagnosticSystem);
+            
+            // Set up diagnostic button event listener
+            this.setupDiagnosticButton();
+            
+            // Set up diagnostic integration with existing systems
+            this.integrateDiagnosticSystem();
+            
+            console.log('Diagnostic System initialized');
+        } catch (error) {
+            console.warn('⚠️  Diagnostic System not available:', error);
+        }
+    }
+
+    /**
+     * Setup diagnostic button event listener
+     */
+    setupDiagnosticButton() {
+        const diagnosticButton = document.getElementById('diagnostic-dashboard-btn');
+        if (diagnosticButton) {
+            diagnosticButton.addEventListener('click', () => {
+                this.showDiagnosticDashboard();
+            });
+        }
+    }
+
+    /**
+     * Show diagnostic dashboard
+     */
+    showDiagnosticDashboard() {
+        if (this.diagnosticDashboard) {
+            this.diagnosticDashboard.show();
+        } else {
+            console.error('Diagnostic dashboard not available');
+            alert('Diagnostic system is not available. Please check the OBD connection.');
+        }
+    }
+
+    /**
+     * Integrate diagnostic system with existing components
+     */
+    integrateDiagnosticSystem() {
+        // Integrate with performance monitor
+        if (this.performanceMonitor && this.diagnosticSystem) {
+            // Monitor diagnostic scan performance
+            const originalPerformScan = this.diagnosticSystem.performInitialScan?.bind(this.diagnosticSystem);
+            if (originalPerformScan) {
+                this.diagnosticSystem.performInitialScan = async (...args) => {
+                    const startTime = performance.now();
+                    let success = false;
+                    
+                    try {
+                        const result = await originalPerformScan(...args);
+                        success = true;
+                        return result;
+                    } catch (error) {
+                        throw error;
+                    } finally {
+                        const scanTime = performance.now() - startTime;
+                        this.performanceMonitor.recordEvent('diagnostic_scan', {
+                            scanTime: scanTime,
+                            success: success,
+                            timestamp: Date.now()
+                        });
+                    }
+                };
+            }
+        }
+
+        // Listen for diagnostic events
+        if (typeof window !== 'undefined') {
+            window.addEventListener('gaugeforge:diagnostic', (event) => {
+                this.handleDiagnosticEvent(event.detail);
+            });
+        }
+    }
+
+    /**
+     * Handle diagnostic events
+     */
+    handleDiagnosticEvent(detail) {
+        const { eventType, data } = detail;
+        
+        switch (eventType) {
+            case 'new_dtcs_detected':
+                this.showDiagnosticNotification(`New DTCs detected: ${data.newDTCs.length} codes found`, 'warning');
+                break;
+            case 'dtcs_cleared':
+                this.showDiagnosticNotification('Diagnostic trouble codes cleared successfully', 'success');
+                break;
+            case 'scan_completed':
+                if (data.activeDTCs > 0) {
+                    this.updateDiagnosticBadge(data.activeDTCs);
+                } else {
+                    this.removeDiagnosticBadge();
+                }
+                break;
+        }
+    }
+
+    /**
+     * Show diagnostic notification
+     */
+    showDiagnosticNotification(message, type = 'info') {
+        // Use existing notification system or create a simple one
+        const notification = document.createElement('div');
+        notification.className = `diagnostic-notification ${type}`;
+        notification.textContent = message;
+        notification.style.cssText = `
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            padding: 12px 20px;
+            border-radius: 6px;
+            color: white;
+            font-weight: 500;
+            z-index: 10000;
+            opacity: 0;
+            transition: opacity 0.3s ease;
+        `;
+        
+        // Set background color based on type
+        switch (type) {
+            case 'success':
+                notification.style.backgroundColor = '#4CAF50';
+                break;
+            case 'warning':
+                notification.style.backgroundColor = '#FF9800';
+                break;
+            case 'error':
+                notification.style.backgroundColor = '#f44336';
+                break;
+            default:
+                notification.style.backgroundColor = '#2196F3';
+        }
+        
+        document.body.appendChild(notification);
+        
+        // Show notification
+        setTimeout(() => {
+            notification.style.opacity = '1';
+        }, 100);
+        
+        // Hide notification after 5 seconds
+        setTimeout(() => {
+            notification.style.opacity = '0';
+            setTimeout(() => {
+                if (notification.parentNode) {
+                    document.body.removeChild(notification);
+                }
+            }, 300);
+        }, 5000);
+    }
+
+    /**
+     * Update diagnostic badge on button
+     */
+    updateDiagnosticBadge(count) {
+        const diagnosticButton = document.getElementById('diagnostic-dashboard-btn');
+        if (diagnosticButton) {
+            // Remove existing badge
+            const existingBadge = diagnosticButton.querySelector('.diagnostic-badge');
+            if (existingBadge) {
+                existingBadge.remove();
+            }
+            
+            // Add new badge
+            const badge = document.createElement('span');
+            badge.className = 'diagnostic-badge';
+            badge.textContent = count;
+            badge.style.cssText = `
+                position: absolute;
+                top: -5px;
+                right: -5px;
+                background: #f44336;
+                color: white;
+                border-radius: 50%;
+                width: 20px;
+                height: 20px;
+                font-size: 11px;
+                font-weight: bold;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                line-height: 1;
+            `;
+            
+            diagnosticButton.style.position = 'relative';
+            diagnosticButton.appendChild(badge);
+        }
+    }
+
+    /**
+     * Remove diagnostic badge from button
+     */
+    removeDiagnosticBadge() {
+        const diagnosticButton = document.getElementById('diagnostic-dashboard-btn');
+        if (diagnosticButton) {
+            const existingBadge = diagnosticButton.querySelector('.diagnostic-badge');
+            if (existingBadge) {
+                existingBadge.remove();
+            }
+        }
+    }
+
+    /**
+     * Get diagnostic system status
+     */
+    getDiagnosticStatus() {
+        return this.diagnosticSystem ? this.diagnosticSystem.getStatus() : null;
+    }
+
+    /**
+     * Setup Hardware Testing System
+     */
+    setupHardwareTestingSystem() {
+        console.log('Setting up Hardware Testing System...');
+        
+        try {
+            // Initialize mock serial interface for hardware testing
+            this.mockSerialInterface = {
+                connect: async () => ({ success: true }),
+                disconnect: async () => ({ success: true }),
+                sendCommand: async (command) => {
+                    await new Promise(resolve => setTimeout(resolve, 10));
+                    return { success: true, command, response: `OK_${command}` };
+                }
+            };
+            
+            // Initialize hardware testing interface
+            this.hardwareTestInterface = new HardwareTestingInterface(this.mockSerialInterface);
+            
+            // Initialize hardware testing dashboard
+            this.hardwareTestingDashboard = new HardwareTestingDashboard(this.hardwareTestInterface);
+            
+            // Set up hardware testing button event listener
+            this.setupHardwareTestingButton();
+            
+            // Set up hardware testing integration with existing systems
+            this.integrateHardwareTestingSystem();
+            
+            console.log('Hardware Testing System initialized');
+        } catch (error) {
+            console.warn('⚠️  Hardware Testing System not available:', error);
+        }
+    }
+
+    /**
+     * Setup hardware testing button event listener
+     */
+    setupHardwareTestingButton() {
+        const hardwareTestingButton = document.getElementById('hardware-testing-btn');
+        if (hardwareTestingButton) {
+            hardwareTestingButton.addEventListener('click', () => {
+                this.showHardwareTestingDashboard();
+            });
+        }
+    }
+
+    /**
+     * Show hardware testing dashboard
+     */
+    showHardwareTestingDashboard() {
+        if (this.hardwareTestingDashboard) {
+            // Set current configuration for testing
+            if (this.currentConfig) {
+                window.currentGaugeConfiguration = this.currentConfig;
+            }
+            
+            this.hardwareTestingDashboard.show();
+        } else {
+            console.error('Hardware testing dashboard not available');
+            alert('Hardware testing system is not available. Please check the system configuration.');
+        }
+    }
+
+    /**
+     * Integrate hardware testing system with existing components
+     */
+    integrateHardwareTestingSystem() {
+        // Integrate with performance monitor
+        if (this.performanceMonitor && this.hardwareTestInterface) {
+            // Monitor hardware test performance
+            const originalStartTestSequence = this.hardwareTestInterface.startTestSequence?.bind(this.hardwareTestInterface);
+            if (originalStartTestSequence) {
+                this.hardwareTestInterface.startTestSequence = async (...args) => {
+                    const startTime = performance.now();
+                    let success = false;
+                    
+                    try {
+                        const result = await originalStartTestSequence(...args);
+                        success = true;
+                        return result;
+                    } catch (error) {
+                        throw error;
+                    } finally {
+                        const testTime = performance.now() - startTime;
+                        this.performanceMonitor.recordEvent('hardware_test', {
+                            testTime: testTime,
+                            success: success,
+                            testSequence: args[0],
+                            timestamp: Date.now()
+                        });
+                    }
+                };
+            }
+        }
+
+        // Listen for hardware test events
+        if (typeof window !== 'undefined') {
+            window.addEventListener('gaugeforge:hardware_test', (event) => {
+                this.handleHardwareTestEvent(event.detail);
+            });
+            
+            // Listen for configuration changes to update hardware test context
+            window.addEventListener('gaugeforge:configuration_loaded', () => {
+                this.updateHardwareTestConfiguration();
+            });
+        }
+    }
+
+    /**
+     * Handle hardware test events
+     */
+    handleHardwareTestEvent(detail) {
+        const { eventType, data } = detail;
+        
+        switch (eventType) {
+            case 'test_started':
+                this.showHardwareTestNotification(`Hardware test started: ${data.sequence}`, 'info');
+                this.updateHardwareTestStatus('running', `Testing: ${data.sequence}`);
+                break;
+            case 'test_completed':
+                const score = data.result.analysis?.overallScore?.toFixed(1) || 'N/A';
+                this.showHardwareTestNotification(`Test completed with score: ${score}%`, 'success');
+                this.updateHardwareTestStatus('completed', 'Test completed');
+                break;
+            case 'test_failed':
+                this.showHardwareTestNotification(`Test failed: ${data.error}`, 'error');
+                this.updateHardwareTestStatus('failed', 'Test failed');
+                break;
+            case 'test_step_started':
+                this.updateHardwareTestProgress(data.step, data.total, data.description);
+                break;
+            default:
+                console.log('Hardware test event:', eventType, data);
+        }
+    }
+
+    /**
+     * Show hardware test notification
+     */
+    showHardwareTestNotification(message, type = 'info') {
+        // Use existing notification system
+        const notification = document.createElement('div');
+        notification.className = `hardware-test-notification ${type}`;
+        notification.textContent = message;
+        notification.style.cssText = `
+            position: fixed;
+            top: 60px;
+            right: 20px;
+            padding: 12px 20px;
+            border-radius: 6px;
+            color: white;
+            font-weight: 500;
+            z-index: 10000;
+            opacity: 0;
+            transition: opacity 0.3s ease;
+            max-width: 300px;
+        `;
+        
+        // Set background color based on type
+        switch (type) {
+            case 'success':
+                notification.style.backgroundColor = '#4CAF50';
+                break;
+            case 'warning':
+                notification.style.backgroundColor = '#FF9800';
+                break;
+            case 'error':
+                notification.style.backgroundColor = '#f44336';
+                break;
+            default:
+                notification.style.backgroundColor = '#2196F3';
+        }
+        
+        document.body.appendChild(notification);
+        
+        // Show notification
+        setTimeout(() => {
+            notification.style.opacity = '1';
+        }, 100);
+        
+        // Hide notification after 4 seconds
+        setTimeout(() => {
+            notification.style.opacity = '0';
+            setTimeout(() => {
+                if (notification.parentNode) {
+                    document.body.removeChild(notification);
+                }
+            }, 300);
+        }, 4000);
+    }
+
+    /**
+     * Update hardware test status
+     */
+    updateHardwareTestStatus(status, text) {
+        // This would update any status indicators in the UI
+        console.log(`Hardware test status: ${status} - ${text}`);
+    }
+
+    /**
+     * Update hardware test progress
+     */
+    updateHardwareTestProgress(currentStep, totalSteps, description) {
+        // This would update any progress indicators in the UI
+        console.log(`Hardware test progress: ${currentStep}/${totalSteps} - ${description}`);
+    }
+
+    /**
+     * Update hardware test configuration
+     */
+    updateHardwareTestConfiguration() {
+        if (this.currentConfig && typeof window !== 'undefined') {
+            window.currentGaugeConfiguration = this.currentConfig;
+        }
+    }
+
+    /**
+     * Get hardware testing system status
+     */
+    getHardwareTestingStatus() {
+        return this.hardwareTestInterface ? {
+            available: true,
+            isTestingInProgress: this.hardwareTestInterface.isTestingInProgress,
+            currentSession: this.hardwareTestInterface.getCurrentSession()
+        } : { available: false };
+    }
+
+    /**
+     * Setup Gauge Simulation System
+     */
+    setupGaugeSimulationSystem() {
+        console.log('Setting up Gauge Simulation System...');
+        
+        try {
+            // Initialize simulation system
+            this.simulationEngine = null;
+            this.simulationDashboard = null;
+            
+            // Set up gauge simulation button event listener
+            this.setupGaugeSimulationButton();
+            
+            console.log('Gauge Simulation System setup complete');
+        } catch (error) {
+            console.warn('⚠️  Gauge Simulation System not available:', error);
+        }
+    }
+
+    /**
+     * Setup gauge simulation button event listener
+     */
+    setupGaugeSimulationButton() {
+        const simulationButton = document.getElementById('gauge-simulation-btn');
+        if (simulationButton) {
+            simulationButton.addEventListener('click', () => {
+                this.showGaugeSimulation();
+            });
+        }
+    }
+
+    /**
+     * Show gauge simulation dashboard
+     */
+    async showGaugeSimulation() {
+        try {
+            this.showLoadingMessage('Initializing gauge simulation...');
+
+            // Initialize simulation engine in main process
+            const initResult = await gaugeForgeAPI.invoke('init-simulation-engine');
+            if (!initResult.success) {
+                throw new Error(initResult.error || 'Failed to initialize simulation engine');
+            }
+
+            // Create simulation dashboard in renderer
+            if (typeof GaugeSimulationEngine !== 'undefined' && typeof GaugeSimulationDashboard !== 'undefined') {
+                // Create canvas for simulation
+                const canvas = document.createElement('canvas');
+                canvas.width = 1200;
+                canvas.height = 800;
+                canvas.style.border = '1px solid #2d3748';
+                canvas.style.borderRadius = '6px';
+                
+                // Create simulation engine
+                this.simulationEngine = new GaugeSimulationEngine({
+                    canvas: canvas,
+                    width: 1200,
+                    height: 800,
+                    backgroundColor: '#1a202c'
+                });
+
+                // Create dashboard
+                this.simulationDashboard = new GaugeSimulationDashboard(this.simulationEngine);
+                
+                // Show dashboard
+                this.simulationDashboard.show();
+                
+                // Connect to OBD data if available
+                try {
+                    await gaugeForgeAPI.invoke('connect-simulation-to-obd');
+                    this.showSuccessMessage('Simulation connected to OBD data');
+                } catch (obdError) {
+                    console.warn('Could not connect simulation to OBD:', obdError);
+                    this.showInfoMessage('Simulation running in test mode (no OBD connection)');
+                }
+                
+                this.hideLoadingMessage();
+                console.log('Gauge simulation dashboard opened');
+                
+                // Track simulation usage
+                if (this.performanceMonitor) {
+                    this.performanceMonitor.recordEvent('simulation_opened', {
+                        timestamp: Date.now(),
+                        canvasSize: { width: 1200, height: 800 }
+                    });
+                }
+                
+            } else {
+                throw new Error('Simulation engine components not loaded. Please check that all scripts are properly included.');
+            }
+        } catch (error) {
+            this.hideLoadingMessage();
+            console.error('Failed to show gauge simulation:', error);
+            this.showErrorMessage('Failed to open gauge simulation: ' + error.message);
+        }
+    }
+
+    /**
+     * Close gauge simulation
+     */
+    closeGaugeSimulation() {
+        if (this.simulationDashboard) {
+            this.simulationDashboard.hide();
+        }
+        
+        if (this.simulationEngine) {
+            this.simulationEngine.stop();
+            this.simulationEngine.destroy();
+            this.simulationEngine = null;
+        }
+        
+        this.simulationDashboard = null;
+        
+        // Track simulation closure
+        if (this.performanceMonitor) {
+            this.performanceMonitor.recordEvent('simulation_closed', {
+                timestamp: Date.now()
+            });
+        }
+        
+        console.log('Gauge simulation closed');
+    }
+
+    /**
+     * Get gauge simulation status
+     */
+    getGaugeSimulationStatus() {
+        return {
+            available: typeof GaugeSimulationEngine !== 'undefined',
+            engineRunning: this.simulationEngine?.animation?.running || false,
+            dashboardVisible: this.simulationDashboard?.isVisible || false,
+            gaugeCount: this.simulationEngine?.gauges?.size || 0,
+            fps: this.simulationEngine?.animation?.fps || 0
+        };
+    }
+
+    /**
+     * Export diagnostic report
+     */
+    async exportDiagnosticReport(format = 'json') {
+        if (!this.diagnosticSystem) {
+            throw new Error('Diagnostic system not available');
+        }
+        
+        return this.diagnosticSystem.exportDiagnosticData(format);
+    }
+
+    /**
+     * Filter templates by category
+     * @param {string} category - Category to filter by
+     */
+    filterTemplatesByCategory(category) {
+        const templateCards = document.querySelectorAll('.template-card[data-template]');
+        
+        templateCards.forEach(card => {
+            const templateId = card.dataset.template;
+            const template = this.templateManager.getTemplate(templateId);
+            
+            if (!category || !template || template.category === category) {
+                card.style.display = 'block';
+            } else {
+                card.style.display = 'none';
+            }
+        });
+    }
+
+    /**
+     * Show import template dialog
+     */
+    showImportTemplateDialog() {
+        const input = document.createElement('input');
+        input.type = 'file';
+        input.accept = '.json';
+        input.addEventListener('change', (event) => {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                try {
+                    const template = this.templateManager.importTemplate(e.target.result);
+                    this.updateStatus(`Template "${template.name}" imported successfully`, 'ok');
+                    this.populateTemplateSelectors();
+                } catch (error) {
+                    console.error('Failed to import template:', error);
+                    this.updateStatus(`Failed to import template: ${error.message}`, 'error');
+                }
+            };
+            reader.readAsText(file);
+        });
+        input.click();
+    }
+
+    /**
+     * Show export template dialog
+     */
+    showExportTemplateDialog() {
+        // Simple implementation - in a real app, this might be a proper dialog
+        const templates = this.templateManager.getAllTemplates();
+        let templateOptions = 'Select template to export:\n\n';
+        
+        templates.forEach((template, index) => {
+            templateOptions += `${index + 1}. ${template.name} (${template.category})\n`;
+        });
+
+        const selection = prompt(templateOptions + '\nEnter template number:');
+        if (!selection) return;
+
+        const index = parseInt(selection) - 1;
+        if (index >= 0 && index < templates.length) {
+            const template = templates[index];
+            try {
+                const json = this.templateManager.exportTemplate(template.id);
+                
+                // Create download
+                const blob = new Blob([json], { type: 'application/json' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `${template.name.replace(/[^a-z0-9]/gi, '_').toLowerCase()}_template.json`;
+                a.click();
+                URL.revokeObjectURL(url);
+                
+                this.updateStatus(`Template "${template.name}" exported successfully`, 'ok');
+            } catch (error) {
+                console.error('Failed to export template:', error);
+                this.updateStatus(`Failed to export template: ${error.message}`, 'error');
+            }
+        }
+    }
+
     async loadPidDatabase() {
         try {
-            const result = await ipcRenderer.invoke('load-pids');
+            console.log('Attempting to load PID database...');
+            const result = await gaugeForgeAPI.config.loadPIDs();
+            console.log('PID database load result:', result);
+            
             if (result.success) {
                 this.pidDatabase = result.data;
-                console.log('PID database loaded successfully');
+                console.log('PID database loaded successfully:', Object.keys(this.pidDatabase.pids || {}).length, 'PIDs');
             } else {
                 console.error('Failed to load PID database:', result.error);
                 this.updateStatus('Failed to load PID database', 'error');
@@ -440,7 +2715,7 @@ class GaugeForgeConfig {
 
     async loadCalculatedPids() {
         try {
-            const result = await ipcRenderer.invoke('get-calculated-pids');
+            const result = await gaugeForgeAPI.calculatedPIDs.get();
             if (result.success) {
                 this.calculatedPids = result.pids || [];
                 console.log(`Loaded ${this.calculatedPids.length} calculated PIDs`);
@@ -456,7 +2731,9 @@ class GaugeForgeConfig {
 
     // Open Formula Builder window
     openFormulaBuilder() {
-        ipcRenderer.send('open-formula-builder');
+        // Use the secure API instead of direct ipcRenderer
+        console.warn('⚠️  Formula builder opening needs to be implemented via secure API');
+        // ipcRenderer.send('open-formula-builder'); // Commented out - needs secure API implementation
     }
 
     // Render the calculated PIDs section
@@ -768,6 +3045,7 @@ class GaugeForgeConfig {
         }
 
         this.setupGridDragAndDrop();
+        this.setupKeyboardDragAndDrop(); // Add keyboard accessibility
 
         // Check for duplicate pin assignments and highlight errors
         setTimeout(() => {
@@ -836,9 +3114,12 @@ class GaugeForgeConfig {
     }    createIndividualGaugeForGrid(gaugeId, gaugeConfig, position) {
         console.log('Creating individual gauge for grid:', gaugeId, 'position:', position);
         const gaugeElement = document.createElement('div');
-        gaugeElement.className = 'gauge-cluster individual-gauge';
+        gaugeElement.className = 'gauge-cluster individual-gauge gauge-element';
         gaugeElement.dataset.gaugeId = gaugeId;
         gaugeElement.dataset.position = position;
+        gaugeElement.dataset.contextMenu = 'gauge';
+        gaugeElement.dataset.gaugeType = gaugeConfig.type || 'analog';
+        gaugeElement.dataset.pid = gaugeConfig.pid || 'none';
         
         // Calculate grid position (1-12 maps to 4x3 grid)
         // Position 1-4 = row 1, position 5-8 = row 2, position 9-12 = row 3
@@ -864,6 +3145,8 @@ class GaugeForgeConfig {
         controls.className = 'gauge-controls';
         controls.innerHTML = `
             <button class="control-btn edit-btn" draggable="false" data-gauge-id="${gaugeId}" data-action="edit" title="Edit">⚙️</button>
+            <button class="control-btn duplicate-btn" draggable="false" data-gauge-id="${gaugeId}" data-action="duplicate" title="Duplicate">📋</button>
+            <button class="control-btn export-btn" draggable="false" data-gauge-id="${gaugeId}" data-action="export" title="Export">📤</button>
             <button class="control-btn delete-btn" draggable="false" data-gauge-id="${gaugeId}" data-action="delete" title="Delete">×</button>
         `;
         gaugeElement.appendChild(controls);
@@ -881,9 +3164,12 @@ class GaugeForgeConfig {
     createGaugeClusterForGrid(gaugeId, gaugeConfig, position) {
         console.log('Creating gauge cluster for grid:', gaugeId, 'position:', position);
         const cluster = document.createElement('div');
-        cluster.className = `gauge-cluster ${gaugeConfig.layout || 'single'} size-5`;
+        cluster.className = `gauge-cluster ${gaugeConfig.layout || 'single'} size-5 gauge-element`;
         cluster.dataset.gaugeId = gaugeId;
         cluster.dataset.position = position;
+        cluster.dataset.contextMenu = 'gauge';
+        cluster.dataset.gaugeType = 'cluster';
+        cluster.dataset.layout = gaugeConfig.layout || 'single';
         
         // Calculate grid position (1-12 maps to 4x3 grid)
         const row = Math.ceil(position / 4);
@@ -902,6 +3188,8 @@ class GaugeForgeConfig {
         controls.className = 'gauge-controls';
         controls.innerHTML = `
             <button class="control-btn edit-btn" draggable="false" data-gauge-id="${gaugeId}" data-action="edit" title="Edit">⚙️</button>
+            <button class="control-btn duplicate-btn" draggable="false" data-gauge-id="${gaugeId}" data-action="duplicate" title="Duplicate">📋</button>
+            <button class="control-btn export-btn" draggable="false" data-gauge-id="${gaugeId}" data-action="export" title="Export">📤</button>
             <button class="control-btn delete-btn" draggable="false" data-gauge-id="${gaugeId}" data-action="delete" title="Delete">×</button>
         `;
         cluster.appendChild(controls);
@@ -1812,6 +4100,8 @@ class GaugeForgeConfig {
         controls.className = 'gauge-controls';
         controls.innerHTML = `
             <button class="control-btn edit-btn" draggable="false" data-gauge-id="${gaugeId}" data-action="edit" title="Edit">⚙️</button>
+            <button class="control-btn duplicate-btn" draggable="false" data-gauge-id="${gaugeId}" data-action="duplicate" title="Duplicate">📋</button>
+            <button class="control-btn export-btn" draggable="false" data-gauge-id="${gaugeId}" data-action="export" title="Export">📤</button>
             <button class="control-btn delete-btn" draggable="false" data-gauge-id="${gaugeId}" data-action="delete" title="Delete">×</button>
         `;
         cluster.appendChild(controls);
@@ -1835,34 +4125,30 @@ class GaugeForgeConfig {
         switch (layout) {
             case 'single':
                 // Single gauge - full circle, one needle
-                container.appendChild(this.createSingleGauge(gaugeConfig.gauge1));
+                container.appendChild(this.createSingleGaugeDisplay(gaugeConfig.gauge1 || gaugeConfig));
                 break;
                 
             case 'double-horizontal':
                 // Horizontal split - top/bottom like your bottom-right image
-                container.appendChild(this.createDualGauge(
-                    gaugeConfig.gauge1, 
-                    gaugeConfig.gauge2, 
-                    'split-horizontal'
+                container.appendChild(this.createDualGaugeDisplay(
+                    gaugeConfig.gauge1 || gaugeConfig, 
+                    'top'
                 ));
                 break;
                 
             case 'double-vertical':
                 // Vertical split - left/right like your bottom-left image  
-                container.appendChild(this.createDualGauge(
-                    gaugeConfig.gauge1, 
-                    gaugeConfig.gauge2, 
-                    'split-vertical'
+                container.appendChild(this.createDualGaugeDisplay(
+                    gaugeConfig.gauge1 || gaugeConfig, 
+                    'left'
                 ));
                 break;
                 
             case 'quad':
                 // Quad split - 4 quadrants like your top-right image
-                container.appendChild(this.createQuadGauge(
-                    gaugeConfig.gauge1,
-                    gaugeConfig.gauge2, 
-                    gaugeConfig.gauge3,
-                    gaugeConfig.gauge4
+                container.appendChild(this.createQuadGaugeDisplay(
+                    gaugeConfig.gauge1 || gaugeConfig,
+                    'top-left'
                 ));
                 break;
         }
@@ -1877,6 +4163,22 @@ class GaugeForgeConfig {
         const visual = document.createElement('div');
         visual.className = 'gauge-visual size-5';
         
+        // Load the appropriate gauge icon
+        const gaugeIcon = document.createElement('img');
+        gaugeIcon.src = '../assets/gauge-icons/single.svg';
+        gaugeIcon.className = 'gauge-icon';
+        gaugeIcon.alt = 'Single Gauge';
+        
+        // Add error handling to debug loading issues
+        gaugeIcon.onload = function() {
+            console.log('Single gauge icon loaded successfully');
+        };
+        gaugeIcon.onerror = function() {
+            console.error('Failed to load single gauge icon from:', gaugeIcon.src);
+        };
+        
+        visual.appendChild(gaugeIcon);
+        
         const label = document.createElement('div');
         label.className = 'gauge-label';
         label.textContent = gaugeConfig?.name || 'Unnamed';
@@ -1885,7 +4187,7 @@ class GaugeForgeConfig {
         details.className = 'gauge-details';
         const pid = gaugeConfig?.pid;
         if (pid && this.pidDatabase && this.pidDatabase.pids && this.pidDatabase.pids[pid]) {
-            details.textContent = `${pid} - ${this.pidDatabase.pids[pid].unit || ''}`;
+            details.textContent = `PID: ${pid}`;
         } else {
             details.textContent = 'Not configured';
         }
@@ -1895,6 +4197,36 @@ class GaugeForgeConfig {
         wrapper.appendChild(details);
         
         return wrapper;
+    }
+
+    generateMockGaugeValue(gaugeConfig) {
+        // Generate realistic mock values based on gauge type
+        const name = (gaugeConfig?.name || '').toLowerCase();
+        const pid = gaugeConfig?.pid || '';
+        
+        // Generate realistic values based on gauge name/PID
+        if (name.includes('speed') || pid === '010D') {
+            return Math.random() * 80 + 20; // 20-100 mph
+        } else if (name.includes('tach') || name.includes('rpm') || pid === '010C') {
+            return Math.random() * 4000 + 1000; // 1000-5000 RPM
+        } else if (name.includes('fuel') || pid === '012F') {
+            return Math.random() * 80 + 20; // 20-100%
+        } else if (name.includes('temp') || name.includes('coolant')) {
+            return Math.random() * 60 + 160; // 160-220°F
+        } else if (name.includes('throttle') || name.includes('tps')) {
+            return Math.random() * 30 + 10; // 10-40%
+        } else if (name.includes('boost') || name.includes('pressure')) {
+            return Math.random() * 15 + 0; // 0-15 PSI
+        } else if (name.includes('maf') || name.includes('airflow')) {
+            return Math.random() * 200 + 50; // 50-250 g/s
+        } else if (name.includes('map')) {
+            return Math.random() * 80 + 20; // 20-100 kPa
+        } else {
+            // Default: generate value within gauge's min/max range
+            const min = gaugeConfig?.minValue || 0;
+            const max = gaugeConfig?.maxValue || 100;
+            return Math.random() * (max - min) * 0.8 + min + (max - min) * 0.1;
+        }
     }
 
     createDualGauge(gauge1Config, gauge2Config, splitType) {
@@ -1910,6 +4242,27 @@ class GaugeForgeConfig {
         
         const visual = document.createElement('div');
         visual.className = `gauge-visual dual-needle ${splitType} size-5`;
+        
+        // Load the appropriate dual gauge icon based on split type
+        const gaugeIcon = document.createElement('img');
+        let iconName = 'dual-left.svg'; // default
+        
+        switch (splitType) {
+            case 'split-horizontal':
+                iconName = 'dual-top.svg';
+                break;
+            case 'split-vertical':
+                iconName = 'dual-left.svg';
+                break;
+            default:
+                iconName = 'dual-left.svg';
+        }
+        
+        gaugeIcon.src = `../assets/gauge-icons/${iconName}`;
+        gaugeIcon.className = 'gauge-icon';
+        gaugeIcon.alt = `Dual Gauge (${splitType})`;
+        
+        visual.appendChild(gaugeIcon);
         
         // Create dual labels for both measurements
         const labelsContainer = document.createElement('div');
@@ -1980,6 +4333,14 @@ class GaugeForgeConfig {
         
         const visual = document.createElement('div');
         visual.className = 'gauge-visual quad-needle size-5';
+        
+        // Load the quad gauge icon (using a generic quad icon for now)
+        const gaugeIcon = document.createElement('img');
+        gaugeIcon.src = '../assets/gauge-icons/quad-top-left.svg'; // Default quad layout
+        gaugeIcon.className = 'gauge-icon';
+        gaugeIcon.alt = 'Quad Gauge';
+        
+        visual.appendChild(gaugeIcon);
         
         // Create quad labels
         const labelsContainer = document.createElement('div');
@@ -3176,116 +5537,738 @@ class GaugeForgeConfig {
 
     setupGridDragAndDrop() {
         const dashboard = document.getElementById('dashboard-container');
-        const gauges = document.querySelectorAll('.gauge-cluster');
+        let gauges = document.querySelectorAll('.gauge-cluster');
         
-        console.log('Setting up grid drag-and-drop for', gauges.length, 'gauges');
+        console.log('🎯 Setting up enhanced grid drag-and-drop for', gauges.length, 'gauges');
         
-        // Setup draggable gauges
+        // Enhanced drag state management
+        let dragState = {
+            isDragging: false,
+            draggedElement: null,
+            dragOffset: { x: 0, y: 0 },
+            sourcePosition: null,
+            currentDropTarget: null
+        };
+        
+        // Setup enhanced draggable gauges with both mouse and touch support
         gauges.forEach(gauge => {
-            gauge.draggable = true;
-            
-            gauge.addEventListener('dragstart', (e) => {
-                gauge.classList.add('dragging');
-                e.dataTransfer.setData('text/plain', JSON.stringify({
-                    gaugeId: gauge.dataset.gaugeId,
-                    sourcePosition: parseInt(gauge.dataset.position)
-                }));
-                e.dataTransfer.effectAllowed = 'move';
-                dashboard.classList.add('drag-over');
-                console.log('Drag started for gauge:', gauge.dataset.gaugeId, 'from position:', gauge.dataset.position);
-            });
-
-            gauge.addEventListener('dragend', (e) => {
-                gauge.classList.remove('dragging');
-                dashboard.classList.remove('drag-over');
-                // Remove drag-over class from all gauges
-                gauges.forEach(g => g.classList.remove('drag-over'));
-                console.log('Drag ended for gauge:', gauge.dataset.gaugeId);
-            });
+            this.setupEnhancedGaugeDragging(gauge, dashboard, dragState);
         });
 
-        // Setup drop targets on dashboard and gauges
+        // Setup enhanced dashboard drop zones
+        this.setupEnhancedDropZones(dashboard, dragState);
+        
+        console.log('✅ Enhanced drag-and-drop setup complete');
+    }
+
+    setupEnhancedGaugeDragging(gauge, dashboard, dragState) {
+        gauge.draggable = true;
+        
+        // Mouse drag events
+        gauge.addEventListener('dragstart', (e) => {
+            this.handleDragStart(e, gauge, dashboard, dragState);
+        });
+
+        gauge.addEventListener('dragend', (e) => {
+            this.handleDragEnd(e, gauge, dashboard, dragState);
+        });
+        
+        // Touch drag events for mobile support
+        gauge.addEventListener('touchstart', (e) => {
+            this.handleTouchStart(e, gauge, dashboard, dragState);
+        }, { passive: false });
+        
+        gauge.addEventListener('touchmove', (e) => {
+            this.handleTouchMove(e, gauge, dashboard, dragState);
+        }, { passive: false });
+        
+        gauge.addEventListener('touchend', (e) => {
+            this.handleTouchEnd(e, gauge, dashboard, dragState);
+        }, { passive: false });
+        
+        // Enhanced hover effects
+        gauge.addEventListener('mouseenter', () => {
+            if (!dragState.isDragging) {
+                gauge.style.cursor = 'grab';
+            }
+        });
+        
+        gauge.addEventListener('mouseleave', () => {
+            if (!dragState.isDragging) {
+                gauge.style.cursor = 'default';
+            }
+        });
+    }
+
+    handleDragStart(e, gauge, dashboard, dragState) {
+        console.log('🚀 Drag started for gauge:', gauge.dataset.gaugeId);
+        
+        dragState.isDragging = true;
+        dragState.draggedElement = gauge;
+        dragState.sourcePosition = parseInt(gauge.dataset.position);
+        
+        // Enhanced visual feedback
+        gauge.classList.add('dragging');
+        dashboard.classList.add('drag-active');
+        
+        // Set drag data
+        e.dataTransfer.setData('text/plain', JSON.stringify({
+            gaugeId: gauge.dataset.gaugeId,
+            sourcePosition: dragState.sourcePosition
+        }));
+        e.dataTransfer.effectAllowed = 'move';
+        
+        // Create custom drag image with better visual feedback
+        this.createCustomDragImage(e, gauge);
+        
+        // Add visual hints to drop zones
+        this.highlightDropZones(dashboard, true);
+        
+        // Update cursor
+        gauge.style.cursor = 'grabbing';
+        
+        // Emit custom event for other components to listen to
+        this.emit('dragStart', {
+            gaugeId: gauge.dataset.gaugeId,
+            sourcePosition: dragState.sourcePosition
+        });
+    }
+
+    handleDragEnd(e, gauge, dashboard, dragState) {
+        console.log('🏁 Drag ended for gauge:', gauge.dataset.gaugeId);
+        
+        // Clean up visual states
+        gauge.classList.remove('dragging');
+        dashboard.classList.remove('drag-active');
+        this.highlightDropZones(dashboard, false);
+        
+        // Remove drag-over states from all elements
+        document.querySelectorAll('.drag-over, .collision-detected').forEach(el => {
+            el.classList.remove('drag-over', 'collision-detected');
+        });
+        
+        // Reset cursor
+        gauge.style.cursor = 'grab';
+        
+        // Reset drag state
+        setTimeout(() => {
+            dragState.isDragging = false;
+            dragState.draggedElement = null;
+            dragState.sourcePosition = null;
+            dragState.currentDropTarget = null;
+        }, 100);
+        
+        // Emit custom event
+        this.emit('dragEnd', {
+            gaugeId: gauge.dataset.gaugeId
+        });
+    }
+
+    handleTouchStart(e, gauge, dashboard, dragState) {
+        if (e.touches.length !== 1) return;
+        
+        console.log('📱 Touch drag started for gauge:', gauge.dataset.gaugeId);
+        
+        const touch = e.touches[0];
+        const rect = gauge.getBoundingClientRect();
+        
+        dragState.isDragging = true;
+        dragState.draggedElement = gauge;
+        dragState.sourcePosition = parseInt(gauge.dataset.position);
+        dragState.dragOffset = {
+            x: touch.clientX - rect.left,
+            y: touch.clientY - rect.top
+        };
+        
+        // Enhanced visual feedback for touch
+        gauge.classList.add('dragging');
+        dashboard.classList.add('drag-active');
+        this.highlightDropZones(dashboard, true);
+        
+        // Prevent default to avoid scrolling during drag
+        e.preventDefault();
+        
+        // Haptic feedback on supported devices
+        if ('vibrate' in navigator) {
+            navigator.vibrate(10);
+        }
+    }
+
+    handleTouchMove(e, gauge, dashboard, dragState) {
+        if (!dragState.isDragging || e.touches.length !== 1) return;
+        
+        e.preventDefault();
+        const touch = e.touches[0];
+        
+        // Visual feedback for current drop target
+        const elementBelow = document.elementFromPoint(touch.clientX, touch.clientY);
+        const dropTarget = this.findDropTarget(elementBelow);
+        
+        if (dropTarget !== dragState.currentDropTarget) {
+            // Remove old target highlighting
+            if (dragState.currentDropTarget) {
+                dragState.currentDropTarget.classList.remove('drag-over');
+            }
+            
+            // Add new target highlighting
+            if (dropTarget) {
+                dropTarget.classList.add('drag-over');
+            }
+            
+            dragState.currentDropTarget = dropTarget;
+        }
+    }
+
+    handleTouchEnd(e, gauge, dashboard, dragState) {
+        if (!dragState.isDragging) return;
+        
+        console.log('📱 Touch drag ended for gauge:', gauge.dataset.gaugeId);
+        
+        const touch = e.changedTouches[0];
+        const elementBelow = document.elementFromPoint(touch.clientX, touch.clientY);
+        const dropTarget = this.findDropTarget(elementBelow);
+        
+        if (dropTarget) {
+            const targetPosition = this.getPositionFromDropTarget(dropTarget, touch, dashboard);
+            
+            if (targetPosition && targetPosition !== dragState.sourcePosition) {
+                console.log(`📱 Touch drop: Moving gauge from ${dragState.sourcePosition} to ${targetPosition}`);
+                
+                this.performGaugeMove(
+                    gauge.dataset.gaugeId,
+                    dragState.sourcePosition,
+                    targetPosition
+                );
+                
+                // Success feedback
+                if ('vibrate' in navigator) {
+                    navigator.vibrate([10, 50, 10]);
+                }
+            }
+        }
+        
+        // Cleanup
+        this.handleDragEnd(e, gauge, dashboard, dragState);
+    }
+
+    setupEnhancedDropZones(dashboard, dragState) {
+        // Enhanced dashboard drop handling
         dashboard.addEventListener('dragover', (e) => {
             e.preventDefault();
             e.dataTransfer.dropEffect = 'move';
+            
+            // Real-time position feedback
+            this.updateDropPreview(e, dashboard);
         });
 
         dashboard.addEventListener('drop', (e) => {
             e.preventDefault();
-            dashboard.classList.remove('drag-over');
-            
-            try {
-                const dragData = JSON.parse(e.dataTransfer.getData('text/plain'));
-                const { gaugeId, sourcePosition } = dragData;
-                
-                // Calculate which grid position was dropped on
-                const rect = dashboard.getBoundingClientRect();
-                const relativeX = e.clientX - rect.left;
-                const relativeY = e.clientY - rect.top;
-                
-                // Account for padding
-                const contentX = relativeX - 20;
-                const contentY = relativeY - 20;
-                
-                // Calculate grid position based on mouse position
-                const gridWidth = (rect.width - 40) / 4; // 4 columns minus padding
-                const gridHeight = (rect.height - 40) / 3; // 3 rows minus padding
-                
-                const col = Math.min(Math.max(Math.ceil(contentX / gridWidth), 1), 4);
-                const row = Math.min(Math.max(Math.ceil(contentY / gridHeight), 1), 3);
-                const targetPosition = (row - 1) * 4 + col;
-                
-                console.log(`Drop: Moving gauge ${gaugeId} from position ${sourcePosition} to ${targetPosition} (col:${col}, row:${row})`);
-                
-                if (sourcePosition !== targetPosition) {
-                    this.moveGaugeToPosition(gaugeId, sourcePosition, targetPosition);
-                    this.renderDashboard(); // Re-render to show new positions
-                    this.markUnsavedChanges();
-                    this.updateStatus(`Gauge moved to position ${targetPosition}`, 'info');
-                }
-            } catch (error) {
-                console.error('Error handling drop:', error);
-            }
+            this.handleEnhancedDrop(e, dashboard, dragState);
         });
 
-        // Also setup drop on individual gauges for swapping
-        gauges.forEach(gauge => {
-            gauge.addEventListener('dragover', (e) => {
+        // Setup drop zones on individual gauges and placeholders
+        const setupElementDropZone = (element) => {
+            element.addEventListener('dragover', (e) => {
                 e.preventDefault();
                 e.stopPropagation();
                 e.dataTransfer.dropEffect = 'move';
-                if (!gauge.classList.contains('dragging')) {
-                    gauge.classList.add('drag-over');
+                
+                if (!element.classList.contains('dragging')) {
+                    element.classList.add('drag-over');
                 }
             });
 
-            gauge.addEventListener('dragleave', (e) => {
-                gauge.classList.remove('drag-over');
+            element.addEventListener('dragleave', (e) => {
+                element.classList.remove('drag-over');
             });
 
-            gauge.addEventListener('drop', (e) => {
+            element.addEventListener('drop', (e) => {
                 e.preventDefault();
                 e.stopPropagation();
-                gauge.classList.remove('drag-over');
-                
-                try {
-                    const dragData = JSON.parse(e.dataTransfer.getData('text/plain'));
-                    const { gaugeId: sourceGaugeId, sourcePosition } = dragData;
-                    const targetPosition = parseInt(gauge.dataset.position);
-                    
-                    console.log(`Gauge drop: Swapping ${sourceGaugeId} from position ${sourcePosition} with position ${targetPosition}`);
-                    
-                    if (sourcePosition !== targetPosition) {
-                        this.swapGaugePositions(sourceGaugeId, sourcePosition, targetPosition);
-                        this.renderDashboard();
-                        this.markUnsavedChanges();
-                        this.updateStatus(`Gauges swapped positions`, 'info');
-                    }
-                } catch (error) {
-                    console.error('Error handling gauge drop:', error);
+                this.handleElementDrop(e, element);
+            });
+        };
+
+        // Setup drop zones on all gauge elements and placeholders
+        document.querySelectorAll('.gauge-cluster, .grid-placeholder').forEach(setupElementDropZone);
+    }
+
+    createCustomDragImage(e, gauge) {
+        // Create a custom drag image with enhanced visual feedback
+        const dragImage = gauge.cloneNode(true);
+        dragImage.style.transform = 'rotate(5deg) scale(0.95)';
+        dragImage.style.opacity = '0.8';
+        dragImage.style.filter = 'drop-shadow(0 8px 16px rgba(0,0,0,0.6))';
+        dragImage.style.position = 'absolute';
+        dragImage.style.top = '-1000px';
+        dragImage.style.zIndex = '9999';
+        
+        document.body.appendChild(dragImage);
+        
+        // Set custom drag image
+        e.dataTransfer.setDragImage(dragImage, 
+            dragImage.offsetWidth / 2, 
+            dragImage.offsetHeight / 2
+        );
+        
+        // Clean up after a short delay
+        setTimeout(() => {
+            if (document.body.contains(dragImage)) {
+                document.body.removeChild(dragImage);
+            }
+        }, 100);
+    }
+
+    highlightDropZones(dashboard, highlight) {
+        const placeholders = document.querySelectorAll('.grid-placeholder');
+        
+        if (highlight) {
+            placeholders.forEach(placeholder => {
+                placeholder.classList.add('drop-zone-active');
+            });
+        } else {
+            placeholders.forEach(placeholder => {
+                placeholder.classList.remove('drop-zone-active', 'drag-over');
+            });
+        }
+    }
+
+    updateDropPreview(e, dashboard) {
+        const rect = dashboard.getBoundingClientRect();
+        const relativeX = e.clientX - rect.left;
+        const relativeY = e.clientY - rect.top;
+        
+        // Calculate grid position
+        const targetPosition = this.calculateGridPosition(relativeX, relativeY, rect);
+        
+        // Update visual feedback for the target position
+        document.querySelectorAll('.grid-position-preview').forEach(el => {
+            el.classList.remove('grid-position-preview');
+        });
+        
+        const targetElement = document.querySelector(`[data-position="${targetPosition}"]`);
+        if (targetElement && !targetElement.classList.contains('dragging')) {
+            targetElement.classList.add('grid-position-preview');
+        }
+    }
+
+    calculateGridPosition(relativeX, relativeY, dashboardRect) {
+        // Account for padding
+        const contentX = relativeX - 15;
+        const contentY = relativeY - 15;
+        
+        // Calculate grid position based on mouse position
+        const gridWidth = (dashboardRect.width - 30) / 4; // 4 columns minus padding
+        const gridHeight = (dashboardRect.height - 30) / 3; // 3 rows minus padding
+        
+        const col = Math.min(Math.max(Math.ceil(contentX / gridWidth), 1), 4);
+        const row = Math.min(Math.max(Math.ceil(contentY / gridHeight), 1), 3);
+        
+        return (row - 1) * 4 + col;
+    }
+
+    handleEnhancedDrop(e, dashboard, dragState) {
+        dashboard.classList.remove('drag-active');
+        
+        try {
+            const dragData = JSON.parse(e.dataTransfer.getData('text/plain'));
+            const { gaugeId, sourcePosition } = dragData;
+            
+            // Calculate target position
+            const rect = dashboard.getBoundingClientRect();
+            const relativeX = e.clientX - rect.left;
+            const relativeY = e.clientY - rect.top;
+            const targetPosition = this.calculateGridPosition(relativeX, relativeY, rect);
+            
+            console.log(`🎯 Enhanced drop: Moving gauge ${gaugeId} from position ${sourcePosition} to ${targetPosition}`);
+            
+            if (sourcePosition !== targetPosition) {
+                this.performGaugeMove(gaugeId, sourcePosition, targetPosition);
+            }
+        } catch (error) {
+            console.error('❌ Error handling enhanced drop:', error);
+            this.updateStatus('Error during gauge drop operation', 'error');
+        }
+    }
+
+    handleElementDrop(e, element) {
+        element.classList.remove('drag-over');
+        
+        try {
+            const dragData = JSON.parse(e.dataTransfer.getData('text/plain'));
+            const { gaugeId: sourceGaugeId, sourcePosition } = dragData;
+            const targetPosition = parseInt(element.dataset.position);
+            
+            console.log(`🔄 Element drop: Swapping ${sourceGaugeId} from position ${sourcePosition} with position ${targetPosition}`);
+            
+            if (sourcePosition !== targetPosition) {
+                this.performGaugeSwap(sourceGaugeId, sourcePosition, targetPosition);
+            }
+        } catch (error) {
+            console.error('❌ Error handling element drop:', error);
+            this.updateStatus('Error during gauge swap operation', 'error');
+        }
+    }
+
+    findDropTarget(element) {
+        // Traverse up the DOM to find a valid drop target
+        let current = element;
+        while (current && current !== document.body) {
+            if (current.classList.contains('gauge-cluster') || 
+                current.classList.contains('grid-placeholder') ||
+                current.id === 'dashboard-container') {
+                return current;
+            }
+            current = current.parentElement;
+        }
+        return null;
+    }
+
+    getPositionFromDropTarget(target, touch, dashboard) {
+        if (target.dataset.position) {
+            return parseInt(target.dataset.position);
+        }
+        
+        if (target.id === 'dashboard-container') {
+            const rect = dashboard.getBoundingClientRect();
+            const relativeX = touch.clientX - rect.left;
+            const relativeY = touch.clientY - rect.top;
+            return this.calculateGridPosition(relativeX, relativeY, rect);
+        }
+        
+        return null;
+    }
+
+    performGaugeMove(gaugeId, fromPosition, toPosition) {
+        console.log(`🚀 Performing gauge move: ${gaugeId} from ${fromPosition} to ${toPosition}`);
+        
+        // Add collision detection
+        const existingGauge = this.getGaugeAtPosition(toPosition);
+        if (existingGauge && existingGauge.id !== gaugeId) {
+            console.log(`⚠️ Collision detected at position ${toPosition} with gauge ${existingGauge.id}`);
+            this.handleCollision(gaugeId, fromPosition, toPosition, existingGauge);
+            return;
+        }
+        
+        // Perform the move
+        this.moveGaugeToPosition(gaugeId, fromPosition, toPosition);
+        
+        // Enhanced feedback
+        this.showMoveSuccess(gaugeId, toPosition);
+        this.renderDashboard();
+        this.markUnsavedChanges();
+        this.updateStatus(`🎯 Gauge moved to position ${toPosition}`, 'success');
+        
+        // Emit custom event for other components
+        this.emit('gaugeMoved', {
+            gaugeId,
+            fromPosition,
+            toPosition
+        });
+    }
+
+    performGaugeSwap(sourceGaugeId, sourcePosition, targetPosition) {
+        console.log(`🔄 Performing gauge swap: ${sourceGaugeId} (${sourcePosition}) ⟷ position ${targetPosition}`);
+        
+        this.swapGaugePositions(sourceGaugeId, sourcePosition, targetPosition);
+        
+        // Enhanced feedback
+        this.showSwapSuccess(sourceGaugeId, targetPosition);
+        this.renderDashboard();
+        this.markUnsavedChanges();
+        this.updateStatus(`🔄 Gauges swapped positions`, 'success');
+        
+        // Emit custom event
+        this.emit('gaugesSwapped', {
+            sourceGaugeId,
+            sourcePosition,
+            targetPosition
+        });
+    }
+
+    getGaugeAtPosition(position) {
+        if (!this.currentConfig || !this.currentConfig.gauges) return null;
+        
+        const gaugeEntry = Object.entries(this.currentConfig.gauges)
+            .find(([id, config]) => parseInt(config.position) === position && config.enabled !== false);
+        
+        return gaugeEntry ? { id: gaugeEntry[0], config: gaugeEntry[1] } : null;
+    }
+
+    handleCollision(movingGaugeId, fromPosition, toPosition, existingGauge) {
+        console.log(`⚠️ Handling collision: ${movingGaugeId} trying to move to ${toPosition} where ${existingGauge.id} exists`);
+        
+        // Offer user choice through visual feedback and auto-resolution
+        const moveElement = document.querySelector(`[data-gauge-id="${movingGaugeId}"]`);
+        const existingElement = document.querySelector(`[data-gauge-id="${existingGauge.id}"]`);
+        
+        if (moveElement) moveElement.classList.add('collision-detected');
+        if (existingElement) existingElement.classList.add('collision-detected');
+        
+        // Auto-resolve by swapping positions after a brief delay
+        setTimeout(() => {
+            this.swapGaugePositions(movingGaugeId, fromPosition, toPosition);
+            this.renderDashboard();
+            this.markUnsavedChanges();
+            this.updateStatus(`🔄 Collision resolved: gauges swapped positions`, 'info');
+        }, 500);
+    }
+
+    showMoveSuccess(gaugeId, position) {
+        const element = document.querySelector(`[data-gauge-id="${gaugeId}"]`);
+        if (element) {
+            element.classList.add('drop-success');
+            setTimeout(() => {
+                element.classList.remove('drop-success');
+            }, 1200);
+        }
+    }
+
+    showSwapSuccess(gaugeId, position) {
+        // Show success feedback for both affected gauges
+        setTimeout(() => {
+            const allGauges = document.querySelectorAll('.gauge-cluster');
+            allGauges.forEach(gauge => {
+                if (gauge.dataset.gaugeId === gaugeId || parseInt(gauge.dataset.position) === position) {
+                    gauge.classList.add('drop-success');
+                    setTimeout(() => {
+                        gauge.classList.remove('drop-success');
+                    }, 1200);
                 }
             });
+        }, 100);
+    }
+
+    // Enhanced event system for drag-and-drop
+    emit(eventName, data) {
+        const event = new CustomEvent(`gaugeforge:${eventName}`, {
+            detail: data,
+            bubbles: true,
+            cancelable: true
         });
+        
+        document.dispatchEvent(event);
+        console.log(`📡 Emitted event: ${eventName}`, data);
+    }
+
+    // Keyboard accessibility for drag-and-drop
+    setupKeyboardDragAndDrop() {
+        const dashboard = document.getElementById('dashboard-container');
+        let selectedGauge = null;
+        
+        // Add tabindex to make gauges focusable
+        document.querySelectorAll('.gauge-cluster').forEach((gauge, index) => {
+            gauge.setAttribute('tabindex', '0');
+            gauge.setAttribute('role', 'button');
+            gauge.setAttribute('aria-label', `Gauge ${gauge.dataset.gaugeId}, position ${gauge.dataset.position}. Press Space to select, Arrow keys to move, Enter to place.`);
+        });
+        
+        // Add keyboard event listeners
+        dashboard.addEventListener('keydown', (e) => {
+            this.handleKeyboardDragNavigation(e, selectedGauge);
+        });
+        
+        // Focus management
+        dashboard.addEventListener('focusin', (e) => {
+            if (e.target.classList.contains('gauge-cluster')) {
+                selectedGauge = e.target;
+                this.updateAriaLiveRegion(`Focused on gauge ${e.target.dataset.gaugeId} at position ${e.target.dataset.position}`);
+            }
+        });
+        
+        dashboard.addEventListener('focusout', (e) => {
+            if (selectedGauge && !selectedGauge.classList.contains('keyboard-selected')) {
+                selectedGauge = null;
+            }
+        });
+        
+        console.log('⌨️ Keyboard drag-and-drop accessibility enabled');
+    }
+
+    handleKeyboardDragNavigation(e, selectedGauge) {
+        if (!selectedGauge) return;
+        
+        const currentPosition = parseInt(selectedGauge.dataset.position);
+        let newPosition = currentPosition;
+        let handled = false;
+        
+        switch (e.key) {
+            case ' ': // Space to select/deselect
+                e.preventDefault();
+                this.toggleKeyboardSelection(selectedGauge);
+                handled = true;
+                break;
+                
+            case 'ArrowLeft':
+                if (selectedGauge.classList.contains('keyboard-selected')) {
+                    e.preventDefault();
+                    newPosition = Math.max(1, currentPosition - 1);
+                    if (newPosition !== currentPosition) {
+                        this.performKeyboardMove(selectedGauge, currentPosition, newPosition);
+                    }
+                    handled = true;
+                }
+                break;
+                
+            case 'ArrowRight':
+                if (selectedGauge.classList.contains('keyboard-selected')) {
+                    e.preventDefault();
+                    newPosition = Math.min(12, currentPosition + 1);
+                    if (newPosition !== currentPosition) {
+                        this.performKeyboardMove(selectedGauge, currentPosition, newPosition);
+                    }
+                    handled = true;
+                }
+                break;
+                
+            case 'ArrowUp':
+                if (selectedGauge.classList.contains('keyboard-selected')) {
+                    e.preventDefault();
+                    newPosition = Math.max(1, currentPosition - 4);
+                    if (newPosition !== currentPosition) {
+                        this.performKeyboardMove(selectedGauge, currentPosition, newPosition);
+                    }
+                    handled = true;
+                }
+                break;
+                
+            case 'ArrowDown':
+                if (selectedGauge.classList.contains('keyboard-selected')) {
+                    e.preventDefault();
+                    newPosition = Math.min(12, currentPosition + 4);
+                    if (newPosition !== currentPosition) {
+                        this.performKeyboardMove(selectedGauge, currentPosition, newPosition);
+                    }
+                    handled = true;
+                }
+                break;
+                
+            case 'Enter':
+                if (selectedGauge.classList.contains('keyboard-selected')) {
+                    e.preventDefault();
+                    this.confirmKeyboardSelection(selectedGauge);
+                    handled = true;
+                }
+                break;
+                
+            case 'Escape':
+                if (selectedGauge.classList.contains('keyboard-selected')) {
+                    e.preventDefault();
+                    this.cancelKeyboardSelection(selectedGauge);
+                    handled = true;
+                }
+                break;
+        }
+        
+        if (handled) {
+            this.updateAriaLiveRegion(this.getKeyboardNavigationMessage(e.key, selectedGauge, newPosition));
+        }
+    }
+
+    toggleKeyboardSelection(gauge) {
+        const wasSelected = gauge.classList.contains('keyboard-selected');
+        
+        // Clear any previous selections
+        document.querySelectorAll('.keyboard-selected').forEach(g => {
+            g.classList.remove('keyboard-selected');
+            g.setAttribute('aria-selected', 'false');
+        });
+        
+        if (!wasSelected) {
+            gauge.classList.add('keyboard-selected');
+            gauge.setAttribute('aria-selected', 'true');
+            gauge.style.outline = '3px solid var(--gf-accent)';
+            this.updateAriaLiveRegion(`Gauge ${gauge.dataset.gaugeId} selected for moving. Use arrow keys to choose new position, Enter to confirm, Escape to cancel.`);
+        } else {
+            this.updateAriaLiveRegion(`Gauge ${gauge.dataset.gaugeId} deselected.`);
+        }
+    }
+
+    performKeyboardMove(gauge, fromPosition, toPosition) {
+        const existingGauge = this.getGaugeAtPosition(toPosition);
+        
+        if (existingGauge && existingGauge.id !== gauge.dataset.gaugeId) {
+            // Collision - offer swap
+            this.updateAriaLiveRegion(`Position ${toPosition} occupied by ${existingGauge.id}. Press Enter to swap positions.`);
+            gauge.dataset.pendingSwapPosition = toPosition;
+        } else {
+            // Clear move
+            this.moveGaugeToPosition(gauge.dataset.gaugeId, fromPosition, toPosition);
+            this.renderDashboard();
+            this.markUnsavedChanges();
+            this.updateAriaLiveRegion(`Gauge moved to position ${toPosition}.`);
+            
+            // Update focus to new position
+            setTimeout(() => {
+                const newGaugeElement = document.querySelector(`[data-gauge-id="${gauge.dataset.gaugeId}"]`);
+                if (newGaugeElement) {
+                    newGaugeElement.focus();
+                }
+            }, 100);
+        }
+    }
+
+    confirmKeyboardSelection(gauge) {
+        const pendingSwapPosition = gauge.dataset.pendingSwapPosition;
+        
+        if (pendingSwapPosition) {
+            // Perform swap
+            const currentPosition = parseInt(gauge.dataset.position);
+            this.swapGaugePositions(gauge.dataset.gaugeId, currentPosition, parseInt(pendingSwapPosition));
+            this.renderDashboard();
+            this.markUnsavedChanges();
+            this.updateAriaLiveRegion(`Gauges swapped. ${gauge.dataset.gaugeId} now at position ${pendingSwapPosition}.`);
+            delete gauge.dataset.pendingSwapPosition;
+        }
+        
+        // Clear selection
+        gauge.classList.remove('keyboard-selected');
+        gauge.setAttribute('aria-selected', 'false');
+        gauge.style.outline = '';
+    }
+
+    cancelKeyboardSelection(gauge) {
+        gauge.classList.remove('keyboard-selected');
+        gauge.setAttribute('aria-selected', 'false');
+        gauge.style.outline = '';
+        delete gauge.dataset.pendingSwapPosition;
+        this.updateAriaLiveRegion(`Selection cancelled.`);
+    }
+
+    getKeyboardNavigationMessage(key, gauge, newPosition) {
+        switch (key) {
+            case 'ArrowLeft':
+            case 'ArrowRight':
+            case 'ArrowUp':
+            case 'ArrowDown':
+                return `Moving to position ${newPosition}`;
+            case 'Enter':
+                return 'Position confirmed';
+            case 'Escape':
+                return 'Movement cancelled';
+            default:
+                return '';
+        }
+    }
+
+    updateAriaLiveRegion(message) {
+        let liveRegion = document.getElementById('drag-drop-announcements');
+        
+        if (!liveRegion) {
+            liveRegion = document.createElement('div');
+            liveRegion.id = 'drag-drop-announcements';
+            liveRegion.setAttribute('aria-live', 'polite');
+            liveRegion.setAttribute('aria-atomic', 'true');
+            liveRegion.style.position = 'absolute';
+            liveRegion.style.left = '-10000px';
+            liveRegion.style.width = '1px';
+            liveRegion.style.height = '1px';
+            liveRegion.style.overflow = 'hidden';
+            document.body.appendChild(liveRegion);
+        }
+        
+        liveRegion.textContent = message;
+        console.log('🔊 Screen reader announcement:', message);
     }
 
     swapGaugePositions(sourceGaugeId, sourcePosition, targetPosition) {
@@ -3639,7 +6622,7 @@ class GaugeForgeConfig {
         }
     }
 
-    addGauge() {
+    async addGauge() {
         if (!this.currentConfig || !this.currentConfig.gauges) return;
         
         const newId = `gauge${Object.keys(this.currentConfig.gauges).length + 1}`;
@@ -3656,6 +6639,9 @@ class GaugeForgeConfig {
         
         // If all positions are taken, use position 1 and let the render method handle it
         if (nextPosition > 12) nextPosition = 1;
+
+        // Try to automatically assign pins using I2C expansion if available
+        const pins = await this.getNextAvailablePins();
         
         this.currentConfig.gauges[newId] = {
             name: `New Gauge`,
@@ -3663,13 +6649,101 @@ class GaugeForgeConfig {
             unit: '',
             minValue: 0,
             maxValue: 100,
-            pins: { a1: '', a2: '', b1: '', b2: '' },
+            pins: pins,
             position: nextPosition
         };
 
         this.markUnsavedChanges();
         this.renderDashboard();
-        this.updateStatus(`Gauge added at position ${nextPosition} (unsaved)`, 'warning');
+        
+        // Show notification about pin assignment
+        if (pins.source === 'i2c') {
+            this.updateStatus(`Gauge added at position ${nextPosition} with I2C pins (unsaved)`, 'success');
+        } else if (pins.source === 'arduino') {
+            this.updateStatus(`Gauge added at position ${nextPosition} with Arduino pins (unsaved)`, 'warning');
+        } else {
+            this.updateStatus(`Gauge added at position ${nextPosition} - manual pin assignment required (unsaved)`, 'warning');
+        }
+    }
+
+    async getNextAvailablePins() {
+        try {
+            // First try to get pins from I2C expansion
+            if (window.i2cInterface && window.i2cInterface.expanders.size > 0) {
+                const result = await window.electronAPI.i2cExpansion.assignPins({
+                    purpose: 'gauge',
+                    pinsRequired: 4,
+                    preferredExpander: null // Let the system choose
+                });
+
+                if (result.success) {
+                    return {
+                        a1: `I2C_${result.expander}_${result.pins[0]}`,
+                        a2: `I2C_${result.expander}_${result.pins[1]}`,
+                        b1: `I2C_${result.expander}_${result.pins[2]}`,
+                        b2: `I2C_${result.expander}_${result.pins[3]}`,
+                        source: 'i2c',
+                        expander: result.expander
+                    };
+                }
+            }
+
+            // Fall back to Arduino pins
+            const availableArduinoPins = this.getAvailableArduinoPins();
+            if (availableArduinoPins.length >= 4) {
+                return {
+                    a1: availableArduinoPins[0],
+                    a2: availableArduinoPins[1],
+                    b1: availableArduinoPins[2],
+                    b2: availableArduinoPins[3],
+                    source: 'arduino'
+                };
+            }
+
+            // No pins available - return empty assignment
+            return {
+                a1: '',
+                a2: '',
+                b1: '',
+                b2: '',
+                source: 'manual'
+            };
+
+        } catch (error) {
+            console.error('Error getting available pins:', error);
+            return {
+                a1: '',
+                a2: '',
+                b1: '',
+                b2: '',
+                source: 'manual'
+            };
+        }
+    }
+
+    getAvailableArduinoPins() {
+        if (!this.currentConfig || !this.currentConfig.gauges) return [];
+
+        // Standard Arduino pins used for gauge control
+        const allArduinoPins = [
+            '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13',
+            'A0', 'A1', 'A2', 'A3', 'A4', 'A5', 'A6', 'A7', 'A8', 'A9', 'A10', 'A11',
+            '22', '23', '24', '25', '26', '27', '28', '29', '30', '31', '32', '33', '34', '35'
+        ];
+
+        // Get used pins from current configuration
+        const usedPins = new Set();
+        Object.values(this.currentConfig.gauges).forEach(gauge => {
+            if (gauge.pins) {
+                Object.values(gauge.pins).forEach(pin => {
+                    if (pin && !pin.startsWith('I2C_')) {
+                        usedPins.add(pin);
+                    }
+                });
+            }
+        });
+
+        return allArduinoPins.filter(pin => !usedPins.has(pin));
     }
 
     async removeGauge(gaugeId) {
@@ -3694,6 +6768,148 @@ class GaugeForgeConfig {
         if (gaugeIds.length > 0) {
             this.removeGauge(gaugeIds[gaugeIds.length - 1]);
         }
+    }
+
+    /**
+     * Duplicate an existing gauge configuration
+     */
+    async duplicateGauge(sourceGaugeId) {
+        if (!this.currentConfig || !this.currentConfig.gauges || !this.currentConfig.gauges[sourceGaugeId]) {
+            this.updateStatus('Error: Source gauge not found', 'error');
+            return;
+        }
+
+        try {
+            // Get the source gauge configuration
+            const sourceGauge = this.currentConfig.gauges[sourceGaugeId];
+            
+            // Generate a new unique gauge ID
+            const newGaugeId = this.generateUniqueGaugeId();
+            
+            // Deep copy the source gauge configuration
+            const duplicatedGauge = JSON.parse(JSON.stringify(sourceGauge));
+            
+            // Modify the copied gauge
+            duplicatedGauge.name = `${duplicatedGauge.name} (Copy)`;
+            
+            // Find the next available position
+            const existingPositions = Object.values(this.currentConfig.gauges)
+                .filter(g => g.enabled !== false)
+                .map(g => parseInt(g.position) || 1);
+            
+            let nextPosition = 1;
+            while (existingPositions.includes(nextPosition) && nextPosition <= 12) {
+                nextPosition++;
+            }
+            
+            // If all positions are taken, use position 1 and let the render method handle overlaps
+            if (nextPosition > 12) nextPosition = 1;
+            duplicatedGauge.position = nextPosition;
+            
+            // Get new available pins to avoid conflicts
+            const newPins = this.getNextAvailablePins(4);
+            if (newPins.length >= 4) {
+                duplicatedGauge.pins = {
+                    a1: newPins[0],
+                    a2: newPins[1],
+                    b1: newPins[2],
+                    b2: newPins[3]
+                };
+            } else {
+                // Clear pins if not enough available - user will need to assign manually
+                duplicatedGauge.pins = {
+                    a1: null,
+                    a2: null,
+                    b1: null,
+                    b2: null
+                };
+            }
+            
+            // Add the duplicated gauge to the configuration
+            this.currentConfig.gauges[newGaugeId] = duplicatedGauge;
+            
+            // Mark changes and update UI
+            this.markUnsavedChanges();
+            this.renderDashboard();
+            this.updateStatus(`Gauge duplicated as "${duplicatedGauge.name}" at position ${nextPosition}`, 'success');
+            
+        } catch (error) {
+            console.error('Error duplicating gauge:', error);
+            this.updateStatus(`Error duplicating gauge: ${error.message}`, 'error');
+        }
+    }
+
+    /**
+     * Export individual gauge configuration to file
+     */
+    async exportGaugeConfiguration(gaugeId) {
+        if (!this.currentConfig || !this.currentConfig.gauges || !this.currentConfig.gauges[gaugeId]) {
+            this.updateStatus('Error: Gauge not found for export', 'error');
+            return;
+        }
+
+        try {
+            const gaugeConfig = this.currentConfig.gauges[gaugeId];
+            
+            // Create export object with metadata
+            const exportData = {
+                version: "1.0",
+                type: "gauge-configuration",
+                exportDate: new Date().toISOString(),
+                sourceGaugeId: gaugeId,
+                gauge: {
+                    [gaugeId]: gaugeConfig
+                },
+                // Include calculated PIDs if the gauge uses any
+                calculatedPIDs: this.getCalculatedPidsForGauge(gaugeConfig)
+            };
+
+            // Send to main process for YAML conversion and saving
+            const fileName = `${gaugeConfig.name || gaugeId}_gauge_config.yaml`;
+            const result = await gaugeForgeAPI.file.save({
+                title: 'Export Gauge Configuration',
+                defaultPath: fileName,
+                filters: [
+                    { name: 'YAML Files', extensions: ['yaml', 'yml'] },
+                    { name: 'All Files', extensions: ['*'] }
+                ]
+            });
+
+            if (result.success && !result.cancelled) {
+                // Convert to YAML and write file via main process
+                const writeResult = await gaugeForgeAPI.config.exportGaugeConfig(result.filePath, exportData);
+                
+                if (writeResult.success) {
+                    this.updateStatus(`Gauge configuration exported to: ${result.filePath}`, 'success');
+                } else {
+                    this.updateStatus(`Error writing export file: ${writeResult.error}`, 'error');
+                }
+            }
+
+        } catch (error) {
+            console.error('Error exporting gauge configuration:', error);
+            this.updateStatus(`Error exporting gauge: ${error.message}`, 'error');
+        }
+    }
+
+    /**
+     * Get calculated PIDs used by a specific gauge
+     */
+    getCalculatedPidsForGauge(gaugeConfig) {
+        if (!gaugeConfig.pid || !gaugeConfig.pid.startsWith('calc:')) {
+            return {};
+        }
+
+        const calculatedPidId = gaugeConfig.pid.replace('calc:', '');
+        const calculatedPid = this.calculatedPids.find(pid => pid.id === calculatedPidId);
+        
+        if (calculatedPid) {
+            return {
+                [calculatedPidId]: calculatedPid
+            };
+        }
+
+        return {};
     }
 
     async validateConfiguration() {
@@ -4356,10 +7572,11 @@ class GaugeForgeConfig {
         }
 
         tableBody.innerHTML = pidEntries.map(([code, pid]) => {
+            const isCustom = pid.custom === true || pid.source === 'custom';
             return `
-                <tr>
+                <tr class="pid-row" data-context-menu="pid" data-pid-id="${code}" data-custom="${isCustom}" data-command="${pid.command || ''}" data-formula="${pid.formula || ''}" data-units="${pid.unit || ''}">
                     <td><span class="pid-code">${code}</span></td>
-                    <td>${pid.name || 'N/A'}</td>
+                    <td class="pid-name">${pid.name || 'N/A'}</td>
                     <td>${pid.description || 'N/A'}</td>
                     <td><span class="manufacturer-badge ${(pid.manufacturer || 'Universal').toLowerCase().replace(' ', '-')}">${pid.manufacturer || 'Universal'}</span></td>
                     <td>${pid.unit || 'N/A'}</td>
@@ -5535,6 +8752,10 @@ document.addEventListener('DOMContentLoaded', () => {
             
             if (action === 'edit') {
                 app.showConfigModal(gaugeId);
+            } else if (action === 'duplicate') {
+                await app.duplicateGauge(gaugeId);
+            } else if (action === 'export') {
+                await app.exportGaugeConfiguration(gaugeId);
             } else if (action === 'delete') {
                 if (confirm('Delete this gauge?')) {
                     try {
@@ -5547,3 +8768,3691 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     });
 });
+
+// ========================================================================
+// AUTO-DISCOVERY FUNCTIONALITY
+// ========================================================================
+
+class AutoDiscoveryManager {
+    constructor() {
+        this.isDiscovering = false;
+        this.discoveryStartTime = null;
+        this.discoveryTimer = null;
+        this.currentResults = null;
+        
+        this.initializeEventListeners();
+    }
+
+    initializeEventListeners() {
+        // Discovery control buttons
+        document.getElementById('start-discovery')?.addEventListener('click', () => this.startDiscovery());
+        document.getElementById('stop-discovery')?.addEventListener('click', () => this.stopDiscovery());
+        document.getElementById('clear-discovery')?.addEventListener('click', () => this.clearResults());
+        
+        // Results actions
+        document.getElementById('export-discovery-results')?.addEventListener('click', () => this.exportResults());
+        document.getElementById('add-discovered-pids')?.addEventListener('click', () => this.addPIDsToConfig());
+        
+        // PID category tabs
+        document.querySelectorAll('.pid-tab-btn').forEach(btn => {
+            btn.addEventListener('click', (e) => this.switchPIDCategory(e.target.dataset.category));
+        });
+
+        // IPC event listeners for auto-discovery events from main process
+        // (using secure gaugeForgeAPI instead of direct ipcRenderer)
+        
+        if (gaugeForgeAPI && gaugeForgeAPI.on) {
+            // Note: These event listeners may need to be implemented in the preload script
+            // For now, we'll add placeholder event handling
+            console.warn('⚠️  Auto-discovery IPC events need to be implemented in secure API');
+            
+            // Temporary placeholder - these should be implemented in preload.js
+            /*
+            gaugeForgeAPI.on.autoDiscoveryStarted?.((data) => this.onDiscoveryStarted(data));
+            gaugeForgeAPI.on.vehicleIdentified?.((data) => this.onVehicleIdentified(data));
+            gaugeForgeAPI.on.standardPidsDiscovered?.((data) => this.onStandardPIDsDiscovered(data));
+            gaugeForgeAPI.on.manufacturerPidsDiscovered?.((data) => this.onManufacturerPIDsDiscovered(data));
+            gaugeForgeAPI.on.adaptivePidsDiscovered?.((data) => this.onAdaptivePIDsDiscovered(data));
+            gaugeForgeAPI.on.autoDiscoveryCompleted?.((data) => this.onDiscoveryCompleted(data));
+            */
+        }
+        
+        ipcRenderer.on('auto-discovery-error', (event, error) => {
+            this.onDiscoveryError(error);
+        });
+        
+        ipcRenderer.on('auto-discovery-progress', (event, progress) => {
+            this.updateProgress(progress);
+        });
+        
+        ipcRenderer.on('pid-discovered', (event, pidInfo) => {
+            this.onPIDDiscovered(pidInfo);
+        });
+    }
+
+    async startDiscovery() {
+        if (this.isDiscovering) return;
+        
+        // Gather form data
+        const vehicleInfo = {
+            manufacturer: document.getElementById('discovery-manufacturer').value || null,
+            model: document.getElementById('discovery-model').value || null,
+            year: document.getElementById('discovery-year').value ? parseInt(document.getElementById('discovery-year').value) : null,
+            engine: document.getElementById('discovery-engine').value || null,
+            vin: document.getElementById('discovery-vin').value || null
+        };
+
+        const options = {
+            enableVINDecoding: document.getElementById('enable-vin-decoding').checked,
+            enableManufacturerScanning: document.getElementById('enable-manufacturer-scanning').checked,
+            enableAdaptiveScanning: document.getElementById('enable-adaptive-scanning').checked
+        };
+
+        try {
+            // Send start discovery command to main process
+            await ipcRenderer.invoke('start-auto-discovery', { vehicleInfo, options });
+            
+        } catch (error) {
+            console.error('Failed to start auto-discovery:', error);
+            this.showError(`Failed to start discovery: ${error.message}`);
+        }
+    }
+
+    stopDiscovery() {
+        if (!this.isDiscovering) return;
+        
+        try {
+            ipcRenderer.invoke('stop-auto-discovery');
+        } catch (error) {
+            console.error('Failed to stop auto-discovery:', error);
+        }
+    }
+
+    clearResults() {
+        // Reset UI state
+        document.getElementById('discovery-progress').style.display = 'none';
+        document.getElementById('discovery-results').style.display = 'none';
+        
+        // Clear results data
+        this.currentResults = null;
+        
+        // Reset progress
+        this.updateProgress({ progress: 0, currentAction: 'Ready' });
+        
+        console.log('Discovery results cleared');
+    }
+
+    onDiscoveryStarted(data) {
+        this.isDiscovering = true;
+        this.discoveryStartTime = Date.now();
+        
+        // Update UI
+        document.getElementById('start-discovery').disabled = true;
+        document.getElementById('stop-discovery').disabled = false;
+        document.getElementById('discovery-progress').style.display = 'block';
+        document.getElementById('discovery-results').style.display = 'none';
+        
+        // Start timer
+        this.startTimer();
+        
+        this.updateProgress({ 
+            progress: 0, 
+            currentAction: 'Initializing discovery...',
+            phase: 'Initializing'
+        });
+        
+        console.log('Auto-discovery started:', data);
+    }
+
+    onVehicleIdentified(vehicleInfo) {
+        this.updateVehicleInfoDisplay(vehicleInfo);
+        this.updateProgress({ 
+            progress: 20, 
+            currentAction: `Vehicle identified: ${vehicleInfo.manufacturer || 'Unknown'} ${vehicleInfo.model || ''}`,
+            phase: 'Vehicle Identification'
+        });
+        
+        console.log('Vehicle identified:', vehicleInfo);
+    }
+
+    onStandardPIDsDiscovered(pids) {
+        this.updateProgress({ 
+            progress: 50, 
+            currentAction: `Found ${pids.length} standard PIDs`,
+            phase: 'Standard PID Discovery'
+        });
+        
+        console.log('Standard PIDs discovered:', pids.length);
+    }
+
+    onManufacturerPIDsDiscovered(pids) {
+        this.updateProgress({ 
+            progress: 75, 
+            currentAction: `Found ${pids.length} manufacturer-specific PIDs`,
+            phase: 'Manufacturer PID Discovery'
+        });
+        
+        console.log('Manufacturer PIDs discovered:', pids.length);
+    }
+
+    onAdaptivePIDsDiscovered(pids) {
+        this.updateProgress({ 
+            progress: 90, 
+            currentAction: `Found ${pids.length} adaptive PIDs`,
+            phase: 'Adaptive Discovery'
+        });
+        
+        console.log('Adaptive PIDs discovered:', pids.length);
+    }
+
+    onDiscoveryCompleted(results) {
+        this.isDiscovering = false;
+        this.currentResults = results;
+        
+        // Update UI
+        document.getElementById('start-discovery').disabled = false;
+        document.getElementById('stop-discovery').disabled = true;
+        
+        this.updateProgress({ 
+            progress: 100, 
+            currentAction: 'Discovery completed!',
+            phase: 'Completed'
+        });
+        
+        // Stop timer
+        this.stopTimer();
+        
+        // Show results
+        this.displayResults(results);
+        
+        console.log('Auto-discovery completed:', results);
+    }
+
+    onDiscoveryError(error) {
+        this.isDiscovering = false;
+        
+        // Update UI
+        document.getElementById('start-discovery').disabled = false;
+        document.getElementById('stop-discovery').disabled = true;
+        
+        this.stopTimer();
+        this.showError(`Discovery failed: ${error.message || error}`);
+        
+        console.error('Auto-discovery error:', error);
+    }
+
+    onPIDDiscovered(pidInfo) {
+        // Update real-time discovery status
+        const foundElement = document.getElementById('discovery-found');
+        if (foundElement) {
+            const currentCount = parseInt(foundElement.textContent.split(' ')[0]) || 0;
+            foundElement.textContent = `${currentCount + 1} PIDs found`;
+        }
+    }
+
+    updateProgress({ progress, currentAction, phase, found }) {
+        // Update progress bar
+        const progressFill = document.getElementById('discovery-progress-fill');
+        if (progressFill) {
+            progressFill.style.width = `${progress}%`;
+        }
+        
+        // Update current action
+        const actionElement = document.getElementById('discovery-current-action');
+        if (actionElement && currentAction) {
+            actionElement.textContent = currentAction;
+        }
+        
+        // Update phase
+        const phaseElement = document.getElementById('discovery-phase');
+        if (phaseElement && phase) {
+            phaseElement.textContent = phase;
+        }
+        
+        // Update found count
+        if (found !== undefined) {
+            const foundElement = document.getElementById('discovery-found');
+            if (foundElement) {
+                foundElement.textContent = `${found} PIDs found`;
+            }
+        }
+    }
+
+    startTimer() {
+        this.discoveryTimer = setInterval(() => {
+            if (this.discoveryStartTime) {
+                const elapsed = Date.now() - this.discoveryStartTime;
+                const minutes = Math.floor(elapsed / 60000);
+                const seconds = Math.floor((elapsed % 60000) / 1000);
+                const timeString = `${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
+                
+                const timeElement = document.getElementById('discovery-time');
+                if (timeElement) {
+                    timeElement.textContent = timeString;
+                }
+            }
+        }, 1000);
+    }
+
+    stopTimer() {
+        if (this.discoveryTimer) {
+            clearInterval(this.discoveryTimer);
+            this.discoveryTimer = null;
+        }
+    }
+
+    updateVehicleInfoDisplay(vehicleInfo) {
+        const container = document.getElementById('vehicle-info-display');
+        if (!container) return;
+        
+        container.innerHTML = `
+            <div class="vehicle-info-grid">
+                <div class="info-item">
+                    <div class="info-label">Manufacturer</div>
+                    <div class="info-value">${vehicleInfo.manufacturer || 'Unknown'}</div>
+                </div>
+                <div class="info-item">
+                    <div class="info-label">Model</div>
+                    <div class="info-value">${vehicleInfo.model || 'Unknown'}</div>
+                </div>
+                <div class="info-item">
+                    <div class="info-label">Year</div>
+                    <div class="info-value">${vehicleInfo.year || 'Unknown'}</div>
+                </div>
+                <div class="info-item">
+                    <div class="info-label">Engine</div>
+                    <div class="info-value">${vehicleInfo.engine || 'Unknown'}</div>
+                </div>
+                <div class="info-item">
+                    <div class="info-label">VIN</div>
+                    <div class="info-value">${vehicleInfo.vin || 'Not available'}</div>
+                </div>
+                <div class="info-item">
+                    <div class="info-label">Protocol</div>
+                    <div class="info-value">${vehicleInfo.obdProtocol?.type || 'Unknown'}</div>
+                </div>
+            </div>
+        `;
+    }
+
+    displayResults(results) {
+        // Show results section
+        document.getElementById('discovery-results').style.display = 'block';
+        
+        // Update vehicle info
+        this.updateVehicleInfoDisplay(results.vehicleInfo);
+        
+        // Update PID lists
+        this.updatePIDLists(results.supportedPIDs);
+        
+        // Update summary
+        this.updateSummary(results.discoveryMetrics, results.supportedPIDs);
+    }
+
+    updatePIDLists(supportedPIDs) {
+        // Update standard PIDs
+        const standardContainer = document.querySelector('#standard-pids-list .pid-list-container');
+        if (standardContainer) {
+            standardContainer.innerHTML = this.renderPIDList(supportedPIDs.standard || [], 'Standard');
+        }
+        
+        // Update manufacturer PIDs
+        const manufacturerContainer = document.querySelector('#manufacturer-pids-list .pid-list-container');
+        if (manufacturerContainer) {
+            manufacturerContainer.innerHTML = this.renderPIDList(supportedPIDs.manufacturer || [], 'Manufacturer');
+        }
+        
+        // Update all PIDs
+        const allContainer = document.querySelector('#all-pids-list .pid-list-container');
+        if (allContainer) {
+            allContainer.innerHTML = this.renderPIDList(supportedPIDs.all || [], 'All');
+        }
+    }
+
+    renderPIDList(pids, category) {
+        if (!pids || pids.length === 0) {
+            return `
+                <div class="empty-results">
+                    <div class="empty-results-icon">📭</div>
+                    <p>No ${category.toLowerCase()} PIDs found</p>
+                </div>
+            `;
+        }
+        
+        return pids.map(pid => {
+            // Get PID info from manufacturer library if available
+            const pidInfo = this.getPIDInfo(pid);
+            
+            return `
+                <div class="pid-item">
+                    <div class="pid-header">
+                        <div class="pid-code">${pid}</div>
+                        <div class="pid-category-tag">${pidInfo.category || 'General'}</div>
+                    </div>
+                    <div class="pid-name">${pidInfo.name || 'Unknown PID'}</div>
+                    <div class="pid-description">${pidInfo.description || 'No description available'}</div>
+                    <div class="pid-details">
+                        ${pidInfo.unit ? `<span class="pid-unit">Unit: ${pidInfo.unit}</span>` : ''}
+                        ${pidInfo.range ? `<span class="pid-range">Range: ${pidInfo.range[0]}-${pidInfo.range[1]}</span>` : ''}
+                    </div>
+                </div>
+            `;
+        }).join('');
+    }
+
+    getPIDInfo(pidCode) {
+        // This would typically query the manufacturer library
+        // For now, return basic info based on common PIDs
+        const standardPIDs = {
+            '010C': { name: 'Engine RPM', description: 'Engine revolution per minute', unit: 'rpm', category: 'Engine', range: [0, 8000] },
+            '010D': { name: 'Vehicle Speed', description: 'Vehicle speed sensor', unit: 'km/h', category: 'Vehicle', range: [0, 255] },
+            '0105': { name: 'Coolant Temperature', description: 'Engine coolant temperature', unit: '°C', category: 'Engine', range: [-40, 215] },
+            '0104': { name: 'Engine Load', description: 'Calculated engine load value', unit: '%', category: 'Engine', range: [0, 100] },
+            '0110': { name: 'MAF Airflow', description: 'Mass airflow rate', unit: 'g/s', category: 'Engine', range: [0, 655.35] }
+        };
+        
+        return standardPIDs[pidCode] || { 
+            name: `PID ${pidCode}`, 
+            description: 'Custom or manufacturer-specific PID',
+            category: 'Custom'
+        };
+    }
+
+    updateSummary(metrics, supportedPIDs) {
+        const summaryContainer = document.getElementById('discovery-summary');
+        if (!summaryContainer) return;
+        
+        summaryContainer.innerHTML = `
+            <div class="summary-grid">
+                <div class="summary-item">
+                    <div class="summary-value">${supportedPIDs.all?.length || 0}</div>
+                    <div class="summary-label">Total PIDs</div>
+                </div>
+                <div class="summary-item">
+                    <div class="summary-value">${supportedPIDs.standard?.length || 0}</div>
+                    <div class="summary-label">Standard PIDs</div>
+                </div>
+                <div class="summary-item">
+                    <div class="summary-value">${supportedPIDs.manufacturer?.length || 0}</div>
+                    <div class="summary-label">Manufacturer PIDs</div>
+                </div>
+                <div class="summary-item">
+                    <div class="summary-value">${Math.round(metrics.totalTime / 1000)}s</div>
+                    <div class="summary-label">Discovery Time</div>
+                </div>
+            </div>
+        `;
+    }
+
+    switchPIDCategory(category) {
+        // Update tab buttons
+        document.querySelectorAll('.pid-tab-btn').forEach(btn => {
+            btn.classList.toggle('active', btn.dataset.category === category);
+        });
+        
+        // Update content panels
+        document.querySelectorAll('.pid-category').forEach(panel => {
+            panel.classList.toggle('active', panel.id === `${category}-pids-list`);
+        });
+    }
+
+    async exportResults() {
+        if (!this.currentResults) {
+            this.showError('No results to export');
+            return;
+        }
+        
+        try {
+            await ipcRenderer.invoke('export-discovery-results', this.currentResults);
+        } catch (error) {
+            console.error('Failed to export results:', error);
+            this.showError(`Export failed: ${error.message}`);
+        }
+    }
+
+    async addPIDsToConfig() {
+        if (!this.currentResults) {
+            this.showError('No PIDs to add');
+            return;
+        }
+        
+        try {
+            // This would integrate with the main configuration system
+            // For now, just show a success message
+            alert(`${this.currentResults.supportedPIDs.all.length} PIDs ready to be added to configuration`);
+        } catch (error) {
+            console.error('Failed to add PIDs:', error);
+            this.showError(`Failed to add PIDs: ${error.message}`);
+        }
+    }
+
+    showError(message) {
+        // Show error in progress section or create alert
+        const actionElement = document.getElementById('discovery-current-action');
+        if (actionElement) {
+            actionElement.textContent = `Error: ${message}`;
+            actionElement.style.color = 'var(--gf-accent)';
+            setTimeout(() => {
+                actionElement.style.color = '';
+            }, 5000);
+        } else {
+            alert(message);
+        }
+    }
+}
+
+// ===== I2C EXPANSION MANAGER =====
+
+class I2CExpansionInterface {
+    constructor() {
+        this.expanders = new Map();
+        this.selectedAddress = null;
+        this.selectedStrategy = 'sequential';
+        this.initializeEventHandlers();
+        this.loadExpanders();
+    }
+
+    async loadExpanders() {
+        try {
+            const result = await window.electronAPI.i2cExpansion.getExpanders();
+            if (result.success) {
+                this.updateExpandersDisplay(result.expanders);
+            }
+        } catch (error) {
+            console.error('Failed to load I2C expanders:', error);
+        }
+    }
+
+    initializeEventHandlers() {
+        // Add expander button
+        const addExpanderBtn = document.getElementById('add-expander-btn');
+        if (addExpanderBtn) {
+            addExpanderBtn.addEventListener('click', () => this.showAddExpanderModal());
+        }
+
+        // Scan I2C bus button
+        const scanBusBtn = document.getElementById('scan-i2c-bus');
+        if (scanBusBtn) {
+            scanBusBtn.addEventListener('click', () => this.scanI2CBus());
+        }
+
+        // Auto-discovery button
+        const autoDiscoveryBtn = document.getElementById('auto-discovery-expanders');
+        if (autoDiscoveryBtn) {
+            autoDiscoveryBtn.addEventListener('click', () => this.autoDiscoverExpanders());
+        }
+
+        // Generate Arduino code button
+        const generateCodeBtn = document.getElementById('generate-arduino-code');
+        if (generateCodeBtn) {
+            generateCodeBtn.addEventListener('click', () => this.generateArduinoCode());
+        }
+
+        // Modal event handlers
+        this.setupModalHandlers();
+    }
+
+    setupModalHandlers() {
+        const modal = document.getElementById('add-expander-modal');
+        const closeBtn = modal?.querySelector('.close-modal');
+        const cancelBtn = document.getElementById('cancel-add-expander');
+        const confirmBtn = document.getElementById('confirm-add-expander');
+
+        if (closeBtn) closeBtn.addEventListener('click', () => this.hideAddExpanderModal());
+        if (cancelBtn) cancelBtn.addEventListener('click', () => this.hideAddExpanderModal());
+        if (confirmBtn) confirmBtn.addEventListener('click', () => this.confirmAddExpander());
+
+        // Address selection
+        const addressGrid = document.querySelector('.address-selection-grid');
+        if (addressGrid) {
+            addressGrid.addEventListener('click', (e) => {
+                if (e.target.classList.contains('address-option') && !e.target.classList.contains('unavailable')) {
+                    this.selectAddress(e.target.dataset.address);
+                }
+            });
+        }
+
+        // Strategy selection
+        const strategyOptions = document.querySelector('.strategy-options');
+        if (strategyOptions) {
+            strategyOptions.addEventListener('click', (e) => {
+                if (e.target.classList.contains('strategy-option')) {
+                    this.selectStrategy(e.target.dataset.strategy);
+                }
+            });
+        }
+    }
+
+    showAddExpanderModal() {
+        const modal = document.getElementById('add-expander-modal');
+        if (modal) {
+            modal.style.display = 'block';
+            this.updateAvailableAddresses();
+        }
+    }
+
+    hideAddExpanderModal() {
+        const modal = document.getElementById('add-expander-modal');
+        if (modal) {
+            modal.style.display = 'none';
+            this.selectedAddress = null;
+            this.selectedStrategy = 'sequential';
+            this.resetModalState();
+        }
+    }
+
+    resetModalState() {
+        // Reset address selection
+        document.querySelectorAll('.address-option').forEach(option => {
+            option.classList.remove('selected');
+        });
+
+        // Reset strategy selection
+        document.querySelectorAll('.strategy-option').forEach(option => {
+            option.classList.remove('selected');
+            if (option.dataset.strategy === 'sequential') {
+                option.classList.add('selected');
+            }
+        });
+    }
+
+    updateAvailableAddresses() {
+        const usedAddresses = Array.from(this.expanders.keys());
+        document.querySelectorAll('.address-option').forEach(option => {
+            const address = option.dataset.address;
+            if (usedAddresses.includes(address)) {
+                option.classList.add('unavailable');
+            } else {
+                option.classList.remove('unavailable');
+            }
+        });
+    }
+
+    selectAddress(address) {
+        this.selectedAddress = address;
+        document.querySelectorAll('.address-option').forEach(option => {
+            option.classList.remove('selected');
+        });
+        document.querySelector(`[data-address="${address}"]`).classList.add('selected');
+    }
+
+    selectStrategy(strategy) {
+        this.selectedStrategy = strategy;
+        document.querySelectorAll('.strategy-option').forEach(option => {
+            option.classList.remove('selected');
+        });
+        document.querySelector(`[data-strategy="${strategy}"]`).classList.add('selected');
+    }
+
+    async confirmAddExpander() {
+        if (!this.selectedAddress) {
+            this.showNotification('Please select an I2C address', 'error');
+            return;
+        }
+
+        try {
+            const result = await window.electronAPI.i2cExpansion.addExpander({
+                address: this.selectedAddress,
+                pinAllocationStrategy: this.selectedStrategy
+            });
+
+            if (result.success) {
+                this.showNotification('I2C expander added successfully', 'success');
+                this.hideAddExpanderModal();
+                this.loadExpanders();
+            } else {
+                this.showNotification(result.error || 'Failed to add expander', 'error');
+            }
+        } catch (error) {
+            console.error('Error adding expander:', error);
+            this.showNotification('Failed to add expander', 'error');
+        }
+    }
+
+    async scanI2CBus() {
+        try {
+            const result = await window.electronAPI.i2cExpansion.scanBus();
+            if (result.success) {
+                this.showNotification(`Found ${result.devices.length} I2C device(s)`, 'success');
+                this.displayScanResults(result.devices);
+            } else {
+                this.showNotification(result.error || 'Bus scan failed', 'error');
+            }
+        } catch (error) {
+            console.error('Bus scan error:', error);
+            this.showNotification('Bus scan failed', 'error');
+        }
+    }
+
+    async autoDiscoverExpanders() {
+        try {
+            const result = await window.electronAPI.i2cExpansion.autoDiscover();
+            if (result.success) {
+                this.showNotification(`Auto-discovered ${result.discovered.length} expander(s)`, 'success');
+                this.loadExpanders();
+            } else {
+                this.showNotification(result.error || 'Auto-discovery failed', 'error');
+            }
+        } catch (error) {
+            console.error('Auto-discovery error:', error);
+            this.showNotification('Auto-discovery failed', 'error');
+        }
+    }
+
+    async removeExpander(address) {
+        if (confirm(`Remove I2C expander at address ${address}?`)) {
+            try {
+                const result = await window.electronAPI.i2cExpansion.removeExpander(address);
+                if (result.success) {
+                    this.showNotification('Expander removed successfully', 'success');
+                    this.loadExpanders();
+                } else {
+                    this.showNotification(result.error || 'Failed to remove expander', 'error');
+                }
+            } catch (error) {
+                console.error('Error removing expander:', error);
+                this.showNotification('Failed to remove expander', 'error');
+            }
+        }
+    }
+
+    async generateArduinoCode() {
+        try {
+            const result = await window.electronAPI.i2cExpansion.generateArduinoCode();
+            if (result.success) {
+                this.showArduinoCodeModal(result.code);
+            } else {
+                this.showNotification(result.error || 'Code generation failed', 'error');
+            }
+        } catch (error) {
+            console.error('Code generation error:', error);
+            this.showNotification('Code generation failed', 'error');
+        }
+    }
+
+    updateExpandersDisplay(expanders) {
+        this.expanders = new Map(Object.entries(expanders));
+        const grid = document.getElementById('i2c-expanders-grid');
+        if (!grid) return;
+
+        grid.innerHTML = '';
+
+        for (const [address, expander] of this.expanders) {
+            const card = this.createExpanderCard(address, expander);
+            grid.appendChild(card);
+        }
+
+        // Update I2C status
+        this.updateI2CStatus();
+    }
+
+    createExpanderCard(address, expander) {
+        const card = document.createElement('div');
+        card.className = `expander-card ${expander.connected ? 'active' : 'error'}`;
+
+        const usedPins = expander.pinAssignments ? Object.keys(expander.pinAssignments).length : 0;
+        const availablePins = 16 - usedPins;
+
+        card.innerHTML = `
+            <div class="expander-header">
+                <h4 class="expander-title">MCP23017 @ ${address}</h4>
+                <span class="expander-status ${expander.connected ? 'connected' : 'disconnected'}">
+                    ${expander.connected ? 'Connected' : 'Disconnected'}
+                </span>
+            </div>
+            <div class="expander-info">
+                <div class="info-item">
+                    <span class="info-label">Type:</span>
+                    <span class="info-value">MCP23017</span>
+                </div>
+                <div class="info-item">
+                    <span class="info-label">Address:</span>
+                    <span class="info-value">${address}</span>
+                </div>
+                <div class="info-item">
+                    <span class="info-label">Used Pins:</span>
+                    <span class="info-value">${usedPins}/16</span>
+                </div>
+                <div class="info-item">
+                    <span class="info-label">Available:</span>
+                    <span class="info-value">${availablePins}</span>
+                </div>
+            </div>
+            <div class="expander-pins-grid">
+                ${this.createPinGrid(expander.pinAssignments)}
+            </div>
+            <div class="expander-actions">
+                <button class="btn btn-danger btn-sm" onclick="window.i2cInterface.removeExpander('${address}')">
+                    Remove
+                </button>
+                <button class="btn btn-secondary btn-sm" onclick="window.i2cInterface.testExpander('${address}')">
+                    Test
+                </button>
+            </div>
+        `;
+
+        return card;
+    }
+
+    createPinGrid(pinAssignments = {}) {
+        let html = '';
+        for (let pin = 0; pin < 16; pin++) {
+            const assignment = pinAssignments[pin];
+            const className = assignment ? 'used' : 'available';
+            const title = assignment ? `Pin ${pin}: ${assignment.purpose}` : `Pin ${pin}: Available`;
+            
+            html += `
+                <div class="expander-pin ${className}" title="${title}">
+                    ${pin}
+                </div>
+            `;
+        }
+        return html;
+    }
+
+    updateI2CStatus() {
+        const indicator = document.querySelector('.i2c-status-indicator');
+        const statusText = document.querySelector('.i2c-status-text');
+        
+        if (indicator && statusText) {
+            const hasExpanders = this.expanders.size > 0;
+            const hasConnected = Array.from(this.expanders.values()).some(e => e.connected);
+            
+            if (hasConnected) {
+                indicator.classList.add('active');
+                statusText.textContent = `${this.expanders.size} Expander(s) Active`;
+            } else if (hasExpanders) {
+                indicator.classList.remove('active');
+                statusText.textContent = `${this.expanders.size} Expander(s) - No Connection`;
+            } else {
+                indicator.classList.remove('active');
+                statusText.textContent = 'No I2C Expanders';
+            }
+        }
+    }
+
+    async testExpander(address) {
+        try {
+            const result = await window.electronAPI.i2cExpansion.testExpander(address);
+            if (result.success) {
+                this.showNotification(`Expander ${address} test passed`, 'success');
+            } else {
+                this.showNotification(`Expander ${address} test failed: ${result.error}`, 'error');
+            }
+        } catch (error) {
+            console.error('Expander test error:', error);
+            this.showNotification('Expander test failed', 'error');
+        }
+    }
+
+    showArduinoCodeModal(code) {
+        // Create modal if it doesn't exist
+        let modal = document.getElementById('arduino-code-modal');
+        if (!modal) {
+            modal = document.createElement('div');
+            modal.id = 'arduino-code-modal';
+            modal.className = 'modal';
+            modal.innerHTML = `
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h3>Generated Arduino Code</h3>
+                        <button class="close-modal">&times;</button>
+                    </div>
+                    <div class="modal-body">
+                        <textarea id="arduino-code-text" readonly></textarea>
+                        <div class="modal-actions">
+                            <button id="copy-arduino-code" class="btn btn-primary">Copy to Clipboard</button>
+                            <button id="save-arduino-code" class="btn btn-secondary">Save to File</button>
+                        </div>
+                    </div>
+                </div>
+            `;
+            document.body.appendChild(modal);
+
+            // Add event handlers
+            modal.querySelector('.close-modal').addEventListener('click', () => {
+                modal.style.display = 'none';
+            });
+            
+            modal.querySelector('#copy-arduino-code').addEventListener('click', () => {
+                const textarea = document.getElementById('arduino-code-text');
+                textarea.select();
+                document.execCommand('copy');
+                this.showNotification('Code copied to clipboard', 'success');
+            });
+        }
+
+        // Set code and show modal
+        document.getElementById('arduino-code-text').value = code;
+        modal.style.display = 'block';
+    }
+
+    displayScanResults(devices) {
+        console.log('I2C Scan Results:', devices);
+        // Could enhance this to show a dedicated results modal
+    }
+
+    showNotification(message, type = 'info') {
+        // Reuse existing notification system if available
+        if (window.showNotification) {
+            window.showNotification(message, type);
+        } else {
+            console.log(`${type.toUpperCase()}: ${message}`);
+        }
+    }
+}
+
+// ===== PLATFORM MANAGEMENT INTERFACE =====
+
+class PlatformInterface {
+    constructor() {
+        this.platforms = [];
+        this.currentPlatform = null;
+        this.initializeEventHandlers();
+        this.loadPlatforms();
+    }
+
+    async loadPlatforms() {
+        try {
+            const result = await window.electronAPI.platformManager.getPlatforms();
+            if (result.success) {
+                this.platforms = result.platforms;
+                this.currentPlatform = result.currentPlatform;
+                this.updatePlatformDisplay();
+                this.updateCurrentPlatformInfo();
+            }
+        } catch (error) {
+            console.error('Failed to load platforms:', error);
+        }
+    }
+
+    initializeEventHandlers() {
+        // Platform actions
+        const validateBtn = document.getElementById('validate-configuration-btn');
+        const recommendedPinsBtn = document.getElementById('get-recommended-pins-btn');
+        const generateCodeBtn = document.getElementById('generate-platform-code-btn');
+
+        if (validateBtn) validateBtn.addEventListener('click', () => this.validateConfiguration());
+        if (recommendedPinsBtn) recommendedPinsBtn.addEventListener('click', () => this.getRecommendedPins());
+        if (generateCodeBtn) generateCodeBtn.addEventListener('click', () => this.generatePlatformCode());
+
+        // Platform code modal handlers
+        this.setupPlatformCodeModalHandlers();
+    }
+
+    setupPlatformCodeModalHandlers() {
+        const modal = document.getElementById('platform-code-modal');
+        const closeBtn = modal?.querySelector('.close-modal');
+        const cancelBtn = document.getElementById('platform-code-cancel-btn');
+        const copyBtn = document.getElementById('copy-platform-code-btn');
+
+        if (closeBtn) closeBtn.addEventListener('click', () => this.hidePlatformCodeModal());
+        if (cancelBtn) cancelBtn.addEventListener('click', () => this.hidePlatformCodeModal());
+        if (copyBtn) copyBtn.addEventListener('click', () => this.copyPlatformCode());
+
+        // Code tab switching
+        const codeTabs = modal?.querySelectorAll('.code-tab');
+        if (codeTabs) {
+            codeTabs.forEach(tab => {
+                tab.addEventListener('click', () => this.switchCodeTab(tab.dataset.tab));
+            });
+        }
+    }
+
+    updatePlatformDisplay() {
+        const grid = document.getElementById('platform-grid');
+        if (!grid) return;
+
+        grid.innerHTML = '';
+
+        this.platforms.forEach(platform => {
+            const card = this.createPlatformCard(platform);
+            grid.appendChild(card);
+        });
+    }
+
+    createPlatformCard(platform) {
+        const card = document.createElement('div');
+        card.className = `platform-card ${platform.name === this.currentPlatform ? 'selected' : ''}`;
+        card.onclick = () => this.selectPlatform(platform.name);
+
+        const features = platform.features.map(feature => 
+            `<span class="feature-tag ${feature}">${feature}</span>`
+        ).join('');
+
+        card.innerHTML = `
+            <h4>${platform.displayName}</h4>
+            <div class="platform-specs">
+                <div class="spec-item">
+                    <span class="spec-label">Max Gauges:</span>
+                    <span class="spec-value">${platform.maxGauges}</span>
+                </div>
+                <div class="spec-item">
+                    <span class="spec-label">Flash:</span>
+                    <span class="spec-value">${platform.specifications.flashMemory}</span>
+                </div>
+                <div class="spec-item">
+                    <span class="spec-label">SRAM:</span>
+                    <span class="spec-value">${platform.specifications.sramMemory}</span>
+                </div>
+                <div class="spec-item">
+                    <span class="spec-label">Speed:</span>
+                    <span class="spec-value">${platform.specifications.clockSpeed}</span>
+                </div>
+            </div>
+            <div class="platform-features">
+                ${features}
+            </div>
+        `;
+
+        return card;
+    }
+
+    async selectPlatform(platformName) {
+        try {
+            const result = await window.electronAPI.platformManager.setPlatform(platformName);
+            if (result.success) {
+                this.currentPlatform = platformName;
+                this.updatePlatformDisplay();
+                this.updateCurrentPlatformInfo();
+                this.showNotification(`Platform changed to ${result.platform.displayName}`, 'success');
+                
+                // Clear previous validation results
+                this.hideValidationResults();
+                this.hidePinRecommendations();
+            } else {
+                this.showNotification(result.error || 'Failed to change platform', 'error');
+            }
+        } catch (error) {
+            console.error('Error selecting platform:', error);
+            this.showNotification('Failed to change platform', 'error');
+        }
+    }
+
+    async updateCurrentPlatformInfo() {
+        try {
+            const result = await window.electronAPI.platformManager.getCurrentPlatform();
+            if (result.success) {
+                const platform = result.platform;
+                
+                document.getElementById('current-platform-name').textContent = platform.displayName;
+                document.getElementById('current-max-gauges').textContent = platform.maxGauges;
+                document.getElementById('current-flash-memory').textContent = platform.specifications.flashMemory;
+                document.getElementById('current-sram-memory').textContent = platform.specifications.sramMemory;
+                document.getElementById('current-clock-speed').textContent = platform.specifications.clockSpeed;
+
+                const featuresContainer = document.getElementById('current-platform-features');
+                if (featuresContainer && platform.features) {
+                    featuresContainer.innerHTML = platform.features.map(feature => 
+                        `<span class="feature-tag ${feature}">${feature}</span>`
+                    ).join('');
+                }
+            }
+        } catch (error) {
+            console.error('Error updating current platform info:', error);
+        }
+    }
+
+    async validateConfiguration() {
+        try {
+            const config = window.configManager?.currentConfig;
+            if (!config) {
+                this.showNotification('No configuration loaded', 'error');
+                return;
+            }
+
+            const result = await window.electronAPI.platformManager.validateConfiguration(config);
+            if (result.success) {
+                this.displayValidationResults(result.validation);
+            } else {
+                this.showNotification(result.error || 'Validation failed', 'error');
+            }
+        } catch (error) {
+            console.error('Error validating configuration:', error);
+            this.showNotification('Validation failed', 'error');
+        }
+    }
+
+    displayValidationResults(validation) {
+        const container = document.getElementById('validation-results');
+        const content = document.getElementById('validation-content');
+        
+        if (!container || !content) return;
+
+        container.style.display = 'block';
+        container.className = `validation-results ${validation.valid ? 'success' : 'error'}`;
+
+        let html = '';
+
+        if (validation.valid) {
+            html += '<div class="validation-item success">✅ Configuration is valid for the current platform</div>';
+        } else {
+            html += '<div class="validation-item error">❌ Configuration has issues for the current platform</div>';
+        }
+
+        if (validation.errors && validation.errors.length > 0) {
+            validation.errors.forEach(error => {
+                html += `<div class="validation-item error">❌ ${error}</div>`;
+            });
+        }
+
+        if (validation.warnings && validation.warnings.length > 0) {
+            validation.warnings.forEach(warning => {
+                html += `<div class="validation-item warning">⚠️ ${warning}</div>`;
+            });
+        }
+
+        content.innerHTML = html;
+    }
+
+    async getRecommendedPins() {
+        try {
+            const config = window.configManager?.currentConfig;
+            const gaugeCount = config ? Object.keys(config.gauges || {}).length : 4;
+
+            const result = await window.electronAPI.platformManager.getRecommendedPins(gaugeCount || 4);
+            if (result.success) {
+                this.displayPinRecommendations(result.recommendations);
+            } else {
+                this.showNotification(result.error || 'Failed to get pin recommendations', 'error');
+            }
+        } catch (error) {
+            console.error('Error getting pin recommendations:', error);
+            this.showNotification('Failed to get pin recommendations', 'error');
+        }
+    }
+
+    displayPinRecommendations(recommendations) {
+        const container = document.getElementById('pin-recommendations');
+        const content = document.getElementById('pin-recommendations-content');
+        
+        if (!container || !content) return;
+
+        container.style.display = 'block';
+
+        let html = `
+            <div class="validation-item success">
+                Platform: ${recommendations.platform} - ${recommendations.assignments.length} gauge assignments available
+            </div>
+        `;
+
+        recommendations.assignments.forEach(assignment => {
+            html += `
+                <div class="pin-recommendation">
+                    <h4>Gauge ${assignment.gaugeIndex}</h4>
+                    <div class="pin-assignment-grid">
+                        <div class="pin-assignment">
+                            <span class="pin-name">A1:</span>
+                            <span class="pin-value">${assignment.pins.a1}</span>
+                        </div>
+                        <div class="pin-assignment">
+                            <span class="pin-name">A2:</span>
+                            <span class="pin-value">${assignment.pins.a2}</span>
+                        </div>
+                        <div class="pin-assignment">
+                            <span class="pin-name">B1:</span>
+                            <span class="pin-value">${assignment.pins.b1}</span>
+                        </div>
+                        <div class="pin-assignment">
+                            <span class="pin-name">B2:</span>
+                            <span class="pin-value">${assignment.pins.b2}</span>
+                        </div>
+                    </div>
+                </div>
+            `;
+        });
+
+        content.innerHTML = html;
+    }
+
+    async generatePlatformCode() {
+        try {
+            const config = window.configManager?.currentConfig;
+            if (!config) {
+                this.showNotification('No configuration loaded', 'error');
+                return;
+            }
+
+            const result = await window.electronAPI.platformManager.generatePlatformCode(config);
+            if (result.success) {
+                this.showPlatformCodeModal(result.code);
+            } else {
+                this.showNotification(result.error || 'Code generation failed', 'error');
+            }
+        } catch (error) {
+            console.error('Error generating platform code:', error);
+            this.showNotification('Code generation failed', 'error');
+        }
+    }
+
+    showPlatformCodeModal(codeData) {
+        const modal = document.getElementById('platform-code-modal');
+        if (!modal) return;
+
+        // Update platform info
+        const infoDiv = document.getElementById('platform-code-info');
+        if (infoDiv) {
+            infoDiv.innerHTML = `
+                <div class="validation-item">
+                    <strong>Platform:</strong> ${codeData.displayName}
+                </div>
+                <div class="validation-item">
+                    <strong>Flash Memory:</strong> ${codeData.specifications.flashMemory}
+                </div>
+                <div class="validation-item">
+                    <strong>Max Gauges:</strong> ${codeData.specifications.maxGauges}
+                </div>
+            `;
+        }
+
+        // Update validation results
+        if (codeData.validation) {
+            const validationDiv = document.getElementById('platform-validation-results');
+            if (validationDiv) {
+                let html = '';
+                if (codeData.validation.valid) {
+                    html += '<div class="validation-item success">✅ Configuration valid</div>';
+                } else {
+                    html += '<div class="validation-item error">❌ Configuration has issues</div>';
+                    if (codeData.validation.errors) {
+                        codeData.validation.errors.forEach(error => {
+                            html += `<div class="validation-item error">• ${error}</div>`;
+                        });
+                    }
+                }
+                validationDiv.innerHTML = html;
+            }
+        }
+
+        // Update code areas
+        document.getElementById('platform-code-includes').value = codeData.code.includes.join('\n') || '// No additional includes required';
+        document.getElementById('platform-code-defines').value = codeData.code.defines.join('\n') || '// No additional defines required';
+        document.getElementById('platform-code-setup').value = codeData.code.setup.join('\n') || '// No additional setup code required';
+        document.getElementById('platform-code-loop').value = codeData.code.loop.join('\n') || '// No additional loop code required';
+
+        modal.style.display = 'block';
+    }
+
+    hidePlatformCodeModal() {
+        const modal = document.getElementById('platform-code-modal');
+        if (modal) {
+            modal.style.display = 'none';
+        }
+    }
+
+    switchCodeTab(tabName) {
+        // Update tab buttons
+        document.querySelectorAll('.code-tab').forEach(tab => {
+            tab.classList.remove('active');
+        });
+        document.querySelector(`[data-tab="${tabName}"]`).classList.add('active');
+
+        // Update code areas
+        document.querySelectorAll('.code-area').forEach(area => {
+            area.classList.remove('active');
+        });
+        document.getElementById(`platform-code-${tabName}`).classList.add('active');
+    }
+
+    copyPlatformCode() {
+        const includes = document.getElementById('platform-code-includes').value;
+        const defines = document.getElementById('platform-code-defines').value;
+        const setup = document.getElementById('platform-code-setup').value;
+        const loop = document.getElementById('platform-code-loop').value;
+
+        const allCode = `
+// Generated Platform-Specific Code
+
+// INCLUDES
+${includes}
+
+// DEFINES  
+${defines}
+
+// SETUP CODE (add to setup() function)
+${setup}
+
+// LOOP CODE (add to loop() function)
+${loop}
+`.trim();
+
+        navigator.clipboard.writeText(allCode).then(() => {
+            this.showNotification('Platform code copied to clipboard', 'success');
+        }).catch(err => {
+            console.error('Failed to copy code:', err);
+            this.showNotification('Failed to copy code', 'error');
+        });
+    }
+
+    hideValidationResults() {
+        const container = document.getElementById('validation-results');
+        if (container) {
+            container.style.display = 'none';
+        }
+    }
+
+    hidePinRecommendations() {
+        const container = document.getElementById('pin-recommendations');
+        if (container) {
+            container.style.display = 'none';
+        }
+    }
+
+    showNotification(message, type = 'info') {
+        // Reuse existing notification system if available
+        if (window.showNotification) {
+            window.showNotification(message, type);
+        } else {
+            console.log(`${type.toUpperCase()}: ${message}`);
+        }
+    }
+}
+
+// ===== ERROR LOGS AND DIAGNOSTICS INTERFACE =====
+
+class ErrorLogsInterface {
+    constructor() {
+        this.logs = [];
+        this.currentFilter = '';
+        this.initializeEventHandlers();
+        this.loadErrorLogs();
+        this.updateErrorStatistics();
+    }
+
+    initializeEventHandlers() {
+        // Log controls
+        const refreshBtn = document.getElementById('refresh-logs-btn');
+        const clearBtn = document.getElementById('clear-logs-btn');
+        const exportBtn = document.getElementById('export-logs-btn');
+        const levelFilter = document.getElementById('log-level-filter');
+
+        if (refreshBtn) refreshBtn.addEventListener('click', () => this.loadErrorLogs());
+        if (clearBtn) clearBtn.addEventListener('click', () => this.clearErrorLogs());
+        if (exportBtn) exportBtn.addEventListener('click', () => this.exportErrorLogs());
+        if (levelFilter) levelFilter.addEventListener('change', (e) => this.filterLogs(e.target.value));
+
+        // Test error buttons
+        const testConfigBtn = document.getElementById('test-config-error-btn');
+        const testPlatformBtn = document.getElementById('test-platform-error-btn');
+        const testJsBtn = document.getElementById('test-js-error-btn');
+        const testPromiseBtn = document.getElementById('test-promise-error-btn');
+
+        if (testConfigBtn) testConfigBtn.addEventListener('click', () => this.testError('configuration'));
+        if (testPlatformBtn) testPlatformBtn.addEventListener('click', () => this.testError('platform'));
+        if (testJsBtn) testJsBtn.addEventListener('click', () => this.testJavaScriptError());
+        if (testPromiseBtn) testPromiseBtn.addEventListener('click', () => this.testPromiseRejection());
+
+        // Log level settings
+        const globalLogLevel = document.getElementById('global-log-level');
+        if (globalLogLevel) {
+            globalLogLevel.addEventListener('change', (e) => this.setLogLevel(e.target.value));
+        }
+    }
+
+    async loadErrorLogs() {
+        try {
+            const result = await window.electronAPI.errorHandler.getLogs({ count: 200 });
+            if (result.success) {
+                this.logs = result.logs;
+                this.displayLogs();
+                this.updateErrorStatistics();
+            } else {
+                this.showNotification('Failed to load error logs', 'error');
+            }
+        } catch (error) {
+            console.error('Failed to load error logs:', error);
+            this.showNotification('Failed to load error logs', 'error');
+        }
+    }
+
+    async clearErrorLogs() {
+        if (confirm('Are you sure you want to clear all error logs? This action cannot be undone.')) {
+            try {
+                const result = await window.electronAPI.errorHandler.clearLogs();
+                if (result.success) {
+                    this.logs = [];
+                    this.displayLogs();
+                    this.updateErrorStatistics();
+                    this.showNotification('Error logs cleared successfully', 'success');
+                } else {
+                    this.showNotification('Failed to clear error logs', 'error');
+                }
+            } catch (error) {
+                console.error('Failed to clear error logs:', error);
+                this.showNotification('Failed to clear error logs', 'error');
+            }
+        }
+    }
+
+    async exportErrorLogs() {
+        try {
+            const logs = this.getFilteredLogs();
+            const exportData = {
+                timestamp: new Date().toISOString(),
+                count: logs.length,
+                logs: logs
+            };
+
+            const jsonString = JSON.stringify(exportData, null, 2);
+            const blob = new Blob([jsonString], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `gaugeforge-error-logs-${new Date().toISOString().split('T')[0]}.json`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+
+            this.showNotification('Error logs exported successfully', 'success');
+        } catch (error) {
+            console.error('Failed to export error logs:', error);
+            this.showNotification('Failed to export error logs', 'error');
+        }
+    }
+
+    filterLogs(level) {
+        this.currentFilter = level;
+        this.displayLogs();
+    }
+
+    getFilteredLogs() {
+        if (!this.currentFilter) {
+            return this.logs;
+        }
+        return this.logs.filter(log => log.level === this.currentFilter);
+    }
+
+    displayLogs() {
+        const container = document.getElementById('error-log-container');
+        if (!container) return;
+
+        const filteredLogs = this.getFilteredLogs();
+
+        if (filteredLogs.length === 0) {
+            container.innerHTML = '<div class="log-placeholder">No error logs found</div>';
+            return;
+        }
+
+        const logsHtml = filteredLogs.map(log => this.createLogEntry(log)).join('');
+        container.innerHTML = logsHtml;
+    }
+
+    createLogEntry(log) {
+        const timestamp = new Date(log.timestamp).toLocaleString();
+        const detailsHtml = log.details && Object.keys(log.details).length > 0 
+            ? `<div class="log-details">${JSON.stringify(log.details, null, 2)}</div>`
+            : '';
+
+        return `
+            <div class="log-entry ${log.level}">
+                <div class="log-header">
+                    <span class="log-level ${log.level}">${log.level}</span>
+                    <span class="log-timestamp">${timestamp}</span>
+                </div>
+                <div class="log-message">${this.escapeHtml(log.message)}</div>
+                ${detailsHtml}
+            </div>
+        `;
+    }
+
+    updateErrorStatistics() {
+        const container = document.getElementById('error-statistics');
+        if (!container) return;
+
+        const stats = this.calculateStatistics();
+        const statsGrid = container.querySelector('.stats-grid');
+        
+        if (statsGrid) {
+            statsGrid.innerHTML = `
+                <div class="stat-item">
+                    <span class="stat-value">${stats.total}</span>
+                    <span class="stat-label">Total Logs</span>
+                </div>
+                <div class="stat-item error">
+                    <span class="stat-value">${stats.error}</span>
+                    <span class="stat-label">Errors</span>
+                </div>
+                <div class="stat-item warning">
+                    <span class="stat-value">${stats.warning}</span>
+                    <span class="stat-label">Warnings</span>
+                </div>
+                <div class="stat-item success">
+                    <span class="stat-value">${stats.info}</span>
+                    <span class="stat-label">Info</span>
+                </div>
+                <div class="stat-item">
+                    <span class="stat-value">${stats.debug}</span>
+                    <span class="stat-label">Debug</span>
+                </div>
+                <div class="stat-item">
+                    <span class="stat-value">${stats.recent}</span>
+                    <span class="stat-label">Last Hour</span>
+                </div>
+            `;
+        }
+    }
+
+    calculateStatistics() {
+        const stats = {
+            total: this.logs.length,
+            error: 0,
+            warning: 0,
+            info: 0,
+            debug: 0,
+            recent: 0
+        };
+
+        const oneHourAgo = new Date(Date.now() - 60 * 60 * 1000);
+
+        this.logs.forEach(log => {
+            stats[log.level] = (stats[log.level] || 0) + 1;
+            
+            if (new Date(log.timestamp) > oneHourAgo) {
+                stats.recent++;
+            }
+        });
+
+        return stats;
+    }
+
+    async testError(errorType) {
+        try {
+            const result = await window.electronAPI.errorHandler.testErrorHandling(errorType);
+            if (result.success) {
+                this.showNotification(`${errorType} error test completed successfully`, 'success');
+                await this.loadErrorLogs(); // Refresh logs
+            } else {
+                this.showNotification(`${errorType} error test failed`, 'error');
+            }
+        } catch (error) {
+            console.error('Error testing error handling:', error);
+            this.showNotification('Error test failed', 'error');
+        }
+    }
+
+    testJavaScriptError() {
+        // Trigger a JavaScript error
+        setTimeout(() => {
+            throw new Error('Test JavaScript error - This is intentional for testing error handling');
+        }, 100);
+        this.showNotification('JavaScript error test triggered', 'info');
+    }
+
+    testPromiseRejection() {
+        // Trigger an unhandled promise rejection
+        Promise.reject(new Error('Test promise rejection - This is intentional for testing error handling'));
+        this.showNotification('Promise rejection test triggered', 'info');
+    }
+
+    async setLogLevel(level) {
+        try {
+            const result = await window.electronAPI.errorHandler.setLogLevel(level);
+            if (result.success) {
+                this.showNotification(`Log level set to ${level}`, 'success');
+            } else {
+                this.showNotification('Failed to set log level', 'error');
+            }
+        } catch (error) {
+            console.error('Failed to set log level:', error);
+            this.showNotification('Failed to set log level', 'error');
+        }
+    }
+
+    escapeHtml(text) {
+        const div = document.createElement('div');
+        div.textContent = text;
+        return div.innerHTML;
+    }
+
+    showNotification(message, type = 'info') {
+        // Use existing notification system
+        if (window.showNotification) {
+            window.showNotification(message, type);
+        } else {
+            console.log(`${type.toUpperCase()}: ${message}`);
+        }
+    }
+}
+
+// Enhanced Tooltip System
+class TooltipManager {
+    constructor() {
+        this.currentTooltip = null;
+        this.showDelay = 500; // ms delay before showing tooltip
+        this.hideDelay = 100; // ms delay before hiding tooltip
+        this.showTimeout = null;
+        this.hideTimeout = null;
+        this.isEnabled = true;
+        
+        this.init();
+    }
+
+    init() {
+        this.createTooltipElement();
+        this.setupEventListeners();
+        this.setupPIDTooltips();
+        this.setupGaugeTooltips();
+        this.setupControlTooltips();
+    }
+
+    createTooltipElement() {
+        const tooltip = document.createElement('div');
+        tooltip.className = 'enhanced-tooltip';
+        tooltip.id = 'enhanced-tooltip';
+        tooltip.style.cssText = `
+            position: absolute;
+            background: var(--gf-bg);
+            color: var(--gf-text);
+            border: 1px solid var(--gf-border);
+            border-radius: 8px;
+            padding: 12px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+            z-index: 10001;
+            max-width: 320px;
+            font-size: 13px;
+            line-height: 1.4;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.2s ease;
+            backdrop-filter: blur(4px);
+        `;
+        document.body.appendChild(tooltip);
+        this.currentTooltip = tooltip;
+    }
+
+    setupEventListeners() {
+        document.addEventListener('mouseover', this.handleMouseOver.bind(this));
+        document.addEventListener('mouseout', this.handleMouseOut.bind(this));
+        document.addEventListener('mousemove', this.handleMouseMove.bind(this));
+        
+        // Hide tooltip on scroll or window events
+        window.addEventListener('scroll', this.hideTooltip.bind(this), true);
+        window.addEventListener('resize', this.hideTooltip.bind(this));
+    }
+
+    handleMouseOver(e) {
+        if (!this.isEnabled) return;
+
+        const target = e.target.closest('[data-tooltip], .tooltip-enabled, .gauge-cluster, .pid-row, .form-group, .btn');
+        if (!target) return;
+
+        this.clearTimeouts();
+        
+        this.showTimeout = setTimeout(() => {
+            this.showTooltip(target, e);
+        }, this.showDelay);
+    }
+
+    handleMouseOut(e) {
+        const relatedTarget = e.relatedTarget;
+        if (relatedTarget && (relatedTarget === this.currentTooltip || this.currentTooltip.contains(relatedTarget))) {
+            return;
+        }
+
+        this.clearTimeouts();
+        this.hideTimeout = setTimeout(() => {
+            this.hideTooltip();
+        }, this.hideDelay);
+    }
+
+    handleMouseMove(e) {
+        if (this.currentTooltip.style.opacity === '1') {
+            this.positionTooltip(e.clientX, e.clientY);
+        }
+    }
+
+    showTooltip(target, mouseEvent) {
+        const content = this.generateTooltipContent(target);
+        if (!content) return;
+
+        this.currentTooltip.innerHTML = content;
+        this.positionTooltip(mouseEvent.clientX, mouseEvent.clientY);
+        this.currentTooltip.style.opacity = '1';
+    }
+
+    hideTooltip() {
+        if (this.currentTooltip) {
+            this.currentTooltip.style.opacity = '0';
+        }
+        this.clearTimeouts();
+    }
+
+    positionTooltip(mouseX, mouseY) {
+        const tooltip = this.currentTooltip;
+        const rect = tooltip.getBoundingClientRect();
+        const windowWidth = window.innerWidth;
+        const windowHeight = window.innerHeight;
+        
+        let x = mouseX + 15;
+        let y = mouseY - rect.height - 10;
+
+        // Adjust horizontal position if tooltip would go off screen
+        if (x + rect.width > windowWidth) {
+            x = mouseX - rect.width - 15;
+        }
+
+        // Adjust vertical position if tooltip would go off screen
+        if (y < 0) {
+            y = mouseY + 15;
+        }
+        if (y + rect.height > windowHeight) {
+            y = windowHeight - rect.height - 10;
+        }
+
+        tooltip.style.left = Math.max(5, x) + 'px';
+        tooltip.style.top = Math.max(5, y) + 'px';
+    }
+
+    generateTooltipContent(element) {
+        // Check for explicit tooltip data
+        if (element.dataset.tooltip) {
+            return this.formatTooltipContent(element.dataset.tooltip);
+        }
+
+        // Generate content based on element type
+        if (element.classList.contains('gauge-cluster')) {
+            return this.generateGaugeTooltip(element);
+        } else if (element.classList.contains('pid-row')) {
+            return this.generatePIDTooltip(element);
+        } else if (element.classList.contains('form-group')) {
+            return this.generateFormTooltip(element);
+        } else if (element.classList.contains('btn')) {
+            return this.generateButtonTooltip(element);
+        } else if (element.classList.contains('pin-select')) {
+            return this.generatePinTooltip(element);
+        }
+
+        // Fallback to title attribute
+        return element.title || element.getAttribute('aria-label');
+    }
+
+    generateGaugeTooltip(gaugeElement) {
+        const gaugeName = gaugeElement.querySelector('.gauge-label')?.textContent || 'Unnamed Gauge';
+        const pidCode = gaugeElement.dataset.pid || 'No PID assigned';
+        const position = gaugeElement.dataset.position || 'Not positioned';
+        
+        const pins = this.getGaugePinAssignments(gaugeElement);
+        const pinInfo = pins.length > 0 ? 
+            `<div class="tooltip-section"><strong>Pin Assignments:</strong><br>${pins.join(', ')}</div>` : 
+            '<div class="tooltip-warning">⚠️ No pins assigned</div>';
+
+        return `
+            <div class="tooltip-header">${gaugeName}</div>
+            <div class="tooltip-section">
+                <strong>PID:</strong> ${pidCode}<br>
+                <strong>Position:</strong> ${position}
+            </div>
+            ${pinInfo}
+            <div class="tooltip-actions">
+                Right-click for configuration options
+            </div>
+        `;
+    }
+
+    generatePIDTooltip(pidElement) {
+        const pidCode = pidElement.dataset.pidCode || 'Unknown';
+        const pidName = pidElement.querySelector('.pid-name')?.textContent || 'Unknown PID';
+        const pidDescription = pidElement.dataset.description || 'No description available';
+        const unit = pidElement.dataset.unit || '';
+        const formula = pidElement.dataset.formula || '';
+        
+        let formulaSection = '';
+        if (formula && formula !== 'raw') {
+            formulaSection = `<div class="tooltip-section"><strong>Formula:</strong><br><code>${formula}</code></div>`;
+        }
+
+        let unitSection = '';
+        if (unit) {
+            unitSection = `<div class="tooltip-section"><strong>Unit:</strong> ${unit}</div>`;
+        }
+
+        return `
+            <div class="tooltip-header">${pidName} (${pidCode})</div>
+            <div class="tooltip-section">${pidDescription}</div>
+            ${unitSection}
+            ${formulaSection}
+            <div class="tooltip-actions">
+                Click to select • Right-click for options
+            </div>
+        `;
+    }
+
+    generateFormTooltip(formGroup) {
+        const label = formGroup.querySelector('label')?.textContent || '';
+        const input = formGroup.querySelector('input, select, textarea');
+        const helpText = formGroup.querySelector('.help-text, small')?.textContent || '';
+        
+        if (!label && !helpText) return null;
+
+        let content = '';
+        if (label) {
+            content += `<div class="tooltip-header">${label}</div>`;
+        }
+        
+        if (input) {
+            const inputType = input.type || input.tagName.toLowerCase();
+            const required = input.hasAttribute('required') ? ' (Required)' : '';
+            content += `<div class="tooltip-section"><strong>Type:</strong> ${inputType}${required}</div>`;
+        }
+        
+        if (helpText) {
+            content += `<div class="tooltip-section">${helpText}</div>`;
+        }
+
+        return content;
+    }
+
+    generateButtonTooltip(button) {
+        const text = button.textContent.trim();
+        const disabled = button.disabled;
+        
+        if (disabled && button.dataset.disabledReason) {
+            return `
+                <div class="tooltip-header">${text}</div>
+                <div class="tooltip-warning">⚠️ ${button.dataset.disabledReason}</div>
+            `;
+        }
+
+        // Generate contextual button help
+        if (button.classList.contains('btn-danger')) {
+            return `
+                <div class="tooltip-header">${text}</div>
+                <div class="tooltip-warning">⚠️ This action cannot be undone</div>
+            `;
+        }
+
+        return button.title || button.getAttribute('aria-label');
+    }
+
+    generatePinTooltip(pinSelect) {
+        const selectedPin = pinSelect.value;
+        const pinType = this.getPinType(selectedPin);
+        const conflicts = this.checkPinConflicts(selectedPin);
+        
+        let content = `<div class="tooltip-header">Pin ${selectedPin}</div>`;
+        
+        if (pinType) {
+            content += `<div class="tooltip-section"><strong>Type:</strong> ${pinType}</div>`;
+        }
+        
+        if (conflicts.length > 0) {
+            content += `<div class="tooltip-warning">⚠️ Conflicts with: ${conflicts.join(', ')}</div>`;
+        } else if (selectedPin) {
+            content += `<div class="tooltip-success">✅ Available</div>`;
+        }
+
+        return content;
+    }
+
+    getGaugePinAssignments(gaugeElement) {
+        const pins = [];
+        const pinElements = gaugeElement.querySelectorAll('.pin-select');
+        pinElements.forEach(select => {
+            if (select.value && select.value !== 'none') {
+                const label = select.closest('.pin-group')?.querySelector('label')?.textContent || 'Pin';
+                pins.push(`${label}: ${select.value}`);
+            }
+        });
+        return pins;
+    }
+
+    getPinType(pin) {
+        if (!pin || pin === 'none') return null;
+        
+        if (pin.startsWith('A')) return 'Analog';
+        if (['2', '3', '18', '19', '20', '21'].includes(pin)) return 'Interrupt';
+        if (['3', '5', '6', '9', '10', '11', '44', '45', '46'].includes(pin)) return 'PWM';
+        return 'Digital';
+    }
+
+    checkPinConflicts(pin) {
+        // This would integrate with the actual pin conflict detection system
+        // For now, return empty array
+        return [];
+    }
+
+    setupPIDTooltips() {
+        // Add enhanced tooltips to PID elements as they're created
+        document.addEventListener('DOMContentLoaded', () => {
+            this.refreshPIDTooltips();
+        });
+    }
+
+    setupGaugeTooltips() {
+        // Gauge tooltips are handled by the main tooltip system
+        // Additional setup if needed
+    }
+
+    setupControlTooltips() {
+        // Add helpful tooltips to common controls
+        const commonTooltips = {
+            '[data-action="save"]': 'Save current configuration (Ctrl+S)',
+            '[data-action="open"]': 'Open configuration file (Ctrl+O)',
+            '[data-action="new"]': 'Create new configuration',
+            '[data-action="export"]': 'Export configuration',
+            '[data-action="validate"]': 'Validate current configuration',
+            '.refresh-btn': 'Refresh data from source',
+            '.add-btn': 'Add new item',
+            '.delete-btn': 'Delete selected item',
+            '.edit-btn': 'Edit selected item'
+        };
+
+        Object.entries(commonTooltips).forEach(([selector, tooltip]) => {
+            document.querySelectorAll(selector).forEach(element => {
+                if (!element.dataset.tooltip && !element.title) {
+                    element.dataset.tooltip = tooltip;
+                }
+            });
+        });
+    }
+
+    refreshPIDTooltips() {
+        // Refresh PID tooltips when PID list changes
+        document.querySelectorAll('.pid-row').forEach(row => {
+            if (!row.dataset.tooltip) {
+                row.classList.add('tooltip-enabled');
+            }
+        });
+    }
+
+    formatTooltipContent(content) {
+        // Format markdown-like content
+        return content
+            .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
+            .replace(/\*(.*?)\*/g, '<em>$1</em>')
+            .replace(/`(.*?)`/g, '<code>$1</code>')
+            .replace(/\n/g, '<br>');
+    }
+
+    clearTimeouts() {
+        if (this.showTimeout) {
+            clearTimeout(this.showTimeout);
+            this.showTimeout = null;
+        }
+        if (this.hideTimeout) {
+            clearTimeout(this.hideTimeout);
+            this.hideTimeout = null;
+        }
+    }
+
+    enable() {
+        this.isEnabled = true;
+    }
+
+    disable() {
+        this.isEnabled = false;
+        this.hideTooltip();
+    }
+
+    destroy() {
+        this.disable();
+        if (this.currentTooltip) {
+            document.body.removeChild(this.currentTooltip);
+        }
+        document.removeEventListener('mouseover', this.handleMouseOver);
+        document.removeEventListener('mouseout', this.handleMouseOut);
+        document.removeEventListener('mousemove', this.handleMouseMove);
+        window.removeEventListener('scroll', this.hideTooltip);
+        window.removeEventListener('resize', this.hideTooltip);
+    }
+}
+
+// Advanced Keyboard Shortcuts System
+class KeyboardShortcutManager {
+    constructor() {
+        this.shortcuts = new Map();
+        this.isEnabled = true;
+        this.currentModifiers = {
+            ctrl: false,
+            shift: false,
+            alt: false,
+            meta: false
+        };
+        
+        this.init();
+    }
+
+    init() {
+        this.setupDefaultShortcuts();
+        this.bindEventListeners();
+        this.createShortcutOverlay();
+    }
+
+    setupDefaultShortcuts() {
+        // File operations
+        this.register('ctrl+s', 'Save configuration', () => this.saveConfiguration());
+        this.register('ctrl+o', 'Open configuration', () => this.openConfiguration());
+        this.register('ctrl+n', 'New configuration', () => this.newConfiguration());
+        this.register('ctrl+shift+s', 'Save as...', () => this.saveAsConfiguration());
+        this.register('ctrl+e', 'Export configuration', () => this.exportConfiguration());
+        this.register('ctrl+i', 'Import configuration', () => this.importConfiguration());
+
+        // Edit operations  
+        this.register('ctrl+z', 'Undo', () => this.undo());
+        this.register('ctrl+y', 'Redo', () => this.redo());
+        this.register('ctrl+shift+z', 'Redo (alternative)', () => this.redo());
+        this.register('ctrl+a', 'Select all', () => this.selectAll());
+        this.register('ctrl+c', 'Copy', () => this.copy());
+        this.register('ctrl+v', 'Paste', () => this.paste());
+        this.register('ctrl+x', 'Cut', () => this.cut());
+        this.register('ctrl+d', 'Duplicate', () => this.duplicate());
+        this.register('delete', 'Delete selected', () => this.deleteSelected());
+        this.register('backspace', 'Delete selected (alternative)', () => this.deleteSelected());
+
+        // Navigation
+        this.register('tab', 'Next section', () => this.navigateNext());
+        this.register('shift+tab', 'Previous section', () => this.navigatePrevious());
+        this.register('ctrl+1', 'Go to Dashboard', () => this.navigateToSection('dashboard'));
+        this.register('ctrl+2', 'Go to Gauge Config', () => this.navigateToSection('gauge-config'));
+        this.register('ctrl+3', 'Go to PID Database', () => this.navigateToSection('pid-database'));
+        this.register('ctrl+4', 'Go to Live Data', () => this.navigateToSection('live-data'));
+        this.register('ctrl+5', 'Go to Auto-Discovery', () => this.navigateToSection('auto-discovery'));
+        this.register('home', 'Go to top', () => this.scrollToTop());
+        this.register('end', 'Go to bottom', () => this.scrollToBottom());
+
+        // Application operations
+        this.register('f5', 'Refresh/Reload', () => this.refresh());
+        this.register('ctrl+r', 'Refresh/Reload (alternative)', () => this.refresh());
+        this.register('ctrl+shift+r', 'Hard refresh', () => this.hardRefresh());
+        this.register('f11', 'Toggle fullscreen', () => this.toggleFullscreen());
+        this.register('ctrl+plus', 'Zoom in', () => this.zoomIn());
+        this.register('ctrl+minus', 'Zoom out', () => this.zoomOut());
+        this.register('ctrl+0', 'Reset zoom', () => this.resetZoom());
+
+        // Gauge operations
+        this.register('ctrl+g', 'Add gauge', () => this.addGauge());
+        this.register('ctrl+shift+g', 'Add gauge cluster', () => this.addGaugeCluster());
+        this.register('f2', 'Rename selected', () => this.renameSelected());
+        this.register('enter', 'Edit selected', () => this.editSelected());
+        this.register('space', 'Toggle selected', () => this.toggleSelected());
+
+        // Testing and validation
+        this.register('f9', 'Test selected gauge', () => this.testSelectedGauge());
+        this.register('ctrl+t', 'Run validation', () => this.runValidation());
+        this.register('ctrl+shift+t', 'Test all gauges', () => this.testAllGauges());
+
+        // Help and utility
+        this.register('f1', 'Show help', () => this.showHelp());
+        this.register('ctrl+shift+h', 'Show shortcuts', () => this.showShortcuts());
+        this.register('escape', 'Cancel/Close', () => this.cancel());
+        this.register('ctrl+/', 'Toggle shortcuts overlay', () => this.toggleShortcutsOverlay());
+
+        // Arrow key navigation for gauge positioning
+        this.register('arrowup', 'Move selection up', () => this.moveSelection('up'));
+        this.register('arrowdown', 'Move selection down', () => this.moveSelection('down'));
+        this.register('arrowleft', 'Move selection left', () => this.moveSelection('left'));
+        this.register('arrowright', 'Move selection right', () => this.moveSelection('right'));
+        this.register('shift+arrowup', 'Move selection up (grid)', () => this.moveSelection('up', true));
+        this.register('shift+arrowdown', 'Move selection down (grid)', () => this.moveSelection('down', true));
+        this.register('shift+arrowleft', 'Move selection left (grid)', () => this.moveSelection('left', true));
+        this.register('shift+arrowright', 'Move selection right (grid)', () => this.moveSelection('right', true));
+
+        // Advanced operations
+        this.register('ctrl+shift+c', 'Copy configuration to clipboard', () => this.copyConfigToClipboard());
+        this.register('ctrl+shift+v', 'Paste configuration from clipboard', () => this.pasteConfigFromClipboard());
+        this.register('ctrl+shift+e', 'Export to Arduino IDE', () => this.exportToArduino());
+        this.register('ctrl+shift+u', 'Update firmware', () => this.updateFirmware());
+    }
+
+    bindEventListeners() {
+        document.addEventListener('keydown', this.handleKeyDown.bind(this));
+        document.addEventListener('keyup', this.handleKeyUp.bind(this));
+        
+        // Prevent browser shortcuts that conflict with ours
+        document.addEventListener('keydown', (e) => {
+            if (this.isEnabled && this.shouldPreventDefault(e)) {
+                e.preventDefault();
+            }
+        }, true);
+    }
+
+    handleKeyDown(event) {
+        if (!this.isEnabled) return;
+
+        // Update modifier state
+        this.updateModifiers(event);
+
+        // Skip if user is typing in an input field (unless it's a navigation key)
+        if (this.isTypingInField(event.target) && !this.isNavigationKey(event.key)) {
+            return;
+        }
+
+        const shortcut = this.buildShortcutString(event);
+        const handler = this.shortcuts.get(shortcut);
+
+        if (handler) {
+            event.preventDefault();
+            event.stopPropagation();
+            
+            try {
+                handler.action();
+                this.showShortcutFeedback(handler.description);
+            } catch (error) {
+                console.error(`Error executing shortcut ${shortcut}:`, error);
+                this.showNotification(`Error executing "${handler.description}": ${error.message}`, 'error');
+            }
+        }
+    }
+
+    handleKeyUp(event) {
+        this.updateModifiers(event, false);
+    }
+
+    updateModifiers(event, isDown = true) {
+        this.currentModifiers.ctrl = isDown ? (event.ctrlKey || event.metaKey) : false;
+        this.currentModifiers.shift = isDown ? event.shiftKey : false;
+        this.currentModifiers.alt = isDown ? event.altKey : false;
+        this.currentModifiers.meta = isDown ? event.metaKey : false;
+    }
+
+    buildShortcutString(event) {
+        const parts = [];
+        
+        if (event.ctrlKey || event.metaKey) parts.push('ctrl');
+        if (event.shiftKey) parts.push('shift');
+        if (event.altKey) parts.push('alt');
+        
+        const key = event.key.toLowerCase();
+        parts.push(key);
+        
+        return parts.join('+');
+    }
+
+    isTypingInField(element) {
+        const inputTypes = ['input', 'textarea', 'select'];
+        const isContentEditable = element.contentEditable === 'true';
+        const isInputField = inputTypes.includes(element.tagName.toLowerCase());
+        
+        return isInputField || isContentEditable;
+    }
+
+    isNavigationKey(key) {
+        const navigationKeys = ['Tab', 'Escape', 'F1', 'F5', 'F9', 'F11', 'Home', 'End'];
+        return navigationKeys.includes(key);
+    }
+
+    shouldPreventDefault(event) {
+        const shortcut = this.buildShortcutString(event);
+        return this.shortcuts.has(shortcut);
+    }
+
+    register(shortcut, description, action) {
+        this.shortcuts.set(shortcut.toLowerCase(), {
+            description,
+            action,
+            shortcut: shortcut.toLowerCase()
+        });
+    }
+
+    unregister(shortcut) {
+        this.shortcuts.delete(shortcut.toLowerCase());
+    }
+
+    // Shortcut action implementations
+    saveConfiguration() {
+        if (window.gaugeForgeConfig && typeof window.gaugeForgeConfig.saveConfig === 'function') {
+            window.gaugeForgeConfig.saveConfig();
+        } else {
+            document.getElementById('save-config')?.click();
+        }
+    }
+
+    openConfiguration() {
+        document.getElementById('open-config')?.click();
+    }
+
+    newConfiguration() {
+        if (confirm('Create a new configuration? Any unsaved changes will be lost.')) {
+            if (window.gaugeForgeConfig && typeof window.gaugeForgeConfig.newConfig === 'function') {
+                window.gaugeForgeConfig.newConfig();
+            }
+        }
+    }
+
+    saveAsConfiguration() {
+        // Implement save as functionality
+        this.showNotification('Save As functionality not yet implemented', 'info');
+    }
+
+    exportConfiguration() {
+        document.getElementById('export-config')?.click();
+    }
+
+    importConfiguration() {
+        document.getElementById('import-config')?.click();
+    }
+
+    undo() {
+        if (window.undoRedoManager) {
+            window.undoRedoManager.undo();
+        } else {
+            this.showNotification('Undo/Redo system not available', 'warning');
+        }
+    }
+
+    redo() {
+        if (window.undoRedoManager) {
+            window.undoRedoManager.redo();
+        } else {
+            this.showNotification('Undo/Redo system not available', 'warning');
+        }
+    }
+
+    selectAll() {
+        const activeSection = document.querySelector('.config-section.active');
+        if (activeSection) {
+            const selectableItems = activeSection.querySelectorAll('.gauge-cluster, .pid-row');
+            selectableItems.forEach(item => item.classList.add('selected'));
+        }
+    }
+
+    copy() {
+        const selectedItems = document.querySelectorAll('.selected');
+        if (selectedItems.length > 0) {
+            this.copySelectedToClipboard(selectedItems);
+            this.showNotification(`Copied ${selectedItems.length} item(s)`, 'success');
+        }
+    }
+
+    paste() {
+        if (this.hasClipboardData()) {
+            this.pasteFromClipboard();
+            this.showNotification('Pasted items from clipboard', 'success');
+        } else {
+            this.showNotification('Nothing to paste', 'warning');
+        }
+    }
+
+    cut() {
+        const selectedItems = document.querySelectorAll('.selected');
+        if (selectedItems.length > 0) {
+            this.copySelectedToClipboard(selectedItems);
+            this.deleteSelected();
+            this.showNotification(`Cut ${selectedItems.length} item(s)`, 'success');
+        }
+    }
+
+    duplicate() {
+        const selectedItems = document.querySelectorAll('.selected');
+        if (selectedItems.length > 0) {
+            selectedItems.forEach(item => this.duplicateItem(item));
+            this.showNotification(`Duplicated ${selectedItems.length} item(s)`, 'success');
+        }
+    }
+
+    deleteSelected() {
+        const selectedItems = document.querySelectorAll('.selected');
+        if (selectedItems.length > 0) {
+            if (confirm(`Delete ${selectedItems.length} selected item(s)?`)) {
+                selectedItems.forEach(item => {
+                    if (item.classList.contains('gauge-cluster')) {
+                        this.deleteGauge(item);
+                    } else if (item.classList.contains('pid-row')) {
+                        this.deletePID(item);
+                    }
+                });
+                this.showNotification(`Deleted ${selectedItems.length} item(s)`, 'success');
+            }
+        }
+    }
+
+    navigateNext() {
+        const sections = document.querySelectorAll('.nav-link');
+        const activeSection = document.querySelector('.nav-link.active');
+        if (activeSection) {
+            const currentIndex = Array.from(sections).indexOf(activeSection);
+            const nextIndex = (currentIndex + 1) % sections.length;
+            sections[nextIndex].click();
+        }
+    }
+
+    navigatePrevious() {
+        const sections = document.querySelectorAll('.nav-link');
+        const activeSection = document.querySelector('.nav-link.active');
+        if (activeSection) {
+            const currentIndex = Array.from(sections).indexOf(activeSection);
+            const prevIndex = currentIndex === 0 ? sections.length - 1 : currentIndex - 1;
+            sections[prevIndex].click();
+        }
+    }
+
+    navigateToSection(sectionId) {
+        const navLink = document.querySelector(`[href="#${sectionId}"]`);
+        if (navLink) {
+            navLink.click();
+        }
+    }
+
+    scrollToTop() {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    scrollToBottom() {
+        window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
+    }
+
+    refresh() {
+        if (window.gaugeForgeConfig && typeof window.gaugeForgeConfig.refreshData === 'function') {
+            window.gaugeForgeConfig.refreshData();
+        } else {
+            location.reload();
+        }
+    }
+
+    hardRefresh() {
+        location.reload(true);
+    }
+
+    toggleFullscreen() {
+        if (document.fullscreenElement) {
+            document.exitFullscreen();
+        } else {
+            document.documentElement.requestFullscreen();
+        }
+    }
+
+    zoomIn() {
+        document.body.style.zoom = (parseFloat(document.body.style.zoom || '1') + 0.1).toString();
+    }
+
+    zoomOut() {
+        document.body.style.zoom = Math.max(0.5, parseFloat(document.body.style.zoom || '1') - 0.1).toString();
+    }
+
+    resetZoom() {
+        document.body.style.zoom = '1';
+    }
+
+    addGauge() {
+        document.getElementById('add-gauge-btn')?.click();
+    }
+
+    addGaugeCluster() {
+        // Implement add gauge cluster functionality
+        this.showNotification('Add gauge cluster functionality not yet implemented', 'info');
+    }
+
+    renameSelected() {
+        const selected = document.querySelector('.selected');
+        if (selected) {
+            // Focus on the name field for editing
+            const nameField = selected.querySelector('.gauge-label, .pid-name');
+            if (nameField && nameField.contentEditable !== 'false') {
+                nameField.contentEditable = true;
+                nameField.focus();
+            }
+        }
+    }
+
+    editSelected() {
+        const selected = document.querySelector('.selected');
+        if (selected) {
+            if (selected.classList.contains('gauge-cluster')) {
+                selected.querySelector('.edit-btn')?.click();
+            } else if (selected.classList.contains('pid-row')) {
+                selected.querySelector('.btn-edit')?.click();
+            }
+        }
+    }
+
+    toggleSelected() {
+        const focused = document.activeElement;
+        if (focused && (focused.classList.contains('gauge-cluster') || focused.classList.contains('pid-row'))) {
+            focused.classList.toggle('selected');
+        }
+    }
+
+    moveSelection(direction, snap = false) {
+        const selected = document.querySelectorAll('.gauge-cluster.selected');
+        if (selected.length === 0) return;
+
+        const moveDistance = snap ? 20 : 5; // Grid snap vs. fine movement
+        
+        selected.forEach(gauge => {
+            const rect = gauge.getBoundingClientRect();
+            const dashboard = gauge.closest('.dashboard');
+            const dashboardRect = dashboard.getBoundingClientRect();
+            
+            let newX = rect.left - dashboardRect.left;
+            let newY = rect.top - dashboardRect.top;
+
+            switch (direction) {
+                case 'up':
+                    newY = Math.max(0, newY - moveDistance);
+                    break;
+                case 'down':
+                    newY = Math.min(dashboardRect.height - rect.height, newY + moveDistance);
+                    break;
+                case 'left':
+                    newX = Math.max(0, newX - moveDistance);
+                    break;
+                case 'right':
+                    newX = Math.min(dashboardRect.width - rect.width, newX + moveDistance);
+                    break;
+            }
+
+            gauge.style.left = newX + 'px';
+            gauge.style.top = newY + 'px';
+        });
+    }
+
+    testSelectedGauge() {
+        const selected = document.querySelector('.gauge-cluster.selected');
+        if (selected) {
+            // Implement gauge testing
+            this.showNotification('Testing gauge...', 'info');
+        }
+    }
+
+    runValidation() {
+        document.getElementById('validate-config')?.click();
+    }
+
+    testAllGauges() {
+        this.showNotification('Testing all gauges...', 'info');
+    }
+
+    showHelp() {
+        // Open help documentation
+        window.open('docs/index.html', '_blank');
+    }
+
+    showShortcuts() {
+        this.showShortcutOverlay();
+    }
+
+    cancel() {
+        // Close active modal or cancel current operation
+        const activeModal = document.querySelector('.modal[style*="display: block"]');
+        if (activeModal) {
+            activeModal.style.display = 'none';
+        } else {
+            // Clear selections
+            document.querySelectorAll('.selected').forEach(item => {
+                item.classList.remove('selected');
+            });
+        }
+    }
+
+    // Helper methods
+    copySelectedToClipboard(items) {
+        const data = Array.from(items).map(item => this.serializeItem(item));
+        localStorage.setItem('gaugeforge-clipboard', JSON.stringify(data));
+    }
+
+    pasteFromClipboard() {
+        const clipboardData = localStorage.getItem('gaugeforge-clipboard');
+        if (clipboardData) {
+            const items = JSON.parse(clipboardData);
+            items.forEach(item => this.deserializeItem(item));
+        }
+    }
+
+    hasClipboardData() {
+        return localStorage.getItem('gaugeforge-clipboard') !== null;
+    }
+
+    serializeItem(item) {
+        // Serialize item data for clipboard operations
+        return {
+            type: item.className,
+            data: item.dataset,
+            innerHTML: item.innerHTML
+        };
+    }
+
+    deserializeItem(itemData) {
+        // Deserialize and recreate item from clipboard data
+        // Implementation depends on specific item types
+    }
+
+    duplicateItem(item) {
+        const clone = item.cloneNode(true);
+        clone.classList.remove('selected');
+        
+        if (item.classList.contains('gauge-cluster')) {
+            // Adjust position for duplicate
+            const rect = item.getBoundingClientRect();
+            clone.style.left = (parseInt(item.style.left) + 20) + 'px';
+            clone.style.top = (parseInt(item.style.top) + 20) + 'px';
+            
+            item.parentNode.appendChild(clone);
+        }
+    }
+
+    deleteGauge(gauge) {
+        if (gauge && gauge.parentNode) {
+            gauge.parentNode.removeChild(gauge);
+        }
+    }
+
+    deletePID(pidRow) {
+        if (pidRow && pidRow.parentNode) {
+            pidRow.parentNode.removeChild(pidRow);
+        }
+    }
+
+    // Shortcut overlay system
+    createShortcutOverlay() {
+        const overlay = document.createElement('div');
+        overlay.id = 'shortcut-overlay';
+        overlay.className = 'shortcut-overlay';
+        overlay.style.cssText = `
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: var(--gf-surface);
+            border: 1px solid var(--gf-border);
+            border-radius: 8px;
+            padding: 20px;
+            max-width: 800px;
+            max-height: 80vh;
+            overflow-y: auto;
+            z-index: 10002;
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+            display: none;
+        `;
+        
+        overlay.innerHTML = this.generateShortcutOverlayContent();
+        document.body.appendChild(overlay);
+        
+        this.shortcutOverlay = overlay;
+    }
+
+    generateShortcutOverlayContent() {
+        const categories = this.categorizeShortcuts();
+        let html = '<div class="shortcut-overlay-header"><h3>Keyboard Shortcuts</h3><button class="close-overlay">×</button></div>';
+        
+        Object.entries(categories).forEach(([category, shortcuts]) => {
+            html += `<div class="shortcut-category"><h4>${category}</h4>`;
+            shortcuts.forEach(shortcut => {
+                html += `
+                    <div class="shortcut-item">
+                        <span class="shortcut-keys">${this.formatShortcut(shortcut.shortcut)}</span>
+                        <span class="shortcut-desc">${shortcut.description}</span>
+                    </div>
+                `;
+            });
+            html += '</div>';
+        });
+        
+        return html;
+    }
+
+    categorizeShortcuts() {
+        const categories = {
+            'File Operations': [],
+            'Edit Operations': [],
+            'Navigation': [],
+            'Application': [],
+            'Gauge Operations': [],
+            'Testing': [],
+            'Help': []
+        };
+
+        this.shortcuts.forEach((shortcut, key) => {
+            if (key.includes('ctrl+s') || key.includes('ctrl+o') || key.includes('ctrl+n') || key.includes('export') || key.includes('import')) {
+                categories['File Operations'].push(shortcut);
+            } else if (key.includes('ctrl+z') || key.includes('ctrl+y') || key.includes('ctrl+c') || key.includes('ctrl+v') || key.includes('ctrl+x') || key.includes('delete')) {
+                categories['Edit Operations'].push(shortcut);
+            } else if (key.includes('tab') || key.includes('ctrl+1') || key.includes('arrow') || key.includes('home') || key.includes('end')) {
+                categories['Navigation'].push(shortcut);
+            } else if (key.includes('f5') || key.includes('f11') || key.includes('zoom')) {
+                categories['Application'].push(shortcut);
+            } else if (key.includes('ctrl+g') || key.includes('f2') || key.includes('enter') || key.includes('space')) {
+                categories['Gauge Operations'].push(shortcut);
+            } else if (key.includes('f9') || key.includes('test') || key.includes('ctrl+t')) {
+                categories['Testing'].push(shortcut);
+            } else if (key.includes('f1') || key.includes('help') || key.includes('escape')) {
+                categories['Help'].push(shortcut);
+            }
+        });
+
+        return categories;
+    }
+
+    formatShortcut(shortcut) {
+        return shortcut
+            .replace('ctrl', '⌘')
+            .replace('shift', '⇧')
+            .replace('alt', '⌥')
+            .replace('+', ' + ')
+            .toUpperCase();
+    }
+
+    showShortcutOverlay() {
+        if (this.shortcutOverlay) {
+            this.shortcutOverlay.style.display = 'block';
+            
+            // Bind close button
+            const closeBtn = this.shortcutOverlay.querySelector('.close-overlay');
+            if (closeBtn) {
+                closeBtn.onclick = () => this.hideShortcutOverlay();
+            }
+            
+            // Close on background click
+            this.shortcutOverlay.onclick = (e) => {
+                if (e.target === this.shortcutOverlay) {
+                    this.hideShortcutOverlay();
+                }
+            };
+        }
+    }
+
+    hideShortcutOverlay() {
+        if (this.shortcutOverlay) {
+            this.shortcutOverlay.style.display = 'none';
+        }
+    }
+
+    toggleShortcutsOverlay() {
+        if (this.shortcutOverlay.style.display === 'block') {
+            this.hideShortcutOverlay();
+        } else {
+            this.showShortcutOverlay();
+        }
+    }
+
+    showShortcutFeedback(description) {
+        // Show brief feedback when a shortcut is used
+        const feedback = document.getElementById('shortcut-feedback') || this.createShortcutFeedback();
+        feedback.textContent = description;
+        feedback.style.opacity = '1';
+        
+        setTimeout(() => {
+            feedback.style.opacity = '0';
+        }, 1500);
+    }
+
+    createShortcutFeedback() {
+        const feedback = document.createElement('div');
+        feedback.id = 'shortcut-feedback';
+        feedback.style.cssText = `
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            background: var(--gf-accent);
+            color: white;
+            padding: 8px 12px;
+            border-radius: 4px;
+            font-size: 12px;
+            opacity: 0;
+            transition: opacity 0.3s ease;
+            z-index: 10001;
+            pointer-events: none;
+        `;
+        document.body.appendChild(feedback);
+        return feedback;
+    }
+
+    showNotification(message, type = 'info') {
+        if (window.showNotification) {
+            window.showNotification(message, type);
+        } else {
+            console.log(`${type.toUpperCase()}: ${message}`);
+        }
+    }
+
+    enable() {
+        this.isEnabled = true;
+    }
+
+    disable() {
+        this.isEnabled = false;
+    }
+
+    destroy() {
+        document.removeEventListener('keydown', this.handleKeyDown);
+        document.removeEventListener('keyup', this.handleKeyUp);
+        
+        if (this.shortcutOverlay) {
+            document.body.removeChild(this.shortcutOverlay);
+        }
+        
+        const feedback = document.getElementById('shortcut-feedback');
+        if (feedback) {
+            document.body.removeChild(feedback);
+        }
+    }
+}
+
+// Context Menu System
+class ContextMenuManager {
+    constructor() {
+        this.currentMenu = null;
+        this.currentTarget = null;
+        this.init();
+    }
+
+    init() {
+        // Hide context menu on clicks outside
+        document.addEventListener('click', (e) => {
+            if (!e.target.closest('.context-menu')) {
+                this.hide();
+            }
+        });
+
+        // Handle escape key
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') {
+                this.hide();
+            }
+        });
+
+        // Prevent default context menu
+        document.addEventListener('contextmenu', (e) => {
+            if (e.target.closest('[data-context-menu]')) {
+                e.preventDefault();
+                this.show(e);
+            }
+        });
+
+        // Handle context menu actions
+        document.addEventListener('click', (e) => {
+            const menuItem = e.target.closest('.context-menu li[data-action]');
+            if (menuItem && !menuItem.classList.contains('disabled')) {
+                const action = menuItem.dataset.action;
+                this.handleAction(action, this.currentTarget);
+                this.hide();
+            }
+        });
+    }
+
+    show(event) {
+        const target = event.target.closest('[data-context-menu]');
+        if (!target) return;
+
+        const menuType = target.dataset.contextMenu;
+        const menu = document.getElementById(`${menuType}-context-menu`);
+        
+        if (!menu) {
+            console.warn(`Context menu not found: ${menuType}-context-menu`);
+            return;
+        }
+
+        this.currentTarget = target;
+        this.currentMenu = menu;
+
+        // Position menu
+        const rect = target.getBoundingClientRect();
+        menu.style.left = `${event.clientX}px`;
+        menu.style.top = `${event.clientY}px`;
+
+        // Ensure menu stays within viewport
+        const menuRect = menu.getBoundingClientRect();
+        const viewportWidth = window.innerWidth;
+        const viewportHeight = window.innerHeight;
+
+        if (menuRect.right > viewportWidth) {
+            menu.style.left = `${viewportWidth - menuRect.width - 5}px`;
+        }
+        if (menuRect.bottom > viewportHeight) {
+            menu.style.top = `${viewportHeight - menuRect.height - 5}px`;
+        }
+
+        // Update menu items based on target state
+        this.updateMenuItems(menu, target);
+
+        // Show menu
+        menu.style.display = 'block';
+    }
+
+    hide() {
+        if (this.currentMenu) {
+            this.currentMenu.style.display = 'none';
+            this.currentMenu = null;
+            this.currentTarget = null;
+        }
+    }
+
+    updateMenuItems(menu, target) {
+        const items = menu.querySelectorAll('li[data-action]');
+        items.forEach(item => {
+            const action = item.dataset.action;
+            item.classList.remove('disabled');
+
+            // Add specific logic for different menu types and target states
+            if (target.classList.contains('gauge-element')) {
+                this.updateGaugeMenuItems(item, action, target);
+            } else if (target.classList.contains('pid-row')) {
+                this.updatePIDMenuItems(item, action, target);
+            } else if (target.classList.contains('config-section')) {
+                this.updateSectionMenuItems(item, action, target);
+            }
+        });
+    }
+
+    updateGaugeMenuItems(item, action, target) {
+        switch (action) {
+            case 'test':
+                if (!target.dataset.pid || target.dataset.pid === 'none') {
+                    item.classList.add('disabled');
+                    item.title = 'Assign a PID to test this gauge';
+                } else {
+                    item.title = 'Send test value to gauge';
+                }
+                break;
+            case 'calibrate':
+                item.title = 'Run calibration sequence';
+                break;
+            case 'reset-position':
+                item.title = 'Reset gauge to zero position';
+                break;
+            case 'duplicate':
+                item.title = 'Create copy of this gauge configuration';
+                break;
+        }
+    }
+
+    updatePIDMenuItems(item, action, target) {
+        const isCustomPID = target.dataset.custom === 'true';
+        
+        switch (action) {
+            case 'edit':
+                item.title = isCustomPID ? 'Edit custom PID' : 'View PID details';
+                if (!isCustomPID) {
+                    item.innerHTML = '👁️ View Details';
+                }
+                break;
+            case 'delete':
+                if (!isCustomPID) {
+                    item.classList.add('disabled');
+                    item.title = 'Cannot delete built-in PIDs';
+                } else {
+                    item.title = 'Delete custom PID';
+                }
+                break;
+            case 'test':
+                item.title = 'Query this PID from vehicle';
+                break;
+        }
+    }
+
+    updateSectionMenuItems(item, action, target) {
+        const hasUnsavedChanges = target.classList.contains('modified');
+        
+        switch (action) {
+            case 'reset-section':
+                if (!hasUnsavedChanges) {
+                    item.classList.add('disabled');
+                    item.title = 'No changes to reset';
+                } else {
+                    item.title = 'Reset section to last saved state';
+                }
+                break;
+            case 'paste-settings':
+                if (!this.hasClipboardData()) {
+                    item.classList.add('disabled');
+                    item.title = 'No settings in clipboard';
+                } else {
+                    item.title = 'Paste settings from clipboard';
+                }
+                break;
+        }
+    }
+
+    hasClipboardData() {
+        return localStorage.getItem('gaugeforge-clipboard') !== null;
+    }
+
+    handleAction(action, target) {
+        console.log(`Context menu action: ${action} on`, target);
+
+        // Dispatch custom event for action handling
+        const event = new CustomEvent('contextMenuAction', {
+            detail: { action, target }
+        });
+        document.dispatchEvent(event);
+
+        // Handle built-in actions
+        switch (action) {
+            case 'configure':
+                this.configureGauge(target);
+                break;
+            case 'duplicate':
+                this.duplicateElement(target);
+                break;
+            case 'test':
+                this.testElement(target);
+                break;
+            case 'delete':
+                this.deleteElement(target);
+                break;
+            case 'calibrate':
+                this.calibrateGauge(target);
+                break;
+            case 'reset-position':
+                this.resetGaugePosition(target);
+                break;
+            case 'edit':
+                this.editPID(target);
+                break;
+            case 'view-details':
+                this.viewPIDDetails(target);
+                break;
+            case 'export':
+                this.exportElement(target);
+                break;
+            case 'export-section':
+                this.exportSection(target);
+                break;
+            case 'import-section':
+                this.importSection(target);
+                break;
+            case 'reset-section':
+                this.resetSection(target);
+                break;
+            case 'copy-settings':
+                this.copySettings(target);
+                break;
+            case 'paste-settings':
+                this.pasteSettings(target);
+                break;
+        }
+    }
+
+    configureGauge(target) {
+        const gaugeId = target.dataset.gaugeId || target.id;
+        if (window.openConfigModal) {
+            window.openConfigModal(gaugeId);
+        } else {
+            console.warn('Gauge configuration modal not available');
+        }
+    }
+
+    duplicateElement(target) {
+        if (target.classList.contains('gauge-element')) {
+            this.duplicateGauge(target);
+        } else if (target.classList.contains('pid-row')) {
+            this.duplicatePID(target);
+        }
+    }
+
+    duplicateGauge(target) {
+        // Create a copy of the gauge configuration
+        const gaugeData = this.extractGaugeData(target);
+        gaugeData.name = `${gaugeData.name} (Copy)`;
+        
+        // Find an available position
+        const availablePosition = this.findAvailableGaugePosition();
+        if (availablePosition) {
+            gaugeData.position = availablePosition;
+            this.createGaugeFromData(gaugeData);
+            this.showNotification('Gauge duplicated successfully', 'success');
+        } else {
+            this.showNotification('No available positions for new gauge', 'warning');
+        }
+    }
+
+    duplicatePID(target) {
+        const pidData = this.extractPIDData(target);
+        pidData.id = `${pidData.id}_copy_${Date.now()}`;
+        pidData.name = `${pidData.name} (Copy)`;
+        
+        // Add to custom PIDs
+        if (window.addCustomPID) {
+            window.addCustomPID(pidData);
+            this.showNotification('PID duplicated successfully', 'success');
+        }
+    }
+
+    testElement(target) {
+        if (target.classList.contains('gauge-element')) {
+            this.testGauge(target);
+        } else if (target.classList.contains('pid-row')) {
+            this.testPID(target);
+        }
+    }
+
+    testGauge(target) {
+        const gaugeId = target.dataset.gaugeId;
+        const testValue = Math.random() * 100; // Random test value
+        
+        // Send test value to gauge
+        if (window.sendGaugeTestValue) {
+            window.sendGaugeTestValue(gaugeId, testValue);
+            this.showNotification(`Test value ${testValue.toFixed(1)} sent to gauge`, 'info');
+        }
+    }
+
+    testPID(target) {
+        const pidId = target.dataset.pidId;
+        
+        if (window.testPIDQuery) {
+            window.testPIDQuery(pidId).then(result => {
+                this.showNotification(`PID test result: ${result}`, 'info');
+            }).catch(error => {
+                this.showNotification(`PID test failed: ${error.message}`, 'error');
+            });
+        }
+    }
+
+    deleteElement(target) {
+        if (confirm('Are you sure you want to delete this item?')) {
+            if (target.classList.contains('gauge-element')) {
+                this.deleteGauge(target);
+            } else if (target.classList.contains('pid-row')) {
+                this.deletePID(target);
+            }
+        }
+    }
+
+    deleteGauge(target) {
+        const gaugeId = target.dataset.gaugeId;
+        if (window.removeGauge) {
+            window.removeGauge(gaugeId);
+            this.showNotification('Gauge deleted', 'success');
+        }
+    }
+
+    deletePID(target) {
+        const pidId = target.dataset.pidId;
+        if (window.removeCustomPID) {
+            window.removeCustomPID(pidId);
+            this.showNotification('PID deleted', 'success');
+        }
+    }
+
+    calibrateGauge(target) {
+        const gaugeId = target.dataset.gaugeId;
+        if (window.startGaugeCalibration) {
+            window.startGaugeCalibration(gaugeId);
+            this.showNotification('Starting gauge calibration...', 'info');
+        }
+    }
+
+    resetGaugePosition(target) {
+        const gaugeId = target.dataset.gaugeId;
+        if (window.resetGaugePosition) {
+            window.resetGaugePosition(gaugeId);
+            this.showNotification('Gauge position reset', 'success');
+        }
+    }
+
+    editPID(target) {
+        const pidId = target.dataset.pidId;
+        if (window.openPIDEditor) {
+            window.openPIDEditor(pidId);
+        }
+    }
+
+    viewPIDDetails(target) {
+        const pidId = target.dataset.pidId;
+        if (window.showPIDDetails) {
+            window.showPIDDetails(pidId);
+        }
+    }
+
+    exportElement(target) {
+        const data = target.classList.contains('gauge-element') ? 
+            this.extractGaugeData(target) : this.extractPIDData(target);
+        
+        this.downloadJSON(data, `${data.name || data.id}_export.json`);
+        this.showNotification('Element exported', 'success');
+    }
+
+    exportSection(target) {
+        const sectionId = target.id;
+        const sectionData = this.extractSectionData(sectionId);
+        
+        this.downloadJSON(sectionData, `${sectionId}_export.json`);
+        this.showNotification('Section exported', 'success');
+    }
+
+    importSection(target) {
+        const input = document.createElement('input');
+        input.type = 'file';
+        input.accept = '.json';
+        input.onchange = (e) => {
+            const file = e.target.files[0];
+            if (file) {
+                this.importSectionFromFile(file, target);
+            }
+        };
+        input.click();
+    }
+
+    resetSection(target) {
+        if (confirm('Reset this section to default values? Unsaved changes will be lost.')) {
+            const sectionId = target.id;
+            if (window.resetSectionToDefaults) {
+                window.resetSectionToDefaults(sectionId);
+                this.showNotification('Section reset to defaults', 'success');
+            }
+        }
+    }
+
+    copySettings(target) {
+        const sectionData = this.extractSectionData(target.id);
+        localStorage.setItem('gaugeforge-clipboard', JSON.stringify({
+            type: 'section',
+            data: sectionData,
+            timestamp: Date.now()
+        }));
+        this.showNotification('Settings copied to clipboard', 'success');
+    }
+
+    pasteSettings(target) {
+        try {
+            const clipboardData = JSON.parse(localStorage.getItem('gaugeforge-clipboard'));
+            if (clipboardData && clipboardData.type === 'section') {
+                this.applySectionData(target.id, clipboardData.data);
+                this.showNotification('Settings pasted successfully', 'success');
+            }
+        } catch (error) {
+            this.showNotification('Failed to paste settings', 'error');
+        }
+    }
+
+    // Helper methods
+    extractGaugeData(target) {
+        // Extract gauge configuration data from DOM element
+        return {
+            id: target.dataset.gaugeId,
+            name: target.querySelector('.gauge-name')?.textContent || 'Unknown',
+            type: target.dataset.gaugeType || 'analog',
+            position: target.dataset.position,
+            pid: target.dataset.pid
+        };
+    }
+
+    extractPIDData(target) {
+        // Extract PID data from DOM element
+        return {
+            id: target.dataset.pidId,
+            name: target.querySelector('.pid-name')?.textContent || 'Unknown',
+            command: target.dataset.command,
+            formula: target.dataset.formula,
+            units: target.dataset.units
+        };
+    }
+
+    extractSectionData(sectionId) {
+        // Extract section configuration data
+        const section = document.getElementById(sectionId);
+        const data = {};
+        
+        // Collect form data from section
+        const inputs = section.querySelectorAll('input, select, textarea');
+        inputs.forEach(input => {
+            data[input.id || input.name] = input.value;
+        });
+        
+        return { sectionId, data };
+    }
+
+    findAvailableGaugePosition() {
+        // Find an available position in the dashboard
+        const usedPositions = Array.from(document.querySelectorAll('.gauge-element'))
+            .map(el => parseInt(el.dataset.position))
+            .filter(pos => !isNaN(pos));
+        
+        for (let i = 1; i <= 12; i++) {
+            if (!usedPositions.includes(i)) {
+                return i;
+            }
+        }
+        return null;
+    }
+
+    createGaugeFromData(gaugeData) {
+        // Create new gauge element from data
+        if (window.addGauge) {
+            window.addGauge(gaugeData);
+        }
+    }
+
+    downloadJSON(data, filename) {
+        const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        a.click();
+        URL.revokeObjectURL(url);
+    }
+
+    importSectionFromFile(file, target) {
+        const reader = new FileReader();
+        reader.onload = (e) => {
+            try {
+                const data = JSON.parse(e.target.result);
+                this.applySectionData(target.id, data.data || data);
+                this.showNotification('Section imported successfully', 'success');
+            } catch (error) {
+                this.showNotification('Failed to import section', 'error');
+            }
+        };
+        reader.readAsText(file);
+    }
+
+    applySectionData(sectionId, data) {
+        const section = document.getElementById(sectionId);
+        if (!section) return;
+        
+        // Apply data to form elements
+        Object.keys(data).forEach(key => {
+            const element = section.querySelector(`#${key}, [name="${key}"]`);
+            if (element) {
+                element.value = data[key];
+                // Trigger change event
+                element.dispatchEvent(new Event('change', { bubbles: true }));
+            }
+        });
+    }
+
+    // Alert System Methods
+
+    /**
+     * Show the Create PID Alert modal
+     */
+    showCreatePidAlertModal() {
+        // Populate PID dropdown
+        this.populatePidDropdown();
+        this.showModal('create-pid-alert-modal');
+    }
+
+    /**
+     * Show the Create System Alert modal
+     */
+    showCreateSystemAlertModal() {
+        this.showModal('create-system-alert-modal');
+    }
+
+    /**
+     * Show the Alert Settings modal
+     */
+    showAlertSettingsModal() {
+        // Load current settings
+        this.loadAlertSettings();
+        this.showModal('alert-settings-modal');
+    }
+
+    /**
+     * Show a modal
+     */
+    showModal(modalId) {
+        const modal = document.getElementById(modalId);
+        if (modal) {
+            modal.style.display = 'block';
+            document.body.classList.add('modal-open');
+        }
+    }
+
+    /**
+     * Hide a modal
+     */
+    hideModal(modalId) {
+        const modal = document.getElementById(modalId);
+        if (modal) {
+            modal.style.display = 'none';
+            document.body.classList.remove('modal-open');
+            this.clearModalForm(modalId);
+        }
+    }
+
+    /**
+     * Clear modal form data
+     */
+    clearModalForm(modalId) {
+        const modal = document.getElementById(modalId);
+        if (modal) {
+            const inputs = modal.querySelectorAll('input, select, textarea');
+            inputs.forEach(input => {
+                if (input.type === 'checkbox') {
+                    input.checked = input.dataset.defaultChecked === 'true';
+                } else {
+                    input.value = input.dataset.defaultValue || '';
+                }
+            });
+        }
+    }
+
+    /**
+     * Populate PID dropdown for alert creation
+     */
+    async populatePidDropdown() {
+        const pidSelect = document.getElementById('alert-pid-select');
+        if (!pidSelect) return;
+
+        try {
+            // Get available PIDs from the main process
+            const pids = await window.electronAPI.invoke('get-available-pids') || [];
+            
+            // Clear existing options except the first one
+            pidSelect.innerHTML = '<option value="">Select PID...</option>';
+            
+            // Add PIDs to dropdown
+            pids.forEach(pid => {
+                const option = document.createElement('option');
+                option.value = pid.id || pid.pid;
+                option.textContent = `${pid.name || pid.description} (${pid.id || pid.pid})`;
+                pidSelect.appendChild(option);
+            });
+        } catch (error) {
+            console.error('Failed to populate PID dropdown:', error);
+            // Fallback to common PIDs if API call fails
+            const commonPids = [
+                { id: 'RPM', name: 'Engine RPM' },
+                { id: 'SPEED', name: 'Vehicle Speed' },
+                { id: 'COOLANT_TEMP', name: 'Coolant Temperature' },
+                { id: 'INTAKE_TEMP', name: 'Intake Temperature' },
+                { id: 'MAF', name: 'Mass Air Flow' },
+                { id: 'THROTTLE_POS', name: 'Throttle Position' }
+            ];
+            
+            commonPids.forEach(pid => {
+                const option = document.createElement('option');
+                option.value = pid.id;
+                option.textContent = pid.name + ` (${pid.id})`;
+                pidSelect.appendChild(option);
+            });
+        }
+    }
+
+    /**
+     * Create a PID alert rule
+     */
+    async createPidAlert() {
+        const pidId = document.getElementById('alert-pid-select').value;
+        const description = document.getElementById('alert-description').value.trim();
+        const warningThreshold = parseFloat(document.getElementById('warning-threshold').value);
+        const criticalThreshold = parseFloat(document.getElementById('critical-threshold').value);
+        const condition = document.getElementById('threshold-condition').value;
+        const audioEnabled = document.getElementById('alert-audio-enabled').checked;
+        const visualEnabled = document.getElementById('alert-visual-enabled').checked;
+
+        // Validate inputs
+        if (!pidId || !description || isNaN(warningThreshold) || isNaN(criticalThreshold)) {
+            this.updateStatus('Please fill in all required fields with valid values', 'error');
+            return;
+        }
+
+        try {
+            const alertRule = {
+                pidId,
+                description,
+                warningThreshold,
+                criticalThreshold,
+                condition,
+                audioEnabled,
+                visualEnabled
+            };
+
+            const result = await window.electronAPI.invoke('create-pid-alert', alertRule);
+            
+            if (result.success) {
+                this.updateStatus('PID alert rule created successfully', 'ok');
+                this.hideModal('create-pid-alert-modal');
+                this.refreshAlertSystem();
+            } else {
+                this.updateStatus(`Failed to create PID alert: ${result.error}`, 'error');
+            }
+        } catch (error) {
+            console.error('Error creating PID alert:', error);
+            this.updateStatus('Failed to create PID alert rule', 'error');
+        }
+    }
+
+    /**
+     * Create a system alert rule
+     */
+    async createSystemAlert() {
+        const alertType = document.getElementById('system-alert-type').value;
+        const description = document.getElementById('system-alert-description').value.trim();
+        const threshold = parseFloat(document.getElementById('system-alert-threshold').value);
+        const condition = document.getElementById('system-alert-condition').value;
+
+        // Validate inputs
+        if (!alertType || !description || isNaN(threshold)) {
+            this.updateStatus('Please fill in all required fields with valid values', 'error');
+            return;
+        }
+
+        try {
+            const alertRule = {
+                type: alertType,
+                description,
+                threshold,
+                condition
+            };
+
+            const result = await window.electronAPI.invoke('create-system-alert', alertRule);
+            
+            if (result.success) {
+                this.updateStatus('System alert rule created successfully', 'ok');
+                this.hideModal('create-system-alert-modal');
+                this.refreshAlertSystem();
+            } else {
+                this.updateStatus(`Failed to create system alert: ${result.error}`, 'error');
+            }
+        } catch (error) {
+            console.error('Error creating system alert:', error);
+            this.updateStatus('Failed to create system alert rule', 'error');
+        }
+    }
+
+    /**
+     * Save alert system settings
+     */
+    async saveAlertSettings() {
+        const settings = {
+            audioEnabled: document.getElementById('global-audio-enabled').checked,
+            visualEnabled: document.getElementById('global-visual-enabled').checked,
+            systemAlertsEnabled: document.getElementById('system-alerts-enabled').checked,
+            debugMode: document.getElementById('debug-mode-enabled').checked,
+            notificationTimeout: parseInt(document.getElementById('notification-timeout').value) * 1000, // Convert to ms
+            cooldownPeriod: parseInt(document.getElementById('cooldown-period').value) * 1000 // Convert to ms
+        };
+
+        try {
+            const result = await window.electronAPI.invoke('update-alert-config', settings);
+            
+            if (result.success) {
+                this.updateStatus('Alert settings saved successfully', 'ok');
+                this.hideModal('alert-settings-modal');
+            } else {
+                this.updateStatus(`Failed to save alert settings: ${result.error}`, 'error');
+            }
+        } catch (error) {
+            console.error('Error saving alert settings:', error);
+            this.updateStatus('Failed to save alert settings', 'error');
+        }
+    }
+
+    /**
+     * Load current alert settings into the modal
+     */
+    async loadAlertSettings() {
+        try {
+            const settings = await window.electronAPI.invoke('get-alert-config');
+            
+            if (settings) {
+                document.getElementById('global-audio-enabled').checked = settings.audioEnabled !== false;
+                document.getElementById('global-visual-enabled').checked = settings.visualEnabled !== false;
+                document.getElementById('system-alerts-enabled').checked = settings.systemAlertsEnabled !== false;
+                document.getElementById('debug-mode-enabled').checked = settings.debugMode === true;
+                document.getElementById('notification-timeout').value = Math.floor((settings.notificationTimeout || 5000) / 1000);
+                document.getElementById('cooldown-period').value = Math.floor((settings.cooldownPeriod || 30000) / 1000);
+            }
+        } catch (error) {
+            console.error('Error loading alert settings:', error);
+        }
+    }
+
+    /**
+     * Switch alert tabs
+     */
+    switchAlertTab(tabId) {
+        // Hide all tab contents
+        document.querySelectorAll('.alert-tab-content').forEach(tab => {
+            tab.style.display = 'none';
+        });
+
+        // Remove active class from all tab buttons
+        document.querySelectorAll('.alert-tab-btn').forEach(btn => {
+            btn.classList.remove('active');
+        });
+
+        // Show selected tab content
+        const selectedTab = document.getElementById(tabId);
+        if (selectedTab) {
+            selectedTab.style.display = 'block';
+        }
+
+        // Mark selected tab button as active
+        const selectedBtn = document.querySelector(`[data-tab="${tabId}"]`);
+        if (selectedBtn) {
+            selectedBtn.classList.add('active');
+        }
+
+        // Refresh data for the selected tab
+        this.refreshAlertTabData(tabId);
+    }
+
+    /**
+     * Refresh data for a specific alert tab
+     */
+    async refreshAlertTabData(tabId) {
+        switch (tabId) {
+            case 'active-alerts-tab':
+                await this.refreshActiveAlerts();
+                break;
+            case 'alert-rules-tab':
+                await this.refreshAlertRules();
+                break;
+            case 'alert-history-tab':
+                await this.refreshAlertHistory();
+                break;
+        }
+    }
+
+    /**
+     * Refresh active alerts display
+     */
+    async refreshActiveAlerts() {
+        const container = document.getElementById('active-alerts-list');
+        if (!container) return;
+
+        try {
+            const activeAlerts = await window.electronAPI.invoke('get-active-alerts');
+            
+            if (activeAlerts.length === 0) {
+                container.innerHTML = '<div class="empty-state">No active alerts</div>';
+                return;
+            }
+
+            container.innerHTML = activeAlerts.map(alert => `
+                <div class="alert-card ${alert.level}">
+                    <div class="alert-header">
+                        <span class="alert-title">${alert.description || 'Alert'}</span>
+                        <span class="alert-time">${new Date(alert.timestamp).toLocaleTimeString()}</span>
+                    </div>
+                    <div class="alert-body">
+                        <p>${alert.message || alert.details}</p>
+                        ${alert.pidValue !== undefined ? `<p>Current Value: ${alert.pidValue}</p>` : ''}
+                    </div>
+                    <div class="alert-actions">
+                        <button class="btn btn-sm acknowledge-alert-btn" data-alert-id="${alert.id}">Acknowledge</button>
+                        <button class="btn btn-sm resolve-alert-btn" data-alert-id="${alert.id}">Resolve</button>
+                    </div>
+                </div>
+            `).join('');
+        } catch (error) {
+            console.error('Error refreshing active alerts:', error);
+            container.innerHTML = '<div class="error-state">Failed to load active alerts</div>';
+        }
+    }
+
+    /**
+     * Refresh alert rules display
+     */
+    async refreshAlertRules() {
+        const container = document.getElementById('alert-rules-list');
+        if (!container) return;
+
+        try {
+            const alertRules = await window.electronAPI.invoke('get-alert-rules');
+            
+            if (alertRules.length === 0) {
+                container.innerHTML = '<div class="empty-state">No alert rules configured</div>';
+                return;
+            }
+
+            container.innerHTML = alertRules.map(rule => `
+                <div class="alert-rule-card">
+                    <div class="rule-header">
+                        <span class="rule-title">${rule.description}</span>
+                        <span class="rule-type">${rule.pidId ? 'PID Alert' : 'System Alert'}</span>
+                    </div>
+                    <div class="rule-body">
+                        ${rule.pidId ? `<p>PID: ${rule.pidId}</p>` : `<p>Type: ${rule.type}</p>`}
+                        ${rule.warningThreshold !== undefined ? `<p>Warning: ${rule.condition} ${rule.warningThreshold}</p>` : ''}
+                        ${rule.criticalThreshold !== undefined ? `<p>Critical: ${rule.condition} ${rule.criticalThreshold}</p>` : ''}
+                        ${rule.threshold !== undefined ? `<p>Threshold: ${rule.condition} ${rule.threshold}</p>` : ''}
+                    </div>
+                    <div class="rule-actions">
+                        <button class="btn btn-sm btn-danger delete-alert-rule-btn" data-rule-id="${rule.id}">Delete</button>
+                    </div>
+                </div>
+            `).join('');
+        } catch (error) {
+            console.error('Error refreshing alert rules:', error);
+            container.innerHTML = '<div class="error-state">Failed to load alert rules</div>';
+        }
+    }
+
+    /**
+     * Refresh alert history display
+     */
+    async refreshAlertHistory() {
+        const container = document.getElementById('alert-history-list');
+        if (!container) return;
+
+        try {
+            const alertHistory = await window.electronAPI.invoke('get-alert-history');
+            
+            if (alertHistory.length === 0) {
+                container.innerHTML = '<div class="empty-state">No alert history</div>';
+                return;
+            }
+
+            container.innerHTML = alertHistory.slice(0, 50).map(alert => `
+                <div class="alert-history-item ${alert.level}">
+                    <div class="history-header">
+                        <span class="history-title">${alert.description || 'Alert'}</span>
+                        <span class="history-time">${new Date(alert.timestamp).toLocaleString()}</span>
+                    </div>
+                    <div class="history-body">
+                        <p>${alert.message || alert.details}</p>
+                        ${alert.resolvedAt ? `<p class="resolved">Resolved: ${new Date(alert.resolvedAt).toLocaleString()}</p>` : ''}
+                    </div>
+                </div>
+            `).join('');
+        } catch (error) {
+            console.error('Error refreshing alert history:', error);
+            container.innerHTML = '<div class="error-state">Failed to load alert history</div>';
+        }
+    }
+
+    /**
+     * Acknowledge an alert
+     */
+    async acknowledgeAlert(alertId) {
+        try {
+            const result = await window.electronAPI.invoke('acknowledge-alert', alertId);
+            
+            if (result.success) {
+                this.updateStatus('Alert acknowledged', 'ok');
+                this.refreshAlertSystem();
+            } else {
+                this.updateStatus(`Failed to acknowledge alert: ${result.error}`, 'error');
+            }
+        } catch (error) {
+            console.error('Error acknowledging alert:', error);
+            this.updateStatus('Failed to acknowledge alert', 'error');
+        }
+    }
+
+    /**
+     * Resolve an alert
+     */
+    async resolveAlert(alertId) {
+        try {
+            const result = await window.electronAPI.invoke('resolve-alert', alertId);
+            
+            if (result.success) {
+                this.updateStatus('Alert resolved', 'ok');
+                this.refreshAlertSystem();
+            } else {
+                this.updateStatus(`Failed to resolve alert: ${result.error}`, 'error');
+            }
+        } catch (error) {
+            console.error('Error resolving alert:', error);
+            this.updateStatus('Failed to resolve alert', 'error');
+        }
+    }
+
+    /**
+     * Delete an alert rule
+     */
+    async deleteAlertRule(ruleId) {
+        if (!confirm('Are you sure you want to delete this alert rule?')) {
+            return;
+        }
+
+        try {
+            const result = await window.electronAPI.invoke('delete-alert-rule', ruleId);
+            
+            if (result.success) {
+                this.updateStatus('Alert rule deleted', 'ok');
+                this.refreshAlertSystem();
+            } else {
+                this.updateStatus(`Failed to delete alert rule: ${result.error}`, 'error');
+            }
+        } catch (error) {
+            console.error('Error deleting alert rule:', error);
+            this.updateStatus('Failed to delete alert rule', 'error');
+        }
+    }
+
+    /**
+     * Setup Advanced Alert System
+     */
+    setupAlertSystem() {
+        console.log('Setting up Advanced Alert System...');
+        
+        try {
+            // The alert system integration is loaded automatically via alert-system-integration.js
+            // This setup method can be used for additional configuration if needed
+            
+            console.log('Advanced Alert System setup complete');
+        } catch (error) {
+            console.warn('⚠️  Advanced Alert System not available:', error);
+        }
+    }
+
+    /**
+     * Refresh the entire alert system display
+     */
+    async refreshAlertSystem() {
+        const alertsSection = document.getElementById('alerts');
+        if (!alertsSection || alertsSection.style.display === 'none') {
+            return; // Don't refresh if alerts section is not visible
+        }
+
+        // Get active tab and refresh its data
+        const activeTab = document.querySelector('.alert-tab-btn.active');
+        if (activeTab) {
+            const tabId = activeTab.dataset.tab;
+            await this.refreshAlertTabData(tabId);
+        } else {
+            // Default to active alerts tab
+            this.switchAlertTab('active-alerts-tab');
+        }
+    }
+
+    showNotification(message, type = 'info') {
+        if (window.showNotification) {
+            window.showNotification(message, type);
+        } else {
+            console.log(`${type.toUpperCase()}: ${message}`);
+        }
+    }
+}
+
+// Initialize auto-discovery when DOM is ready
+document.addEventListener('DOMContentLoaded', () => {
+    window.autoDiscovery = new AutoDiscoveryManager();
+    window.i2cInterface = new I2CExpansionInterface();
+    window.platformInterface = new PlatformInterface();
+    window.errorLogsInterface = new ErrorLogsInterface();
+    window.contextMenuManager = new ContextMenuManager();
+    window.tooltipManager = new TooltipManager();
+    window.keyboardShortcuts = new KeyboardShortcutManager();
+});
+
+})(); // End IIFE wrapper to prevent multiple execution
