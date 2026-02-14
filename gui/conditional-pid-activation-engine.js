@@ -99,8 +99,8 @@ class ActivationCondition {
     switch (operator) {
       case 'gt':
         if (previousResult) {
-          // If previously triggered, require dropping below threshold - hysteresis to untrigger
-          triggered = numericValue > (threshold - hysteresis);
+          // If previously triggered, remain triggered until value drops below (threshold - hysteresis)
+          triggered = numericValue >= (threshold - hysteresis);
         } else {
           // If not previously triggered, require exceeding threshold
           triggered = numericValue > threshold;
@@ -108,6 +108,7 @@ class ActivationCondition {
         break;
       case 'gte':
         if (previousResult) {
+          // If previously triggered, remain triggered until value drops below (threshold - hysteresis)
           triggered = numericValue >= (threshold - hysteresis);
         } else {
           triggered = numericValue >= threshold;
@@ -115,13 +116,15 @@ class ActivationCondition {
         break;
       case 'lt':
         if (previousResult) {
-          triggered = numericValue < (threshold + hysteresis);
+          // If previously triggered, remain triggered until value rises above (threshold + hysteresis)
+          triggered = numericValue <= (threshold + hysteresis);
         } else {
           triggered = numericValue < threshold;
         }
         break;
       case 'lte':
         if (previousResult) {
+          // If previously triggered, remain triggered until value rises above (threshold + hysteresis)
           triggered = numericValue <= (threshold + hysteresis);
         } else {
           triggered = numericValue <= threshold;

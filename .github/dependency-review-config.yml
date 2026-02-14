@@ -1,0 +1,42 @@
+# Dependency Review Configuration
+# https://docs.github.com/en/code-security/supply-chain-security/understanding-your-software-supply-chain/configuring-dependency-review
+
+# Fail if any dependencies have vulnerabilities with the specified severity or higher
+fail-on-severity: moderate
+
+# Fail if there are any high-severity vulnerabilities in the Electron runtime
+fail-on-scopes:
+  - runtime
+
+# Allowed licenses
+allow-licenses:
+  - MIT
+  - ISC
+  - BSD-2-Clause
+  - BSD-3-Clause
+  - Apache-2.0
+  - GPL-2.0
+  - GPL-3.0
+  - LGPL-2.1
+  - LGPL-3.0
+
+# Denied licenses (prevent copyleft in production dependencies)
+deny-licenses:
+  - GPL-2.0-only
+  - GPL-3.0-only
+  # Allow GPL in dev dependencies but not production
+
+# Allow dependencies with vulnerabilities if they meet certain criteria
+allow-dependencies-with-issues:
+  # Allow development-only dependencies with low severity issues
+  - dependency-name: "*"
+    scope: development
+    severity: low
+
+# Comment on PRs with dependency review results
+comment-summary-in-pr: always
+
+# Additional settings
+vulnerability-check: true
+license-check: true
+base-ref: main

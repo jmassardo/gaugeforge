@@ -1,0 +1,93 @@
+template:
+  id: "df_goblin_standard"
+  name: "DF Goblin - Standard 3-Gauge Setup"
+  description: "Basic DF Goblin configuration with essential gauges: Speedometer, Tachometer, and Fuel Level. Optimized for daily driving and basic monitoring."
+  version: "1.0"
+  author: "GaugeForge Team"
+  tested: true
+  tags: ["df-goblin", "standard", "beginner", "daily-driving"]
+  vehicle:
+    make: "DF Goblin"
+    model: "Standard"
+    year: "2020-2024"
+    engine: "2.0L Turbo LNF (Cobalt SS)"
+    drivetrain: "RWD"
+    trim: "Standard Kit"
+  configuration:
+    platform: "arduino_mega"
+    gauges:
+      - name: "Speedometer"
+        pidCode: "010D"
+        minValue: 0
+        maxValue: 160
+        unit: "mph"
+        pins:
+          A1: 22
+          A2: 24
+          B1: 26
+          B2: 28
+        position:
+          x: 100
+          y: 100
+        gaugeType: "single"
+        formula: "x * 0.621371"
+        enabled: true
+      - name: "Tachometer"
+        pidCode: "010C"
+        minValue: 0
+        maxValue: 8000
+        unit: "rpm"
+        pins:
+          A1: 30
+          A2: 32
+          B1: 34
+          B2: 36
+        position:
+          x: 300
+          y: 100
+        gaugeType: "single"
+        formula: "((A*256)+B)/4"
+        enabled: true
+      - name: "Fuel Level"
+        pidCode: "012F"
+        minValue: 0
+        maxValue: 100
+        unit: "%"
+        pins:
+          A1: 38
+          A2: 40
+          B1: 42
+          B2: 44
+        position:
+          x: 200
+          y: 200
+        gaugeType: "single"
+        formula: "x * 100 / 255"
+        enabled: true
+    obd:
+      protocol: "auto"
+      baudRate: 38400
+      timeout: 1000
+    alerts:
+      - type: "critical"
+        condition: "coolant_temp > 220"
+        message: "Engine overheating - pull over immediately!"
+      - type: "warning"
+        condition: "fuel_level < 10"
+        message: "Low fuel level"
+  compatibility:
+    arduinoMega: true
+    arduinoNano: true
+    esp32: true
+    notes:
+      - "Arduino Nano limited to 3-4 gauges without I2C expansion"
+      - "ESP32 provides WiFi connectivity for remote monitoring"
+      - "All pins are standard digital pins, no analog required"
+  documentation:
+    setupInstructions: "Connect X27 stepper motors to specified pins. Use ELM327 interface on pins 2&3 for OBD communication."
+    wiringDiagram: "https://github.com/jmassardo/goblin-gauge/blob/main/HARDWARE.md"
+    troubleshooting:
+      - issue: "Gauges not moving smoothly"
+        solution: "Check pin connections and ensure adequate power supply (12V/2A minimum)"
+      - issue: "No OBD data received"
+        solution: "Verify ELM327 connection and baud rate. Try auto-detect protocol."

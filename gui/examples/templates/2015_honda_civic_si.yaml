@@ -1,0 +1,153 @@
+template:
+  id: "2015_honda_civic_si"
+  name: "2015 Honda Civic Si"
+  description: "VTEC engagement monitoring and high-rev setup for K24Z7 naturally aspirated engine. Optimized for track days and spirited driving."
+  version: "1.0"
+  author: "GaugeForge Team"
+  tested: true
+  tags: ["honda", "civic", "si", "vtec", "naturally-aspirated", "high-rev"]
+  vehicle:
+    make: "Honda"
+    model: "Civic Si"
+    year: 2015
+    engine: "2.4L K24Z7 VTEC"
+    drivetrain: "FWD"
+    trim: "Si Coupe/Sedan"
+  configuration:
+    platform: "arduino_mega"
+    gauges:
+      - name: "Speedometer"
+        pidCode: "010D"
+        minValue: 0
+        maxValue: 160
+        unit: "mph"
+        pins:
+          A1: 22
+          A2: 24
+          B1: 26
+          B2: 28
+        position:
+          x: 100
+          y: 50
+        gaugeType: "single"
+        formula: "x * 0.621371"
+        enabled: true
+      - name: "Tachometer"
+        pidCode: "010C"
+        minValue: 0
+        maxValue: 8500
+        unit: "rpm"
+        pins:
+          A1: 30
+          A2: 32
+          B1: 34
+          B2: 36
+        position:
+          x: 300
+          y: 50
+        gaugeType: "single"
+        formula: "((A*256)+B)/4"
+        enabled: true
+      - name: "VTEC Engagement"
+        pidCode: "0151"
+        minValue: 0
+        maxValue: 1
+        unit: "on/off"
+        pins:
+          A1: 38
+          A2: 40
+          B1: 42
+          B2: 44
+        position:
+          x: 500
+          y: 50
+        gaugeType: "single"
+        formula: "x > 0 ? 1 : 0"
+        enabled: true
+      - name: "Oil Temperature"
+        pidCode: "015C"
+        minValue: 160
+        maxValue: 280
+        unit: "°F"
+        pins:
+          A1: 46
+          A2: 48
+          B1: 50
+          B2: 52
+        position:
+          x: 100
+          y: 200
+        gaugeType: "single"
+        formula: "(x - 40) * 9/5 + 32"
+        enabled: true
+      - name: "Throttle Position"
+        pidCode: "0111"
+        minValue: 0
+        maxValue: 100
+        unit: "%"
+        pins:
+          A1: 14
+          A2: 15
+          B1: 16
+          B2: 17
+        position:
+          x: 300
+          y: 200
+        gaugeType: "single"
+        formula: "x * 100 / 255"
+        enabled: true
+      - name: "Air/Fuel Ratio"
+        pidCode: "0134"
+        minValue: 10.0
+        maxValue: 18.0
+        unit: "AFR"
+        pins:
+          A1: 18
+          A2: 19
+          B1: 20
+          B2: 21
+        position:
+          x: 500
+          y: 200
+        gaugeType: "single"
+        formula: "((A*256)+B) * 0.0000305"
+        enabled: true
+    obd:
+      protocol: "ISO14230"
+      baudRate: 10400
+      timeout: 1000
+    alerts:
+      - type: "warning"
+        condition: "oil_temp > 260"
+        message: "High oil temperature - reduce load"
+      - type: "info"
+        condition: "vtec_engagement == 1"
+        message: "VTEC ENGAGED!"
+      - type: "warning"
+        condition: "afr > 16.0 || afr < 12.0"
+        message: "Air/fuel ratio out of normal range"
+      - type: "info"
+        condition: "rpm > 6000"
+        message: "High RPM - VTEC range active"
+      - type: "warning"
+        condition: "rpm > 8200"
+        message: "Approaching redline"
+  compatibility:
+    arduinoMega: true
+    arduinoNano: false
+    esp32: true
+    notes:
+      - "Honda uses K-Line protocol - requires compatible OBD interface"
+      - "VTEC engagement PID may vary by year/ECU"
+      - "Some PIDs require Honda-specific scanning tools"
+      - "Oil temperature may not be available on all trims"
+  documentation:
+    setupInstructions: "Requires Honda-compatible OBD interface supporting ISO14230-4 (KWP2000). Verify VTEC PID availability before installation."
+    wiringDiagram: "https://github.com/jmassardo/goblin-gauge/blob/main/HARDWARE.md#honda-specific"
+    troubleshooting:
+      - issue: "VTEC engagement not detected"
+        solution: "Try alternate Honda PIDs or use ECU-specific codes. May require HonData or similar."
+      - issue: "K-Line communication issues"
+        solution: "Verify 10.4k baud rate and proper initialization sequence for Honda ECUs."
+      - issue: "AFR readings unavailable"
+        solution: "Wideband O2 sensor PID may not be standard - check for Honda-specific codes."

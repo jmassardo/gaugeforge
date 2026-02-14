@@ -17,6 +17,39 @@
  * @version 1.0.0
  */
 
+// Use existing EventEmitter if available, otherwise create browser-compatible version
+const AlertDashboardEventEmitter = window.EventEmitter || class EventEmitter {
+    constructor() {
+        this.events = new Map();
+    }
+    
+    on(event, listener) {
+        if (!this.events.has(event)) {
+            this.events.set(event, []);
+        }
+        this.events.get(event).push(listener);
+        return this;
+    }
+    
+    emit(event, ...args) {
+        if (this.events.has(event)) {
+            this.events.get(event).forEach(listener => listener(...args));
+        }
+        return this;
+    }
+    
+    off(event, listener) {
+        if (this.events.has(event)) {
+            const listeners = this.events.get(event);
+            const index = listeners.indexOf(listener);
+            if (index > -1) {
+                listeners.splice(index, 1);
+            }
+        }
+        return this;
+    }
+};
+
 class AlertDashboard {
     constructor(alertManager, containerId = 'alert-dashboard-container') {
         this.alertManager = alertManager;

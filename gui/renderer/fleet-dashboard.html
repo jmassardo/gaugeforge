@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Fleet Management Dashboard</title>
+    <link rel="stylesheet" href="styles.css">
+    <link rel="stylesheet" href="fleet-dashboard.css">
+</head>
+<body>
+    <div id="fleet-dashboard" class="fleet-container">
+        <!-- Fleet Header -->
+        <header class="fleet-header">
+            <div class="fleet-header-content">
+                <div class="fleet-title">
+                    <h1>Fleet Dashboard</h1>
+                    <div class="fleet-selector">
+                        <select id="fleet-select" class="fleet-select">
+                            <option value="">Select Fleet...</option>
+                        </select>
+                        <button id="refresh-fleet" class="btn-icon" title="Refresh Fleet Data">
+                            🔄
+                        </button>
+                    </div>
+                </div>
+                
+                <div class="fleet-actions">
+                    <button id="fleet-reports-btn" class="btn-secondary">
+                        📊 Reports
+                    </button>
+                    <button id="fleet-config-deploy-btn" class="btn-primary">
+                        ⚙️ Deploy Config
+                    </button>
+                    <button id="add-vehicle-btn" class="btn-success">
+                        ➕ Add Vehicle
+                    </button>
+                </div>
+            </div>
+        </header>
+
+        <!-- Fleet Summary Cards -->
+        <section class="fleet-summary">
+            <div class="summary-card">
+                <div class="card-header">
+                    <h3>Total Vehicles</h3>
+                    <div class="card-icon">🚗</div>
+                </div>
+                <div class="card-metric">
+                    <span id="total-vehicles" class="metric-value">-</span>
+                </div>
+            </div>
+
+            <div class="summary-card">
+                <div class="card-header">
+                    <h3>Active Vehicles</h3>
+                    <div class="card-icon">✅</div>
+                </div>
+                <div class="card-metric">
+                    <span id="active-vehicles" class="metric-value active">-</span>
+                </div>
+            </div>
+
+            <div class="summary-card">
+                <div class="card-header">
+                    <h3>Maintenance</h3>
+                    <div class="card-icon">🔧</div>
+                </div>
+                <div class="card-metric">
+                    <span id="maintenance-vehicles" class="metric-value maintenance">-</span>
+                </div>
+            </div>
+
+            <div class="summary-card alert-card">
+                <div class="card-header">
+                    <h3>Vehicles with Alerts</h3>
+                    <div class="card-icon">⚠️</div>
+                </div>
+                <div class="card-metric">
+                    <span id="vehicles-with-alerts" class="metric-value alert">-</span>
+                </div>
+            </div>
+
+            <div class="summary-card">
+                <div class="card-header">
+                    <h3>Fleet Uptime</h3>
+                    <div class="card-icon">📊</div>
+                </div>
+                <div class="card-metric">
+                    <span id="fleet-uptime" class="metric-value">-</span>
+                    <span class="metric-unit">%</span>
+                </div>
+            </div>
+        </section>
+
+        <!-- Fleet Alerts Panel -->
+        <section class="fleet-alerts-panel" id="fleet-alerts-panel" style="display: none;">
+            <div class="panel-header">
+                <h3>Recent Fleet Alerts</h3>
+                <button id="close-alerts-panel" class="btn-close">×</button>
+            </div>
+            <div class="alerts-list" id="fleet-alerts-list">
+                <!-- Alerts will be populated here -->
+            </div>
+        </section>
+
+        <!-- Vehicle Grid -->
+        <section class="vehicle-grid-section">
+            <div class="grid-header">
+                <h2>Fleet Vehicles</h2>
+                <div class="grid-filters">
+                    <select id="status-filter" class="filter-select">
+                        <option value="">All Status</option>
+                        <option value="active">Active</option>
+                        <option value="maintenance">Maintenance</option>
+                        <option value="retired">Retired</option>
+                    </select>
+                    <select id="alerts-filter" class="filter-select">
+                        <option value="">All Alerts</option>
+                        <option value="with-alerts">With Alerts</option>
+                        <option value="no-alerts">No Alerts</option>
+                    </select>
+                    <input type="text" id="search-vehicles" class="search-input" placeholder="Search vehicles...">
+                </div>
+            </div>
+
+            <div class="vehicle-grid" id="vehicle-grid">
+                <!-- Vehicle cards will be populated here -->
+            </div>
+        </section>
+
+        <!-- Deployment Progress Modal -->
+        <div id="deployment-modal" class="modal" style="display: none;">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h3>Configuration Deployment</h3>
+                    <button class="modal-close" id="close-deployment-modal">×</button>
+                </div>
+                <div class="modal-body">
+                    <div class="deployment-progress">
+                        <div class="progress-bar">
+                            <div class="progress-fill" id="deployment-progress-fill"></div>
+                        </div>
+                        <div class="progress-text" id="deployment-progress-text">
+                            Preparing deployment...
+                        </div>
+                    </div>
+                    <div class="deployment-results" id="deployment-results" style="display: none;">
+                        <h4>Deployment Results</h4>
+                        <div class="results-summary">
+                            <div class="result-item success">
+                                <span class="result-label">Successful:</span>
+                                <span class="result-count" id="successful-deployments">0</span>
+                            </div>
+                            <div class="result-item failed">
+                                <span class="result-label">Failed:</span>
+                                <span class="result-count" id="failed-deployments">0</span>
+                            </div>
+                        </div>
+                        <div class="results-details" id="deployment-details">
+                            <!-- Detailed results will be shown here -->
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Add Vehicle Modal -->
+        <div id="add-vehicle-modal" class="modal" style="display: none;">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h3>Add Vehicle to Fleet</h3>
+                    <button class="modal-close" id="close-add-vehicle-modal">×</button>
+                </div>
+                <div class="modal-body">
+                    <form id="add-vehicle-form" class="vehicle-form">
+                        <div class="form-group">
+                            <label for="vehicle-vin">VIN *</label>
+                            <input type="text" id="vehicle-vin" name="vin" required 
+                                   placeholder="Enter 17-character VIN" maxlength="17">
+                            <div class="field-hint">Vehicle Identification Number (17 characters)</div>
+                        </div>
+
+                        <div class="form-row">
+                            <div class="form-group">
+                                <label for="vehicle-make">Make</label>
+                                <input type="text" id="vehicle-make" name="make" placeholder="e.g. Chevrolet">
+                            </div>
+                            <div class="form-group">
+                                <label for="vehicle-model">Model</label>
+                                <input type="text" id="vehicle-model" name="model" placeholder="e.g. Cobalt">
+                            </div>
+                        </div>
+
+                        <div class="form-row">
+                            <div class="form-group">
+                                <label for="vehicle-year">Year</label>
+                                <input type="number" id="vehicle-year" name="year" min="1900" max="2030" 
+                                       placeholder="e.g. 2008">
+                            </div>
+                            <div class="form-group">
+                                <label for="vehicle-license">License Plate</label>
+                                <input type="text" id="vehicle-license" name="licensePlate" 
+                                       placeholder="Optional">
+                            </div>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="vehicle-name">Custom Name</label>
+                            <input type="text" id="vehicle-name" name="name" 
+                                   placeholder="Optional display name">
+                            <div class="field-hint">Friendly name for this vehicle (optional)</div>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="vehicle-description">Description</label>
+                            <textarea id="vehicle-description" name="description" rows="3" 
+                                      placeholder="Optional description"></textarea>
+                        </div>
+
+                        <div class="form-actions">
+                            <button type="button" id="cancel-add-vehicle" class="btn-secondary">
+                                Cancel
+                            </button>
+                            <button type="submit" class="btn-primary">
+                                Add Vehicle
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+
+        <!-- Vehicle Details Modal -->
+        <div id="vehicle-details-modal" class="modal" style="display: none;">
+            <div class="modal-content wide-modal">
+                <div class="modal-header">
+                    <h3 id="vehicle-details-title">Vehicle Details</h3>
+                    <button class="modal-close" id="close-vehicle-details-modal">×</button>
+                </div>
+                <div class="modal-body">
+                    <div class="vehicle-details-content" id="vehicle-details-content">
+                        <!-- Vehicle details will be loaded here -->
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Scripts -->
+    <script src="fleet-dashboard.js"></script>
+</body>
+</html>

@@ -1,0 +1,156 @@
+template:
+  id: "2015_ford_mustang_gt"
+  name: "2015 Ford Mustang GT V8"
+  description: "V8 Coyote engine performance monitoring with track-focused parameters. Includes oil pressure, transmission temp, and performance metrics."
+  version: "1.0"
+  author: "GaugeForge Team"
+  tested: true
+  tags: ["ford", "mustang", "gt", "coyote", "v8", "performance", "track"]
+  vehicle:
+    make: "Ford"
+    model: "Mustang GT"
+    year: 2015
+    engine: "5.0L Coyote V8"
+    drivetrain: "RWD"
+    trim: "GT Premium"
+  configuration:
+    platform: "arduino_mega"
+    gauges:
+      - name: "Speedometer"
+        pidCode: "010D"
+        minValue: 0
+        maxValue: 180
+        unit: "mph"
+        pins:
+          A1: 22
+          A2: 24
+          B1: 26
+          B2: 28
+        position:
+          x: 100
+          y: 50
+        gaugeType: "single"
+        formula: "x * 0.621371"
+        enabled: true
+      - name: "Tachometer"
+        pidCode: "010C"
+        minValue: 0
+        maxValue: 8000
+        unit: "rpm"
+        pins:
+          A1: 30
+          A2: 32
+          B1: 34
+          B2: 36
+        position:
+          x: 300
+          y: 50
+        gaugeType: "single"
+        formula: "((A*256)+B)/4"
+        enabled: true
+      - name: "Oil Pressure"
+        pidCode: "221B0C"
+        minValue: 0
+        maxValue: 80
+        unit: "psi"
+        pins:
+          A1: 38
+          A2: 40
+          B1: 42
+          B2: 44
+        position:
+          x: 500
+          y: 50
+        gaugeType: "single"
+        formula: "x * 0.58"
+        enabled: true
+      - name: "Coolant Temperature"
+        pidCode: "0105"
+        minValue: 160
+        maxValue: 240
+        unit: "°F"
+        pins:
+          A1: 46
+          A2: 48
+          B1: 50
+          B2: 52
+        position:
+          x: 100
+          y: 200
+        gaugeType: "single"
+        formula: "(x - 40) * 9/5 + 32"
+        enabled: true
+      - name: "Transmission Temp"
+        pidCode: "221405"
+        minValue: 120
+        maxValue: 260
+        unit: "°F"
+        pins:
+          A1: 14
+          A2: 15
+          B1: 16
+          B2: 17
+        position:
+          x: 300
+          y: 200
+        gaugeType: "single"
+        formula: "(x - 40) * 9/5 + 32"
+        enabled: true
+      - name: "Manifold Pressure"
+        pidCode: "010B"
+        minValue: 0
+        maxValue: 30
+        unit: "inHg"
+        pins:
+          A1: 18
+          A2: 19
+          B1: 20
+          B2: 21
+        position:
+          x: 500
+          y: 200
+        gaugeType: "single"
+        formula: "x * 0.2953"
+        enabled: true
+    obd:
+      protocol: "ISO15765"
+      baudRate: 500000
+      timeout: 500
+    alerts:
+      - type: "critical"
+        condition: "oil_pressure < 15 && rpm > 1000"
+        message: "CRITICAL: Low oil pressure!"
+      - type: "critical"
+        condition: "coolant_temp > 235"
+        message: "CRITICAL: Engine overheating!"
+      - type: "warning"
+        condition: "transmission_temp > 240"
+        message: "High transmission temperature"
+      - type: "warning"
+        condition: "oil_pressure < 25 && rpm > 3000"
+        message: "Oil pressure low at high RPM"
+      - type: "info"
+        condition: "rpm > 6500"
+        message: "High performance range - monitor temps"
+      - type: "warning"
+        condition: "rpm > 7500"
+        message: "Approaching redline"
+  compatibility:
+    arduinoMega: true
+    arduinoNano: false
+    esp32: true
+    notes:
+      - "Requires Ford-compatible OBD interface with CAN support"
+      - "Some PIDs are Ford-specific and may not be available on all vehicles"
+      - "Oil pressure PID may vary by model year"
+      - "Transmission temp requires automatic transmission"
+  documentation:
+    setupInstructions: "Designed for 2015+ Coyote V8 engines with automatic transmission. Verify Ford-specific PID availability with FORScan or similar tool."
+    wiringDiagram: "https://github.com/jmassardo/goblin-gauge/blob/main/HARDWARE.md#ford-specific"
+    troubleshooting:
+      - issue: "Oil pressure readings unavailable"
+        solution: "Ford uses manufacturer-specific PIDs. Try alternate codes or use FORScan to identify correct PID."
+      - issue: "Transmission temp not responding"
+        solution: "Manual transmission vehicles won't have this PID. Replace with intake air temp (010F)."
+      - issue: "CAN bus errors with Ford modules"
+        solution: "Ford uses multiple CAN networks. Ensure connection to high-speed CAN (MS/HS)."

@@ -1,10 +1,10 @@
 /**
  * GaugeForge Live Data Monitor JavaScript
  * Real-time display of OBD and calculated PID data
+ * Uses secure IPC communication through preload bridge
  */
 
-const { ipcRenderer } = require('electron');
-
+// Use secure IPC bridge - no direct electron imports in renderer process
 class LiveDataMonitor {
   constructor() {
     this.isMonitoring = false;
@@ -31,30 +31,49 @@ class LiveDataMonitor {
   }
 
   setupIpcListeners() {
-    // Listen for live data updates from main process
-    ipcRenderer.on('live-data-update', (event, data) => {
-      this.handleLiveDataUpdate(data);
-    });
+    // Use secure IPC communication through preload bridge
+    if (window.gaugeForgeAPI?.liveData) {
+      try {
+        // Listen for live data updates from main process
+        if (window.gaugeForgeAPI.liveData.onUpdate) {
+          window.gaugeForgeAPI.liveData.onUpdate((data) => {
+            this.handleLiveDataUpdate(data);
+          });
+        }
 
-    // Listen for live data errors
-    ipcRenderer.on('live-data-error', (event, error) => {
-      this.logMessage('error', `Live data error: ${error.error}`);
-      this.errorCount++;
-      this.updateStats();
-    });
+        // Listen for live data errors
+        if (window.gaugeForgeAPI.liveData.onError) {
+          window.gaugeForgeAPI.liveData.onError((error) => {
+            this.logMessage('error', `Live data error: ${error.error}`);
+            this.errorCount++;
+            this.updateStats();
+          });
+        }
 
-    // Listen for calculated PID events
-    ipcRenderer.on('calculated-pid-results', (event, results) => {
-      this.logMessage('info', `Calculated ${Object.keys(results.results).length} PIDs, ${Object.keys(results.errors).length} errors`);
-    });
+        // Listen for calculated PID events
+        if (window.gaugeForgeAPI.liveData.onCalculatedResults) {
+          window.gaugeForgeAPI.liveData.onCalculatedResults((results) => {
+            this.logMessage('info', `Calculated ${Object.keys(results.results).length} PIDs, ${Object.keys(results.errors).length} errors`);
+          });
+        }
 
-    ipcRenderer.on('calculated-pid-added', (event, details) => {
-      this.logMessage('info', `Calculated PID added: ${details.name}`);
-    });
+        if (window.gaugeForgeAPI.liveData.onCalculatedPidAdded) {
+          window.gaugeForgeAPI.liveData.onCalculatedPidAdded((details) => {
+            this.logMessage('info', `Calculated PID added: ${details.name}`);
+          });
+        }
 
-    ipcRenderer.on('calculated-pid-removed', (event, details) => {
-      this.logMessage('info', `Calculated PID removed: ${details.id}`);
-    });
+        if (window.gaugeForgeAPI.liveData.onCalculatedPidRemoved) {
+          window.gaugeForgeAPI.liveData.onCalculatedPidRemoved((details) => {
+            this.logMessage('info', `Calculated PID removed: ${details.id}`);
+          });
+        }
+      } catch (error) {
+        console.error('Failed to setup live data IPC listeners:', error);
+      }
+    } else {
+      console.warn('Live data IPC API not available through secure bridge');
+    }
   }
 
   async startMonitoring() {
@@ -68,7 +87,8 @@ class LiveDataMonitor {
         pids: ['05', '0C', '0D', '0F', '10', '11', '0B', '2F'] // Common PIDs
       };
 
-      const result = await ipcRenderer.invoke('start-live-monitoring', config);
+      const result = await window.gaugeForgeAPI?.liveData?.startMonitoring(config) 
+        || { success: false, error: 'Live data monitoring API not available' };
       
       if (result.success) {
         this.isMonitoring = true;
@@ -87,7 +107,8 @@ class LiveDataMonitor {
     try {
       this.logMessage('info', 'Stopping monitoring...');
       
-      const result = await ipcRenderer.invoke('stop-live-monitoring');
+      const result = await window.gaugeForgeAPI?.liveData?.stopMonitoring()
+        || { success: false, error: 'Live data monitoring API not available' };
       
       if (result.success) {
         this.isMonitoring = false;
@@ -284,6 +305,13 @@ document.addEventListener('DOMContentLoaded', () => {
 // Cleanup when window closes
 window.addEventListener('beforeunload', async () => {
   if (window.liveDataMonitor && window.liveDataMonitor.isMonitoring) {
-    await ipcRenderer.invoke('stop-live-monitoring');
+    // Use secure IPC bridge for cleanup
+    if (window.gaugeForgeAPI?.liveData?.stopMonitoring) {
+      try {
+        await window.gaugeForgeAPI.liveData.stopMonitoring();
+      } catch (error) {
+        console.error('Error stopping live monitoring on window close:', error);
+      }
+    }
   }
 });
