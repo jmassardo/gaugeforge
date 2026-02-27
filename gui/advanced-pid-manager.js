@@ -152,7 +152,8 @@ class AdvancedPIDManager extends EventEmitter {
     this.isPolling = false;
     this.pollingInterval = null;
     this.currentPollCycle = 0;
-    
+    this.initialized = false;
+
     this.initialize();
   }
 
@@ -165,7 +166,9 @@ class AdvancedPIDManager extends EventEmitter {
       await this.loadManufacturerLibraries();
       this.initializePidCategories();
       this.setupPollingOptimization();
-      
+
+      this.initialized = true;
+
       this.emit('initialized', {
         totalPids: this.pidDatabase.size,
         customPids: this.customPids.size,
@@ -714,6 +717,16 @@ class AdvancedPIDManager extends EventEmitter {
   }
 
   /**
+   * Get registered PID by code
+   * @param {string} pidCode - 4-character hex PID code
+   * @returns {Object|undefined} PID definition or undefined if not found
+   */
+  getRegisteredPID(pidCode) {
+    const code = pidCode?.toUpperCase?.() || pidCode;
+    return this.pidDatabase.get(code);
+  }
+
+  /**
    * Get PIDs for specific manufacturer
    */
   getManufacturerPIDs(manufacturer) {
@@ -914,33 +927,42 @@ class AdvancedPIDManager extends EventEmitter {
 
   /**
    * Reset the PID manager to initial state
+   * Clears custom PIDs, active PIDs, stats, and all internal state
    */
   reset() {
     // Stop any active polling
     if (this.isPolling) {
       this.stopPolling();
     }
-    
+
+    // Remove custom PIDs from database (preserve manufacturer PIDs)
+    for (const code of this.customPids.keys()) {
+      this.pidDatabase.delete(code);
+      this.pidPriorities.delete(code);
+    }
+    this.customPids.clear();
+
     // Clear all runtime data structures
     this.activePids.clear();
     this.pollingSchedule.clear();
     this.responseTimeStats.clear();
     this.validationHistory.clear();
     this.suspiciousPatterns.clear();
-    
+    this.pidPriorities.clear();
+
     // Reset state
     this.isPolling = false;
     this.currentPollCycle = 0;
     this.pollingInterval = null;
-    
-    // Reinitialize categories
+    this.initialized = false;
+
+    // Reinitialize categories and polling schedule structure
     this.initializePidCategories();
-    
+    this.setupPollingOptimization();
+
     this.emit('reset');
     console.log('Advanced PID Manager reset to initial state');
   }
-
-
 
   /**
    * Initialize PID categories
