@@ -30,11 +30,11 @@ class VINDecoder {
       '3FA': 'Ford Mexico', '3FB': 'Ford Mexico',
       
       // General Motors
-      '1G1': 'Chevrolet', '1G2': 'Pontiac', '1G3': 'Oldsmobile', '1G4': 'Buick', '1G6': 'Cadillac',
-      '1GC': 'Chevrolet Truck', '1GD': 'GMC', '1GE': 'GMC', '1GK': 'GMC', '1GT': 'GMC',
-      '1GY': 'Cadillac', '1GZ': 'Cadillac',
-      '2G1': 'Chevrolet Canada', '2G2': 'Pontiac Canada', '2G3': 'Oldsmobile Canada', '2G4': 'Buick Canada',
-      '3G1': 'Chevrolet Mexico', '3G2': 'Pontiac Mexico', '3G4': 'Buick Mexico',
+      '1G1': 'General Motors (Chevrolet)', '1G2': 'General Motors (Pontiac)', '1G3': 'General Motors (Oldsmobile)', '1G4': 'General Motors (Buick)', '1G6': 'General Motors (Cadillac)',
+      '1GC': 'General Motors (Chevrolet Truck)', '1GD': 'General Motors (GMC)', '1GE': 'General Motors (GMC)', '1GK': 'General Motors (GMC)', '1GT': 'General Motors (GMC)',
+      '1GY': 'General Motors (Cadillac)', '1GZ': 'General Motors (Cadillac)',
+      '2G1': 'General Motors (Chevrolet Canada)', '2G2': 'General Motors (Pontiac Canada)', '2G3': 'General Motors (Oldsmobile Canada)', '2G4': 'General Motors (Buick Canada)',
+      '3G1': 'General Motors (Chevrolet Mexico)', '3G2': 'General Motors (Pontiac Mexico)', '3G4': 'General Motors (Buick Mexico)',
       
       // Honda/Acura
       '1HG': 'Honda', '1HH': 'Acura', '1HF': 'Honda', '1HL': 'Honda',
@@ -142,7 +142,7 @@ class VINDecoder {
         .map(code => this.manufacturerCodes[code]);
       
       if (singleCharMatches.length > 0) {
-        result.manufacturer = singleCharMatches[0].split(' ')[0]; // Take base manufacturer name
+        result.manufacturer = singleCharMatches[0]; // Take full manufacturer name from first match
       } else {
         result.manufacturer = 'Unknown';
       }
@@ -176,19 +176,20 @@ class VINDecoder {
     const yearCode = vinUpper.charAt(9);
     result.modelYear = this.modelYearCodes[yearCode] || null;
 
-    // Additional parsing for specific manufacturers
-    const manufacturerBase = result.manufacturer.split(' ')[0]; // Get base name (e.g., 'Ford' from 'Ford Canada')
+    // Additional parsing for specific manufacturers (use includes() for flexible matching)
+    const manufacturer = result.manufacturer;
     
-    if (manufacturerBase === 'Ford') {
+    if (manufacturer.includes('Ford')) {
       result.fordSpecific = this.decodeFordVIN(vinUpper);
-    } else if (manufacturerBase === 'Chevrolet' || manufacturerBase === 'GMC' || manufacturerBase === 'Buick' || 
-               manufacturerBase === 'Cadillac' || manufacturerBase === 'Pontiac' || manufacturerBase === 'Oldsmobile') {
+    } else if (['General Motors', 'Chevrolet', 'GMC', 'Buick', 'Cadillac', 'Pontiac', 'Oldsmobile'].some(m => manufacturer.includes(m))) {
       result.gmSpecific = this.decodeGMVIN(vinUpper);
-    } else if (manufacturerBase === 'Toyota' || manufacturerBase === 'Lexus') {
+    } else if (manufacturer.includes('Toyota') || manufacturer.includes('Lexus')) {
       result.toyotaSpecific = this.decodeToyotaVIN(vinUpper);
-    } else if (manufacturerBase === 'Honda' || manufacturerBase === 'Acura') {
+    } else if (manufacturer.includes('Honda') || manufacturer.includes('Acura')) {
       result.hondaSpecific = this.decodeHondaVIN(vinUpper);
     }
+
+    result.isValid = true;
 
     return result;
   }
@@ -452,6 +453,11 @@ class SmartPIDAutoDiscovery extends EventEmitter {
       const identifiedVehicle = await this.identifyVehicle(vehicleInfo);
       this.discoveryState.vehicleInfo = identifiedVehicle;
       this.emit('vehicleIdentified', identifiedVehicle);
+
+      // Validate that vehicle identification produced useful results
+      if (!identifiedVehicle.vin && (!identifiedVehicle.manufacturer || identifiedVehicle.manufacturer === 'Unknown')) {
+        throw new Error('Vehicle identification failed: unable to determine VIN or manufacturer. Check OBD adapter connection.');
+      }
 
       // Phase 2: Standard OBD-II PID Discovery
       this.discoveryState.currentPhase = 'standard_pids';
@@ -1117,7 +1123,7 @@ class SmartPIDAutoDiscovery extends EventEmitter {
   parsePIDSupportResponse(response) {
     // Parse 4-byte response indicating supported PIDs
     const cleanResponse = response.replace(/\s/g, '').toUpperCase();
-    const dataBytes = cleanResponse.substring(6); // Skip mode and PID
+    const dataBytes = cleanResponse.substring(4); // Skip mode and PID (2 bytes = 4 hex chars)
     
     let supportMap = 0;
     for (let i = 0; i < 8; i += 2) {
