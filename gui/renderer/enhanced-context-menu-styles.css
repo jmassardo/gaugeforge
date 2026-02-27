@@ -1,0 +1,397 @@
+/* Enhanced Context Menu System Styles */
+
+.context-menu.enhanced {
+    position: fixed;
+    background: var(--gf-surface);
+    border: 1px solid var(--gf-border);
+    border-radius: 8px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
+    z-index: 10000;
+    min-width: 200px;
+    overflow: hidden;
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif;
+    animation: contextMenuFadeIn 0.15s ease-out;
+}
+
+@keyframes contextMenuFadeIn {
+    from {
+        opacity: 0;
+        transform: scale(0.95) translateY(-5px);
+    }
+    to {
+        opacity: 1;
+        transform: scale(1) translateY(0);
+    }
+}
+
+.context-menu-item {
+    display: flex;
+    align-items: center;
+    padding: 10px 16px;
+    cursor: pointer;
+    font-size: 14px;
+    color: var(--gf-text);
+    transition: all 0.2s ease;
+    outline: none;
+    position: relative;
+}
+
+.context-menu-item:hover,
+.context-menu-item:focus {
+    background: var(--gf-highlight);
+    outline: none;
+}
+
+.context-menu-item.disabled {
+    color: var(--gf-muted);
+    cursor: not-allowed;
+    opacity: 0.6;
+}
+
+.context-menu-item.disabled:hover,
+.context-menu-item.disabled:focus {
+    background: transparent;
+}
+
+.context-menu-item.danger {
+    color: #ff6b6b;
+}
+
+.context-menu-item.danger:hover,
+.context-menu-item.danger:focus {
+    background: rgba(255, 107, 107, 0.1);
+    color: #ff5252;
+}
+
+.menu-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 20px;
+    margin-right: 10px;
+    font-size: 14px;
+    flex-shrink: 0;
+}
+
+.menu-label {
+    flex: 1;
+    white-space: nowrap;
+}
+
+.menu-shortcut {
+    margin-left: auto;
+    padding-left: 16px;
+    font-size: 12px;
+    color: var(--gf-muted);
+    font-family: 'SF Mono', 'Monaco', 'Inconsolata', 'Roboto Mono', monospace;
+}
+
+.context-menu-separator {
+    height: 1px;
+    background: var(--gf-border);
+    margin: 4px 0;
+    opacity: 0.5;
+}
+
+/* Selection UI */
+.selection-info {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    background: var(--gf-surface);
+    border: 1px solid var(--gf-border);
+    border-radius: 6px;
+    padding: 8px 12px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 12px;
+    color: var(--gf-text);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+    z-index: 1000;
+}
+
+.selection-count {
+    font-weight: 600;
+    color: var(--gf-primary);
+}
+
+/* Multi-selection visual feedback */
+[data-selectable="gauge"].selected {
+    outline: 2px solid var(--gf-primary);
+    outline-offset: 2px;
+    box-shadow: 0 0 0 4px rgba(var(--gf-primary-rgb), 0.2);
+}
+
+[data-selectable="gauge"] {
+    transition: outline 0.2s ease, box-shadow 0.2s ease;
+}
+
+/* Enhanced hover states */
+[data-selectable="gauge"]:hover {
+    outline: 1px solid var(--gf-primary);
+    outline-offset: 1px;
+}
+
+/* Context menu positioning indicators */
+.context-menu.enhanced::before {
+    content: '';
+    position: absolute;
+    top: -6px;
+    left: 20px;
+    width: 12px;
+    height: 12px;
+    background: var(--gf-surface);
+    border: 1px solid var(--gf-border);
+    border-bottom: none;
+    border-right: none;
+    transform: rotate(45deg);
+    display: none; /* Hidden by default, can be enabled for specific menus */
+}
+
+/* Accessibility improvements */
+.context-menu-item:focus-visible {
+    outline: 2px solid var(--gf-primary);
+    outline-offset: -2px;
+}
+
+/* Dark theme support */
+@media (prefers-color-scheme: dark) {
+    .context-menu.enhanced {
+        background: #2a2a2a;
+        border-color: #404040;
+        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6);
+    }
+    
+    .context-menu-item {
+        color: #e0e0e0;
+    }
+    
+    .context-menu-item:hover,
+    .context-menu-item:focus {
+        background: #3a3a3a;
+    }
+    
+    .context-menu-separator {
+        background: #404040;
+    }
+    
+    .menu-shortcut {
+        color: #999;
+    }
+}
+
+/* Responsive design */
+@media (max-width: 768px) {
+    .context-menu.enhanced {
+        min-width: 180px;
+        font-size: 16px; /* Larger touch targets */
+    }
+    
+    .context-menu-item {
+        padding: 14px 16px;
+    }
+    
+    .menu-icon {
+        width: 24px;
+        height: 24px;
+        font-size: 16px;
+    }
+    
+    .menu-shortcut {
+        display: none; /* Hide shortcuts on mobile */
+    }
+}
+
+/* Animation for menu items */
+.context-menu-item {
+    transform: translateX(0);
+    opacity: 1;
+}
+
+.context-menu.enhanced .context-menu-item {
+    animation: menuItemSlideIn 0.2s ease-out forwards;
+}
+
+@keyframes menuItemSlideIn {
+    from {
+        transform: translateX(-10px);
+        opacity: 0;
+    }
+    to {
+        transform: translateX(0);
+        opacity: 1;
+    }
+}
+
+/* Stagger animation for menu items */
+.context-menu-item:nth-child(1) { animation-delay: 0ms; }
+.context-menu-item:nth-child(2) { animation-delay: 20ms; }
+.context-menu-item:nth-child(3) { animation-delay: 40ms; }
+.context-menu-item:nth-child(4) { animation-delay: 60ms; }
+.context-menu-item:nth-child(5) { animation-delay: 80ms; }
+.context-menu-item:nth-child(6) { animation-delay: 100ms; }
+.context-menu-item:nth-child(7) { animation-delay: 120ms; }
+.context-menu-item:nth-child(8) { animation-delay: 140ms; }
+
+/* High contrast mode support */
+@media (prefers-contrast: high) {
+    .context-menu.enhanced {
+        border-width: 2px;
+    }
+    
+    .context-menu-item:focus-visible {
+        outline-width: 3px;
+    }
+    
+    .context-menu-separator {
+        opacity: 1;
+        background: var(--gf-text);
+    }
+}
+
+/* Reduced motion support */
+@media (prefers-reduced-motion: reduce) {
+    .context-menu.enhanced {
+        animation: none;
+    }
+    
+    .context-menu-item {
+        animation: none;
+        transition: none;
+    }
+    
+    [data-selectable="gauge"] {
+        transition: none;
+    }
+}
+
+/* Print styles */
+@media print {
+    .context-menu.enhanced,
+    .selection-info {
+        display: none !important;
+    }
+}
+
+/* Submenu support (for future expansion) */
+.context-menu-item.has-submenu::after {
+    content: '▶';
+    margin-left: auto;
+    font-size: 10px;
+    color: var(--gf-muted);
+}
+
+.context-menu-submenu {
+    position: absolute;
+    left: 100%;
+    top: 0;
+    margin-left: 5px;
+    display: none;
+}
+
+.context-menu-item:hover .context-menu-submenu {
+    display: block;
+}
+
+/* Keyboard navigation indicators */
+.context-menu.enhanced.keyboard-navigation .context-menu-item:focus {
+    background: var(--gf-primary);
+    color: white;
+}
+
+.context-menu.enhanced.keyboard-navigation .context-menu-item:focus .menu-shortcut {
+    color: rgba(255, 255, 255, 0.8);
+}
+
+/* Batch operation visual feedback */
+.batch-operation-highlight {
+    animation: batchHighlight 1s ease-in-out;
+}
+
+@keyframes batchHighlight {
+    0%, 100% { 
+        background: transparent; 
+    }
+    50% { 
+        background: rgba(var(--gf-primary-rgb), 0.2); 
+    }
+}
+
+/* Enhanced tooltip support for menu items */
+.context-menu-item[data-tooltip] {
+    position: relative;
+}
+
+.context-menu-item[data-tooltip]::after {
+    content: attr(data-tooltip);
+    position: absolute;
+    left: calc(100% + 10px);
+    top: 50%;
+    transform: translateY(-50%);
+    background: var(--gf-bg);
+    color: var(--gf-text);
+    padding: 6px 8px;
+    border-radius: 4px;
+    font-size: 12px;
+    white-space: nowrap;
+    z-index: 10001;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.3s ease;
+    border: 1px solid var(--gf-border);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+}
+
+.context-menu-item[data-tooltip]:hover::after {
+    opacity: 1;
+}
+
+/* Custom scrollbar for long menus */
+.context-menu.enhanced {
+    max-height: 400px;
+    overflow-y: auto;
+}
+
+.context-menu.enhanced::-webkit-scrollbar {
+    width: 8px;
+}
+
+.context-menu.enhanced::-webkit-scrollbar-track {
+    background: var(--gf-surface);
+}
+
+.context-menu.enhanced::-webkit-scrollbar-thumb {
+    background: var(--gf-border);
+    border-radius: 4px;
+}
+
+.context-menu.enhanced::-webkit-scrollbar-thumb:hover {
+    background: var(--gf-muted);
+}
+
+/* Status indicators for menu items */
+.menu-status-indicator {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    margin-right: 8px;
+    flex-shrink: 0;
+}
+
+.menu-status-indicator.active {
+    background: #4caf50;
+}
+
+.menu-status-indicator.inactive {
+    background: #757575;
+}
+
+.menu-status-indicator.error {
+    background: #f44336;
+}
+
+.menu-status-indicator.warning {
+    background: #ff9800;
+}

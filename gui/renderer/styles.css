@@ -7803,4 +7803,603 @@ a { color: var(--gf-highlight); }
 
 /* ====================================
    Alert Dashboard Styles END
+   ==================================== */
+
+/* ========================================
+   PWA & MOBILE RESPONSIVE STYLES
+   ======================================== */
+
+/* PWA Install Banner */
+.pwa-install-banner {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    background: var(--gf-surface);
+    border-top: 2px solid var(--gf-accent);
+    color: var(--gf-text);
+    padding: 1rem 2rem;
+    box-shadow: 0 -4px 12px rgba(0,0,0,0.3);
+    z-index: 1500;
+    animation: slideInUp 0.3s ease-out;
+}
+
+@keyframes slideInUp {
+    from {
+        transform: translateY(100%);
+        opacity: 0;
+    }
+    to {
+        transform: translateY(0);
+        opacity: 1;
+    }
+}
+
+.install-banner-content {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    max-width: 1200px;
+    margin: 0 auto;
+}
+
+.install-info {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+}
+
+.install-icon {
+    width: 48px;
+    height: 48px;
+    border-radius: 8px;
+}
+
+.install-text h4 {
+    margin: 0 0 0.25rem 0;
+    color: var(--gf-text);
+    font-size: 1.1rem;
+}
+
+.install-text p {
+    margin: 0;
+    color: var(--gf-muted);
+    font-size: 0.9rem;
+}
+
+.install-actions {
+    display: flex;
+    gap: 0.75rem;
+}
+
+/* PWA Notifications */
+.pwa-notification {
+    position: fixed;
+    top: 20px;
+    right: 20px;
+    background: var(--gf-surface);
+    border: 1px solid var(--gf-border);
+    border-radius: 8px;
+    padding: 1rem;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+    z-index: 2000;
+    max-width: 400px;
+    animation: slideInRight 0.3s ease-out;
+}
+
+@keyframes slideInRight {
+    from {
+        transform: translateX(100%);
+        opacity: 0;
+    }
+    to {
+        transform: translateX(0);
+        opacity: 1;
+    }
+}
+
+.pwa-notification.success {
+    border-left: 4px solid var(--gf-success);
+}
+
+.pwa-notification.update {
+    border-left: 4px solid #2563eb;
+}
+
+.pwa-notification.offline {
+    border-left: 4px solid var(--gf-accent);
+}
+
+.notification-content {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 1rem;
+}
+
+.notification-icon {
+    font-size: 1.5rem;
+}
+
+.notification-text {
+    flex: 1;
+    color: var(--gf-text);
+    font-size: 0.9rem;
+}
+
+.notification-close {
+    background: none;
+    border: none;
+    color: var(--gf-muted);
+    cursor: pointer;
+    font-size: 1.5rem;
+    padding: 0;
+    margin-left: 0.5rem;
+}
+
+.notification-close:hover {
+    color: var(--gf-text);
+}
+
+/* Network Status Indicators */
+.network-status {
+    display: inline-block;
+    padding: 0.25rem 0.5rem;
+    border-radius: 12px;
+    font-size: 0.8rem;
+    font-weight: 500;
+}
+
+.network-status.online {
+    background: rgba(57, 217, 138, 0.1);
+    color: var(--gf-success);
+}
+
+.network-status.offline {
+    background: rgba(255, 77, 35, 0.1);
+    color: var(--gf-accent);
+}
+
+.offline-indicator {
+    display: none;
+    background: var(--gf-accent);
+    color: white;
+    padding: 0.5rem 1rem;
+    text-align: center;
+    font-size: 0.9rem;
+}
+
+/* Offline App State */
+.app-offline .toolbar-btn,
+.app-offline .btn:not(.btn-secondary) {
+    opacity: 0.6;
+    pointer-events: none;
+}
+
+.app-offline .offline-indicator {
+    display: block;
+}
+
+/* Standalone PWA Mode */
+.pwa-standalone header {
+    padding-top: calc(1rem + env(safe-area-inset-top));
+}
+
+.pwa-standalone .status-footer {
+    padding-bottom: calc(0.5rem + env(safe-area-inset-bottom));
+}
+
+/* Mobile-First Responsive Design */
+@media (max-width: 768px) {
+    /* Header Mobile Optimizations */
+    header {
+        padding: 1rem;
+    }
+    
+    .header-content {
+        flex-direction: column;
+        gap: 1rem;
+        align-items: stretch;
+    }
+    
+    .header-text {
+        text-align: center;
+    }
+    
+    header h1 {
+        font-size: 1.5rem;
+    }
+    
+    /* Mobile Toolbar */
+    .toolbar {
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 0.5rem;
+    }
+    
+    .toolbar-btn {
+        min-width: auto;
+        padding: 0.5rem 0.75rem;
+        font-size: 0.8rem;
+    }
+    
+    /* Mobile Navigation */
+    .sidebar {
+        width: 100%;
+        padding: 0;
+        border-right: none;
+        border-bottom: 1px solid var(--gf-border);
+    }
+    
+    .nav-section ul {
+        display: flex;
+        overflow-x: auto;
+        padding: 0 1rem;
+        gap: 0.5rem;
+        scrollbar-width: none;
+        -ms-overflow-style: none;
+    }
+    
+    .nav-section ul::-webkit-scrollbar {
+        display: none;
+    }
+    
+    .nav-section li {
+        flex-shrink: 0;
+    }
+    
+    .nav-link {
+        white-space: nowrap;
+        padding: 0.75rem 1rem;
+        border-radius: 6px;
+        border-left: none;
+        border-bottom: 3px solid transparent;
+    }
+    
+    .nav-link.active {
+        background: var(--gf-accent);
+        color: white;
+        border-bottom-color: var(--gf-accent);
+    }
+    
+    /* Mobile Content */
+    .content {
+        padding: 1rem;
+        padding-bottom: 5rem;
+    }
+    
+    /* Mobile Forms */
+    .form-group {
+        margin-bottom: 1rem;
+    }
+    
+    .form-group label {
+        font-size: 1rem;
+        margin-bottom: 0.5rem;
+    }
+    
+    .form-group input,
+    .form-group select,
+    .form-group textarea {
+        padding: 0.75rem;
+        font-size: 1rem;
+        border-radius: 8px;
+    }
+    
+    /* Touch-Friendly Buttons */
+    .btn {
+        padding: 0.75rem 1.5rem;
+        font-size: 1rem;
+        min-height: 44px;
+        margin-bottom: 0.75rem;
+    }
+    
+    .btn-small {
+        padding: 0.5rem 1rem;
+        font-size: 0.9rem;
+        min-height: 36px;
+    }
+    
+    /* Mobile Dashboard */
+    .dashboard {
+        /* Switch to single column on mobile */
+        grid-template-columns: 1fr !important;
+        grid-template-rows: repeat(12, 1fr) !important;
+        height: auto;
+        min-height: 800px;
+        gap: 1rem !important;
+    }
+    
+    .gauge-cluster,
+    .grid-placeholder {
+        min-height: 120px;
+    }
+    
+    /* Mobile Tables */
+    .table-container {
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+    }
+    
+    .data-table {
+        min-width: 600px;
+    }
+    
+    /* Mobile Modals */
+    .modal-content {
+        margin: 1rem;
+        width: calc(100% - 2rem);
+        max-height: calc(100vh - 2rem);
+    }
+    
+    /* Mobile-specific PWA elements */
+    .pwa-install-banner {
+        padding: 1rem;
+    }
+    
+    .install-banner-content {
+        flex-direction: column;
+        gap: 1rem;
+        text-align: center;
+    }
+    
+    .install-actions {
+        width: 100%;
+        justify-content: center;
+    }
+    
+    .pwa-notification {
+        left: 1rem;
+        right: 1rem;
+        max-width: none;
+    }
+}
+
+/* Tablet Optimizations */
+@media (min-width: 769px) and (max-width: 1024px) {
+    .sidebar {
+        width: 200px;
+    }
+    
+    .dashboard {
+        grid-template-columns: repeat(3, 1fr) !important;
+        grid-template-rows: repeat(4, 1fr) !important;
+        height: 600px;
+    }
+    
+    .toolbar {
+        gap: 0.75rem;
+    }
+    
+    .toolbar-btn {
+        min-width: 100px;
+        padding: 0.5rem 0.875rem;
+    }
+}
+
+/* Large Screen Optimizations */
+@media (min-width: 1200px) {
+    .content {
+        padding: 2rem;
+        padding-bottom: 4rem;
+    }
+    
+    .dashboard {
+        max-width: 1100px;
+    }
+    
+    .header-content {
+        max-width: 1400px;
+        margin: 0 auto;
+    }
+}
+
+/* Touch Device Specific Styles */
+@media (pointer: coarse) {
+    /* Larger touch targets */
+    .toolbar-btn {
+        min-height: 48px;
+    }
+    
+    .nav-link {
+        min-height: 48px;
+    }
+    
+    .btn {
+        min-height: 48px;
+    }
+    
+    /* Disable hover effects on touch devices */
+    .gauge-cluster:hover,
+    .grid-placeholder:hover,
+    .btn:hover,
+    .nav-link:hover {
+        transform: none;
+    }
+    
+    /* Enhanced visual feedback for touch */
+    .gauge-cluster:active {
+        transform: scale(0.98);
+        filter: brightness(1.1);
+    }
+    
+    .btn:active {
+        transform: scale(0.98);
+    }
+}
+
+/* High DPI Display Support */
+@media (-webkit-min-device-pixel-ratio: 2), (min-resolution: 192dpi) {
+    .gauge-visual {
+        border-width: 0.5px;
+    }
+    
+    .data-table th,
+    .data-table td {
+        border-width: 0.5px;
+    }
+}
+
+/* Landscape Orientation on Mobile */
+@media (max-width: 768px) and (orientation: landscape) {
+    .sidebar {
+        width: 180px;
+        border-right: 1px solid var(--gf-border);
+        border-bottom: none;
+    }
+    
+    .nav-section ul {
+        flex-direction: column;
+        overflow-x: visible;
+        overflow-y: auto;
+    }
+    
+    main {
+        flex-direction: row;
+    }
+    
+    .dashboard {
+        grid-template-columns: repeat(2, 1fr) !important;
+        grid-template-rows: repeat(6, 1fr) !important;
+        height: 500px;
+    }
+}
+
+/* Print Styles */
+@media print {
+    .sidebar,
+    .toolbar,
+    .status-footer,
+    .pwa-install-banner,
+    .pwa-notification {
+        display: none !important;
+    }
+    
+    .content {
+        padding: 0;
+    }
+    
+    .config-section {
+        break-inside: avoid;
+        page-break-inside: avoid;
+    }
+    
+    .dashboard {
+        break-inside: avoid;
+        page-break-inside: avoid;
+    }
+}
+
+/* Accessibility Improvements */
+@media (prefers-reduced-motion: reduce) {
+    .pwa-install-banner,
+    .pwa-notification,
+    .gauge-cluster,
+    .grid-placeholder {
+        animation: none !important;
+        transition: none !important;
+    }
+}
+
+/* High Contrast Mode */
+@media (prefers-contrast: high) {
+    .pwa-install-banner {
+        border-top-width: 4px;
+        border-top-color: var(--gf-accent);
+    }
+    
+    .pwa-notification {
+        border-width: 2px;
+    }
+    
+    .network-status {
+        border: 1px solid currentColor;
+    }
+}
+
+/* Dark Mode Enhancements */
+@media (prefers-color-scheme: dark) {
+    .pwa-install-banner {
+        box-shadow: 0 -4px 12px rgba(0,0,0,0.5);
+    }
+    
+    .pwa-notification {
+        box-shadow: 0 4px 12px rgba(0,0,0,0.4);
+    }
+}
+
+/* PWA Specific Utilities */
+.pwa-only {
+    display: none;
+}
+
+.pwa-standalone .pwa-only {
+    display: block;
+}
+
+.pwa-standalone .desktop-only {
+    display: none;
+}
+
+/* Loading States for PWA */
+.pwa-loading {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 3px;
+    background: linear-gradient(90deg, var(--gf-accent) 0%, transparent 50%, var(--gf-accent) 100%);
+    z-index: 3000;
+    animation: pwaLoading 2s linear infinite;
+}
+
+@keyframes pwaLoading {
+    0% {
+        transform: translateX(-100%);
+    }
+    100% {
+        transform: translateX(100%);
+    }
+}
+
+/* Offline Storage Indicator */
+.offline-storage-indicator {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    background: rgba(0, 0, 0, 0.9);
+    color: white;
+    padding: 2rem;
+    border-radius: 12px;
+    text-align: center;
+    z-index: 3000;
+    display: none;
+}
+
+.offline-storage-indicator.show {
+    display: block;
+    animation: fadeInScale 0.3s ease-out;
+}
+
+@keyframes fadeInScale {
+    from {
+        opacity: 0;
+        transform: translate(-50%, -50%) scale(0.8);
+    }
+    to {
+        opacity: 1;
+        transform: translate(-50%, -50%) scale(1);
+    }
+}
+
+/* Virtual Keyboard Support */
+@media (max-width: 768px) {
+    .form-group input:focus,
+    .form-group select:focus,
+    .form-group textarea:focus {
+        /* Prevent zoom on iOS */
+        font-size: 16px;
+    }
+}
    ====================================== */

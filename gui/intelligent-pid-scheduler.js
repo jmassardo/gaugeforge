@@ -628,6 +628,13 @@ class IntelligentPIDScheduler extends EventEmitter {
   }
 
   /**
+   * Set polling strategy
+   */
+  setPollingStrategy(strategyName) {
+    this.changeStrategy(strategyName);
+  }
+
+  /**
    * Poll a specific PID with performance tracking
    */
   async pollPID(pidConfig) {
@@ -637,7 +644,7 @@ class IntelligentPIDScheduler extends EventEmitter {
     
     try {
       // Perform the actual OBD request
-      const response = await this.obdManager.readPID(pidConfig.code);
+      const response = await this.obdManager.queryPID(pidConfig.code);
       
       if (response && response.success) {
         success = true;
@@ -675,6 +682,10 @@ class IntelligentPIDScheduler extends EventEmitter {
       if (this.strategy.adaptiveIntervals) {
         this.adjustIntervalForError(pidConfig);
       }
+      
+      // Track recovery attempts
+      if (!this.recoveryCount) this.recoveryCount = 0;
+      this.recoveryCount++;
       
       this.emit('pidError', {
         pidCode: pidConfig.code,
@@ -813,6 +824,41 @@ class IntelligentPIDScheduler extends EventEmitter {
     }
     
     this.emit('pidPriorityChanged', { pidCode, oldPriority: pidConfig.priority, newPriority });
+  }
+
+  /**
+   * Get current performance metrics
+   */
+  getPerformanceMetrics() {
+    return {
+      totalPolls: this.metrics.getGlobalMetrics().totalRequests,
+      averageResponseTime: this.metrics.getGlobalMetrics().avgResponseTime,
+      errorCount: this.metrics.getGlobalMetrics().totalErrors,
+      recoveryCount: this.recoveryCount || 0,
+      requestsPerSecond: this.metrics.getGlobalMetrics().requestsPerSecond,
+      activePIDs: this.activePIDs.size,
+      isPolling: this.isPolling,
+      strategy: this.strategy.name
+    };
+  }
+
+  /**
+   * Get state of a specific PID
+   */
+  getPIDState(pidCode) {
+    const pidConfig = this.activePIDs.get(pidCode);
+    if (!pidConfig) return null;
+
+    const metrics = this.metrics.getPIDMetrics(pidCode);
+    return {
+      pidCode,
+      isActive: pidConfig.isActive,
+      priority: pidConfig.priority,
+      lastPollTime: pidConfig.lastPollTime,
+      pollCount: pidConfig.pollCount,
+      adaptiveInterval: pidConfig.adaptiveInterval,
+      metrics: metrics || {}
+    };
   }
 
   /**

@@ -41,14 +41,15 @@
         console.log('✅ GaugeForge API is available!');
     }
 
-// Load required modules (these would be loaded through the main process in a real Electron app)
+// Load required modules through secure API or global references
 // For development purposes, we'll include them directly
 let PinMappingVisualizer;
 try {
-    // In Electron, this would use require() through the main process
-    // For now, we'll assume the class is loaded globally or through script tags
-    if (typeof require !== 'undefined') {
-        PinMappingVisualizer = require('../pin-mapping-visualizer.js');
+    // Use secure API if available, otherwise check for global reference
+    if (window.gaugeForgeAPI?.modules?.getPinMappingVisualizer) {
+        PinMappingVisualizer = window.gaugeForgeAPI.modules.getPinMappingVisualizer();
+    } else if (window.PinMappingVisualizer) {
+        PinMappingVisualizer = window.PinMappingVisualizer;
     }
 } catch (error) {
     console.warn('⚠️  Pin Mapping Visualizer not available:', error);
@@ -8779,8 +8780,34 @@ class AutoDiscoveryManager {
         this.discoveryStartTime = null;
         this.discoveryTimer = null;
         this.currentResults = null;
+        this.cleanupListeners = [];
+        this.pollingInterval = null;
         
         this.initializeEventListeners();
+    }
+
+    /**
+     * Cleanup resources when manager is destroyed
+     */
+    destroy() {
+        // Cleanup event listeners
+        if (this.cleanupListeners) {
+            this.cleanupListeners.forEach(cleanup => {
+                if (typeof cleanup === 'function') {
+                    cleanup();
+                }
+            });
+            this.cleanupListeners = [];
+        }
+        
+        // Stop polling
+        this.stopPolling();
+        
+        // Clear discovery timer
+        if (this.discoveryTimer) {
+            clearTimeout(this.discoveryTimer);
+            this.discoveryTimer = null;
+        }
     }
 
     initializeEventListeners() {
@@ -8799,14 +8826,34 @@ class AutoDiscoveryManager {
         });
 
         // IPC event listeners for auto-discovery events from main process
-        // (using secure gaugeForgeAPI instead of direct ipcRenderer)
+        // Using secure gaugeForgeAPI instead of direct ipcRenderer
         
-        if (gaugeForgeAPI && gaugeForgeAPI.on) {
-            // Note: These event listeners may need to be implemented in the preload script
-            // For now, we'll add placeholder event handling
+        if (window.gaugeForgeAPI && window.gaugeForgeAPI.autoDiscovery) {
+            // Setup secure IPC event listeners through the preload bridge
+            try {
+                if (window.gaugeForgeAPI.autoDiscovery.onProgressUpdate) {
+                    window.gaugeForgeAPI.autoDiscovery.onProgressUpdate((data) => {
+                        this.updateDiscoveryProgress(data);
+                    });
+                }
+                
+                if (window.gaugeForgeAPI.autoDiscovery.onPIDDiscovered) {
+                    window.gaugeForgeAPI.autoDiscovery.onPIDDiscovered((pidData) => {
+                        this.addDiscoveredPID(pidData);
+                    });
+                }
+                
+                if (window.gaugeForgeAPI.autoDiscovery.onDiscoveryComplete) {
+                    window.gaugeForgeAPI.autoDiscovery.onDiscoveryComplete((results) => {
+                        this.handleDiscoveryComplete(results);
+                    });
+                }
+            } catch (error) {
+                console.error('Failed to setup auto-discovery IPC listeners:', error);
+            }
+        } else {
             console.warn('⚠️  Auto-discovery IPC events need to be implemented in secure API');
-            
-            // Temporary placeholder - these should be implemented in preload.js
+        }
             /*
             gaugeForgeAPI.on.autoDiscoveryStarted?.((data) => this.onDiscoveryStarted(data));
             gaugeForgeAPI.on.vehicleIdentified?.((data) => this.onVehicleIdentified(data));
@@ -8817,18 +8864,63 @@ class AutoDiscoveryManager {
             */
         }
         
-        ipcRenderer.on('auto-discovery-error', (event, error) => {
-            this.onDiscoveryError(error);
-        });
-        
-        ipcRenderer.on('auto-discovery-progress', (event, progress) => {
-            this.updateProgress(progress);
-        });
-        
-        ipcRenderer.on('pid-discovered', (event, pidInfo) => {
-            this.onPIDDiscovered(pidInfo);
-        });
+        // Use secure gaugeForgeAPI event listeners
+        if (window.gaugeForgeAPI && window.gaugeForgeAPI.on) {
+            console.info('✅ Setting up secure auto-discovery event listeners');
+            
+            // Setup event listeners using the secure API
+            this.cleanupListeners = [
+                window.gaugeForgeAPI.on.autoDiscoveryStarted?.(data => this.onDiscoveryStarted(data)),
+                window.gaugeForgeAPI.on.autoDiscoveryProgress?.(progress => this.updateProgress(progress)),
+                window.gaugeForgeAPI.on.autoDiscoveryError?.(error => this.onDiscoveryError(error)),
+                window.gaugeForgeAPI.on.autoDiscoveryCompleted?.(data => this.onDiscoveryCompleted(data)),
+                window.gaugeForgeAPI.on.pidDiscovered?.(pidInfo => this.onPIDDiscovered(pidInfo))
+            ].filter(Boolean); // Remove any undefined listeners
+            
+        } else {
+            console.warn('⚠️  GaugeForge API not fully available, using polling fallback');
+            // Temporary fallback - use polling for auto-discovery status
+            this.setupAutoDiscoveryPolling();
+        }
     }
+
+    /**
+     * Setup polling for auto-discovery status (temporary fallback)
+     */
+    setupAutoDiscoveryPolling() {
+        // This is a temporary solution until proper IPC events are implemented
+        this.pollingInterval = setInterval(async () => {
+            if (this.isDiscovering && window.gaugeForgeAPI?.obd?.getStatus) {
+                try {
+                    const status = await window.gaugeForgeAPI.obd.getStatus();
+                    if (status.discovery) {
+                        this.updateProgress(status.discovery.progress || 0);
+                        
+                        if (status.discovery.completed) {
+                            this.onDiscoveryCompleted(status.discovery.results);
+                            this.stopPolling();
+                        }
+                        
+                        if (status.discovery.error) {
+                            this.onDiscoveryError(status.discovery.error);
+                            this.stopPolling();
+                        }
+                    }
+                } catch (error) {
+                    console.warn('Auto-discovery polling failed:', error);
+                }
+            }
+        }, 1000);
+    }
+    
+    /**
+     * Stop auto-discovery polling
+     */
+    stopPolling() {
+        if (this.pollingInterval) {
+            clearInterval(this.pollingInterval);
+            this.pollingInterval = null;
+        }
 
     async startDiscovery() {
         if (this.isDiscovering) return;

@@ -2,10 +2,36 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
     <title>GaugeForge Configuration</title>
+    
+    <!-- PWA Meta Tags -->
+    <meta name="description" content="Professional automotive gauge cluster configuration tool for Arduino-based gauge systems">
+    <meta name="theme-color" content="#FF4D23">
+    <meta name="background-color" content="#0B0B0D">
+    
+    <!-- PWA Manifest -->
+    <link rel="manifest" href="manifest.json">
+    
+    <!-- iOS PWA Support -->
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="GaugeForge">
+    <link rel="apple-touch-icon" href="../assets/logo.png">
+    
+    <!-- Windows PWA Support -->
+    <meta name="msapplication-TileColor" content="#FF4D23">
+    <meta name="msapplication-TileImage" content="../assets/logo.png">
+    <meta name="msapplication-navbutton-color" content="#FF4D23">
+    
+    <!-- Icons -->
+    <link rel="icon" type="image/png" sizes="192x192" href="../assets/logo.png">
+    <link rel="shortcut icon" href="../assets/logo.png">
+    
+    <!-- Stylesheets -->
     <link rel="stylesheet" href="styles.css">
     <link rel="stylesheet" href="template-browser.css">
+    <link rel="stylesheet" href="template-preview.css">
     <link rel="stylesheet" href="diagnostic-dashboard.css">
     <link rel="stylesheet" href="hardware-testing.css">
     <link rel="stylesheet" href="gauge-simulation-dashboard.css">
@@ -1627,6 +1653,7 @@
     </div>
 
     <script src="client-error-handler.js"></script>
+    <script src="pwa-manager.js"></script>
     <script src="../undo-redo-manager.js"></script>
     <script src="../configuration-template-manager.js"></script>
     <script src="../modules/configuration-template-system.js"></script>
@@ -1637,8 +1664,8 @@
     <script src="../modules/hardware-testing-dashboard.js"></script>
     <script src="../modules/gauge-simulation-engine.js"></script>
     <script src="../modules/gauge-simulation-dashboard.js"></script>
-    <script src="../modules/advanced-alert-system.js"></script>
-    <script src="../modules/alert-dashboard.js"></script>
+    <script src="advanced-alert-system-renderer.js"></script>
+    <script src="alert-dashboard-renderer.js"></script>
     <script src="alert-system-integration.js"></script>
     <script src="../performance-monitor.js"></script>
     <script src="../performance-dashboard.js"></script>

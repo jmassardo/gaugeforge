@@ -56,23 +56,51 @@ class AlertSystemIntegration {
      * Create alert button in the navigation
      */
     createAlertButton() {
-        const nav = document.querySelector('.nav-tabs') || document.querySelector('.navigation');
+        let nav = document.querySelector('.nav-tabs') || document.querySelector('.navigation');
+        
+        // If no navigation found, try to find or create a suitable container
         if (!nav) {
-            console.warn('Navigation not found for alert button');
-            return;
+            nav = document.querySelector('.header-content .toolbar');
+            if (!nav) {
+                // Create a simple navigation container as fallback
+                const header = document.querySelector('header') || document.body;
+                nav = document.createElement('div');
+                nav.className = 'alert-navigation-fallback';
+                nav.style.cssText = 'position: fixed; top: 10px; right: 10px; z-index: 9999;';
+                header.appendChild(nav);
+                console.info('✅ Created fallback navigation for alert button');
+            }
         }
 
-        // Create alert button
-        const alertTab = document.createElement('li');
-        alertTab.className = 'nav-item';
-        alertTab.innerHTML = `
-            <button class="nav-link alert-system-btn" id="alertSystemBtn" type="button" 
-                    title="Alert System" aria-label="Alert System">
-                <i class="fas fa-bell"></i>
-                <span class="alert-badge" id="alertBadge" style="display: none;">0</span>
-                <span class="nav-text d-none d-md-inline">Alerts</span>
-            </button>
-        `;
+        // Create alert button (adjust structure based on container type)
+        const isToolbar = nav.classList.contains('toolbar') || nav.classList.contains('alert-navigation-fallback');
+        
+        if (isToolbar) {
+            // Create toolbar-style button
+            const alertBtn = document.createElement('button');
+            alertBtn.id = 'alertSystemBtn';
+            alertBtn.className = 'toolbar-btn alert-system-btn';
+            alertBtn.title = 'Alert System';
+            alertBtn.innerHTML = `
+                🔔 <span class="alert-badge" id="alertBadge" style="display: none;">0</span>
+            `;
+            nav.appendChild(alertBtn);
+            this.alertButton = alertBtn;
+        } else {
+            // Create nav-tab style button
+            const alertTab = document.createElement('li');
+            alertTab.className = 'nav-item';
+            alertTab.innerHTML = `
+                <button class="nav-link alert-system-btn" id="alertSystemBtn" type="button" 
+                        title="Alert System" aria-label="Alert System">
+                    <i class="fas fa-bell"></i>
+                    <span class="alert-badge" id="alertBadge" style="display: none;">0</span>
+                    <span class="nav-text d-none d-md-inline">Alerts</span>
+                </button>
+            `;
+            nav.appendChild(alertTab);
+            this.alertButton = alertTab.querySelector('button');
+        }
 
         nav.appendChild(alertTab);
 

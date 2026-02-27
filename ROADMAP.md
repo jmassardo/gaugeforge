@@ -34,6 +34,25 @@ This roadmap outlines planned features and enhancements for GaugeForge, organize
 - ✅ Error Logging and Management System
 - ✅ Auto-Discovery Manager for vehicle PIDs
 
+### ⚠️ **Critical Issues Identified**
+- ⚠️ **Test Infrastructure Broken** - Jest dependency missing, 28 test files can't run
+- ⚠️ **76+ Test Failures** in Advanced PID Manager system
+- ⚠️ **VIN Auto-Discovery Failures** - Returning null/empty results  
+- ⚠️ **Method Signature Mismatches** - Missing reset() and setOBDManager() methods
+- ⚠️ **Hysteresis Logic Problems** - Conditional PID activation edge cases
+- ⚠️ **Performance Issues** - Memory leaks and GUI optimization needed
+- ⚠️ **Security Vulnerabilities** - Outdated dependencies need audit
+
+### 📋 **Major Missing Features**
+- 📋 **Vehicle Template Library** - Only basic examples, need 15+ vehicle templates
+- 📋 **Mobile/PWA Interface** - No mobile-responsive design or offline capability
+- 📋 **DTC Integration** - No diagnostic trouble code scanning or management
+- 📋 **Fleet Management** - No multi-vehicle support or enterprise features
+- 📋 **Authentication System** - No user management or role-based access
+- 📋 **REST API** - No external integration capabilities
+- 📋 **Advanced Analytics** - Limited performance analysis and reporting
+- 📋 **Cloud Integration** - No backup, sync, or sharing infrastructure
+
 ---
 
 ## 🚀 Development Phases
@@ -299,97 +318,240 @@ This roadmap outlines planned features and enhancements for GaugeForge, organize
 
 ---
 
-## **Phase 5C: Missing Critical Features (Immediate Priority)**  
-*Target: September-November 2025*
+## **Phase 5C: Critical Missing Features & Infrastructure Fixes (IMMEDIATE PRIORITY)**  
+*Target: October-November 2025*
 
-### 5C.1 Configuration Template System 🎯 CRITICAL MISSING
-- **Vehicle-Specific Templates** 📋 URGENT NEED
+### 5C.1 Infrastructure & Testing Fixes 🚨 CRITICAL URGENT
+- **Test Infrastructure Recovery** 📋 IMMEDIATE FIX NEEDED
+  ```bash
+  # Current Issue: "jest: command not found"
+  cd /Users/jenna/code/gaugeforge/gui
+  npm install jest --save-dev
+  npm test  # Should run successfully
+  ```
+  - ✅ 28 comprehensive test files exist but can't run due to missing Jest dependency
+  - ⚠️ 76 failed tests in Advanced PID Manager need debugging
+  - 🔧 Test failures in smart PID features, auto-discovery, and conditional activation
+  - 📊 Need test coverage report to identify untested critical paths
+
+### 5C.2 Configuration Template System 🎯 CRITICAL MISSING
+- **Expanded Vehicle Template Library** 📋 URGENT NEED (Currently only has basic examples)
   ```javascript
+  // MISSING: Comprehensive template database
   templates: {
     "df_goblin_standard": { /* DF Goblin optimized 3-gauge setup */ },
-    "2010_chevrolet_cobalt_ss": { /* Cobalt SS with boost monitoring */ },
-    "honda_civic_si_2015": { /* Civic Si performance monitoring */ },
-    "ford_mustang_gt_2020": { /* Mustang GT track configuration */ }
+    "df_goblin_performance": { /* 6-gauge track configuration */ },
+    "2010_chevrolet_cobalt_ss": { /* Cobalt SS with boost/knock monitoring */ },
+    "2015_honda_civic_si": { /* Civic Si with VTEC engagement */ },
+    "2020_ford_mustang_gt": { /* Mustang GT track configuration */ },
+    "2018_subaru_wrx_sti": { /* AWD performance monitoring */ },
+    "chevrolet_c8_corvette": { /* C8 advanced telemetry */ }
   }
   ```
-  - Pre-configured setups for popular enthusiast vehicles
-  - Template validation and testing system
-  - One-click vehicle setup (reduces setup from hours to minutes)
-  - Community template contribution system
-- **Template Manager Interface** 📋 MISSING
-  - Template browser and preview system
-  - Template installation wizard
-  - Template customization before applying
-  - Template sharing and rating system
+  - ✅ Template system infrastructure exists but needs content expansion
+  - 📋 Missing 15+ popular enthusiast vehicle templates
+  - 📋 Missing template validation for pin conflicts and PID compatibility
+  - 📋 Missing one-click template installation wizard
 
-### 5C.2 Advanced Data Logging & Analytics 📊 ENHANCEMENT NEEDED
-- **Session Management Enhancement** 📋 DETECTED BUT NEEDS EXPANSION
-  - Automatic session detection (engine start/stop)
-  - Trip categorization (commute, performance, track)
-  - Session comparison and analysis tools
-  - Fuel economy tracking and optimization
-- **Performance Analytics Dashboard** 📋 MISSING FEATURES
-  - Real-time performance metrics visualization
-  - Historical trend analysis with charts
-  - Performance baseline establishment
-  - Anomaly detection in vehicle data
-- **Advanced Export Capabilities** 📋 ENHANCEMENT
-  - Multiple data formats (CSV, JSON, SQLite, GPX)
-  - Scheduled automatic exports
-  - Integration with popular analysis tools (Excel, MATLAB, R)
-  - Cloud storage integration (Google Drive, Dropbox)
+### 5C.3 Mobile & Web Interface Foundation 📱 CRITICAL GAP
+- **Progressive Web App (PWA) Implementation** 📋 MISSING ENTIRELY
+  ```html
+  <!-- MISSING: PWA infrastructure -->
+  <link rel="manifest" href="/manifest.json">
+  <meta name="theme-color" content="#1a1a1a">
+  <script>
+    // Service worker for offline functionality
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('/sw.js');
+    }
+  </script>
+  ```
+  - 📱 No mobile-responsive design detected in current GUI
+  - 🌐 Missing PWA manifest and service worker
+  - 📲 No mobile companion functionality
+  - 🔄 Missing offline capability for configuration editing
 
-### 5C.3 Diagnostic Trouble Code Integration 🔧 MISSING SYSTEM
+### 5C.4 Diagnostic Trouble Code (DTC) Integration 🔧 MISSING SYSTEM
 - **DTC Scanning & Management** 📋 CRITICAL MISSING
   ```javascript
   diagnostics: {
     dtcScanning: true,
-    codeLibrary: "comprehensive",
-    manufacturerSpecific: true,
-    clearCodes: true,
-    freezeFrameData: true,
-    readinessMonitors: true
+    activeCodesMonitoring: true,
+    pendingCodesDetection: true,
+    freezeFrameCapture: true,
+    readinessMonitors: true,
+    codeLibrary: {
+      generic: true,           // P0xxx codes
+      manufacturer: true,      // P1xxx, P2xxx, P3xxx codes
+      body: true,             // B0xxx codes  
+      chassis: true,          // C0xxx codes
+      network: true           // U0xxx codes
+    }
   }
   ```
-  - Automatic diagnostic trouble code scanning
-  - Comprehensive DTC code library with descriptions
-  - Code clearing functionality with confirmation
-  - Freeze frame data capture and analysis
-  - Readiness monitor status checking
-- **Diagnostic Dashboard** 📋 MISSING INTERFACE
-  - Visual DTC status indicators
-  - Historical DTC tracking and patterns
-  - Diagnostic report generation
-  - Integration with vehicle maintenance scheduling
+  - ⚠️ No DTC reading capability detected in current OBD manager
+  - 📋 Missing comprehensive DTC code database and descriptions
+  - 📋 Missing freeze frame data capture when codes set
+  - 📋 Missing readiness monitor status checking
+  - 📋 Missing code clearing functionality with user confirmation
 
-### 5C.4 Mobile Companion App Foundation 📱 MISSING ENTIRELY
-- **Mobile Web Interface** 📋 CRITICAL GAP
-  - Responsive web design for mobile devices  
-  - Real-time gauge monitoring on mobile
-  - Remote alert notifications
-  - Configuration viewing and basic editing
-- **Progressive Web App (PWA)** 📋 MODERN REQUIREMENT
-  - Offline capability with local storage
-  - Push notifications for critical alerts
-  - App-like experience on mobile devices
-  - Home screen installation support
+### 5C.5 Advanced Data Export & Integration 📊 ENHANCEMENT NEEDED  
+- **Professional Data Export Formats** 📋 LIMITED IMPLEMENTATION
+  ```javascript
+  export: {
+    formats: ['csv', 'json', 'sqlite', 'matlab', 'excel', 'gpx'],
+    scheduling: {
+      automatic: true,
+      intervals: ['daily', 'weekly', 'monthly'],
+      triggers: ['session_end', 'data_threshold', 'manual']
+    },
+    destinations: {
+      local: true,
+      cloud: ['google_drive', 'dropbox', 'onedrive'],
+      email: true,
+      ftp: true
+    }
+  }
+  ```
+  - ✅ Basic CSV export exists but needs format expansion
+  - 📋 Missing scheduled automatic exports
+  - 📋 Missing cloud storage integration
+  - 📋 Missing integration with analysis tools (MATLAB, R, Excel)
+
+### 5C.6 Security & Authentication System 🔐 MISSING ENTIRELY
+- **User Authentication & Authorization** 📋 MISSING FOR MULTI-USER
+  ```javascript
+  auth: {
+    local: {
+      enabled: true,
+      users: [
+        { username: 'admin', role: 'administrator', permissions: ['all'] },
+        { username: 'mechanic', role: 'technician', permissions: ['read', 'configure'] },
+        { username: 'owner', role: 'user', permissions: ['view', 'basic_config'] }
+      ]
+    },
+    enterprise: {
+      ldap: false,        // Missing LDAP integration
+      saml: false,        // Missing SAML SSO
+      oauth: false        // Missing OAuth providers
+    }
+  }
+  ```
+  - 🔐 No user authentication system detected
+  - 📋 Missing role-based access control (RBAC)
+  - 📋 Missing audit trails for configuration changes
+  - 📋 Missing session management and timeout controls
+
+### 5C.7 Fleet Management Foundation 🚛 MISSING ENTERPRISE FEATURES
+- **Multi-Vehicle Management** 📋 MISSING ENTIRELY  
+  ```javascript
+  fleet: {
+    vehicles: [
+      {
+        id: 'vehicle_001',
+        vin: '1G1BC5SM7F7123456',
+        make: 'Chevrolet',
+        model: 'Cobalt',
+        year: 2010,
+        configuration: 'config_cobalt_standard.yaml',
+        location: { lat: 40.7128, lon: -74.0060 },
+        status: 'online',
+        lastSeen: '2024-09-20T10:30:00Z'
+      }
+    ],
+    monitoring: {
+      realtime: true,
+      alerts: true,
+      geofencing: false,    // Missing geofencing
+      reporting: false      // Missing fleet reporting
+    }
+  }
+  ```
+  - 📋 No multi-vehicle support in current architecture
+  - 📋 Missing fleet dashboard for centralized monitoring  
+  - 📋 Missing vehicle comparison and analysis tools
+  - 📋 Missing fleet-wide configuration deployment
+
+### 5C.8 Advanced Networking & Communication 🌐 MISSING INFRASTRUCTURE
+- **RESTful API Framework** 📋 MISSING BACKEND
+  ```javascript
+  api: {
+    endpoints: {
+      '/api/v1/vehicles': { /* Vehicle CRUD operations */ },
+      '/api/v1/configurations': { /* Configuration management */ },
+      '/api/v1/telemetry': { /* Real-time data streaming */ },
+      '/api/v1/alerts': { /* Alert management */ },
+      '/api/v1/dtc': { /* Diagnostic trouble codes */ }
+    },
+    authentication: 'JWT',
+    rateLimit: { requests: 1000, window: '15m' },
+    documentation: 'OpenAPI 3.0'
+  }
+  ```
+  - 🌐 No REST API detected for external integrations
+  - 📋 Missing WebSocket support for real-time data streaming
+  - 📋 Missing API documentation and developer tools
+  - 📋 Missing third-party integration capabilities
 
 ---
 
-## **Phase 5D: Enhanced Professional Features (High Priority)**
+## **Phase 5D: Quality Assurance & Production Readiness (High Priority)**
 *Target: November 2025 - January 2026*
 
-### 5D.1 Advanced Gauge Clustering & Layouts 🎨 ENHANCEMENT
-- **Custom Gauge Positioning** 📋 IMPROVEMENT NEEDED
-  - Free-form gauge positioning (beyond preset layouts)
-  - Gauge resizing and scaling options
-  - Background image support for custom dashboards
-  - Multi-screen support for complex setups
-- **Professional Theme System** 📋 ENHANCEMENT
-  - OEM-style gauge themes (matching vehicle interiors)
-  - Custom color scheme designer
-  - Animation and transition controls
-  - Community theme marketplace
+### 5D.1 Test Infrastructure & Quality Gates 🧪 CRITICAL FOUNDATION
+- **Test Infrastructure Recovery** 📋 IMMEDIATE FIX
+  ```bash
+  # Fix broken test infrastructure
+  cd gui/
+  npm install jest @types/jest --save-dev
+  npm install eslint prettier husky lint-staged --save-dev
+  npm run test:coverage  # Should achieve >90% coverage
+  ```
+  - ✅ 28 comprehensive test files exist but Jest dependency missing
+  - ⚠️ 76+ failing tests in Advanced PID Manager need investigation
+  - 📊 Missing test coverage reporting and quality gates
+  - 🔧 Missing pre-commit hooks for code quality
+
+### 5D.2 Advanced PID Management Bug Fixes 🐛 CRITICAL REPAIRS
+- **PID Manager Test Failures** ⚠️ URGENT FIXES NEEDED
+  ```javascript
+  // Issues identified in test files:
+  issues: {
+    "missing_reset_method": "PIDManager instances missing reset() method",
+    "missing_setOBDManager": "PIDScheduler missing setOBDManager() method", 
+    "custom_pid_validation": "Custom PID creation validation failures",
+    "autodiscovery_empty": "Auto-discovery returning empty results",
+    "vin_identification": "VIN identification returning null values",
+    "hysteresis_logic": "Hysteresis condition evaluation problems"
+  }
+  ```
+  - 🔧 Method signature mismatches in PID management classes
+  - 📋 Auto-discovery algorithms returning empty results  
+  - ⚠️ VIN decoding and manufacturer identification failures
+  - 🔄 Conditional PID activation hysteresis logic issues
+
+### 5D.3 Performance Optimization & Resource Management 📈 ENHANCEMENT
+- **Memory Usage Optimization** 📋 PERFORMANCE CRITICAL
+  ```javascript
+  performance: {
+    memoryManagement: {
+      maxHeapSize: "512MB",        // Current unknown
+      garbageCollection: "optimized",
+      memoryLeaks: "detected",     // Need leak detection
+      caching: "lru"              // Implement LRU caching
+    },
+    renderingOptimization: {
+      virtualScrolling: false,     // Missing for large PID lists
+      lazyLoading: false,          // Missing for gauge components
+      debouncing: true,           // Partially implemented
+      throttling: false           // Missing for high-frequency updates
+    }
+  }
+  ```
+  - 🚀 GUI performance optimization for large configurations
+  - 📊 Memory leak detection and prevention
+  - 🔄 Rendering optimization for smooth animations
+  - ⚡ Database query optimization for PID lookups
 
 ### 5D.2 Cloud Integration & Synchronization ☁️ MISSING SYSTEM
 - **Configuration Cloud Backup** 📋 MISSING FEATURE
@@ -704,43 +866,48 @@ This roadmap outlines planned features and enhancements for GaugeForge, organize
 
 ## 🎯 **Updated Implementation Priority & Quick Wins**
 
-### **Phase 5A - UX Excellence** ⚡ *NEXT 2-4 WEEKS*
-**High-impact, relatively straightforward implementations:**
-1. **Context Menu System** 📋 IMMEDIATE
-   - Right-click menus for gauge operations
-   - Quick actions: duplicate, delete, test, calibrate
-   - Batch operations support
-2. **Undo/Redo System** 📋 IMMEDIATE  
-   - Command pattern with unlimited history
-   - Visual indicators and timeline view
-   - Auto-save integration
-3. **Enhanced Tooltips & Help** 📋 IMMEDIATE
-   - Context-sensitive detailed explanations
-   - Interactive guided tours
-   - Searchable help within GUI
-4. **Advanced Keyboard Shortcuts** 📋 IMMEDIATE
-   - Customizable shortcut system
-   - Quick command palette (Ctrl+Shift+P)
-   - Power user acceleration features
+### **Phase 5A - Infrastructure Fixes** ⚡ *IMMEDIATE (1-2 WEEKS)*
+**Critical infrastructure repairs that block other development:**
+1. **Test Infrastructure Recovery** 📋 IMMEDIATE
+   ```bash
+   cd gui/ && npm install jest --save-dev
+   npm test  # Fix 76+ failing tests
+   npm run test:coverage  # Establish quality baseline
+   ```
+2. **PID Manager Bug Fixes** 📋 CRITICAL  
+   - Fix missing `reset()` and `setOBDManager()` methods
+   - Repair auto-discovery algorithms returning empty results
+   - Fix VIN identification and manufacturer detection
+3. **Dependency Audit & Security** 📋 SECURITY
+   - Update Electron to latest stable (currently 28.0.0 may be outdated)
+   - Audit npm dependencies for vulnerabilities
+   - Implement security scanning in CI/CD pipeline
 
-### **Phase 5B - Professional Features** 🚀 *NEXT 1-2 MONTHS*
+### **Phase 5B - Core Feature Completion** 🚀 *NEXT 1-2 MONTHS*
 **High business value, moderate complexity:**
-5. **Configuration Template System** 📋 HIGH VALUE
-   - Vehicle-specific pre-configured setups
-   - Community template marketplace
-   - One-click vehicle setup capability
-6. **Advanced Alerting System** 📋 CRITICAL
-   - Visual, audio, and predictive alerts
-   - Multi-level alert management
-   - Alert history and analytics
-7. **Performance Monitoring Dashboard** 📋 PROFESSIONAL
-   - Real-time performance metrics
-   - Memory usage optimization
-   - Automatic performance suggestions
-8. **Cloud Backup & Sync** 📋 MODERN EXPECTATION
-   - Configuration backup and restore
-   - Multi-device synchronization  
-   - Community configuration sharing
+4. **Vehicle Template Library Expansion** 📋 HIGH VALUE
+   ```javascript
+   // Immediate need: 15+ vehicle templates
+   templates: {
+     "df_goblin_standard": { /* 3-gauge basic setup */ },
+     "df_goblin_performance": { /* 6-gauge track setup */ },
+     "2010_chevrolet_cobalt_ss": { /* Cobalt SS with boost */ },
+     "2015_honda_civic_si": { /* VTEC engagement monitoring */ }
+     // ... 11+ more popular enthusiast vehicles
+   }
+   ```
+5. **Progressive Web App Foundation** 📋 MODERN REQUIREMENT
+   - Mobile-responsive design for configuration viewing
+   - PWA manifest and service worker implementation
+   - Offline configuration editing capability
+6. **DTC Integration System** 📋 PROFESSIONAL FEATURE
+   - Diagnostic trouble code scanning and management
+   - Comprehensive DTC database with descriptions
+   - Freeze frame data capture and analysis
+7. **Advanced Data Export** 📋 PROFESSIONAL
+   - Multiple formats: Excel, MATLAB, JSON, GPX
+   - Scheduled exports and cloud storage integration
+   - Integration with popular analysis tools
 
 ### **Phase 6+ - Advanced Features** 🔮 *FUTURE PHASES*
 **Game-changing but complex implementations:**
@@ -749,8 +916,9 @@ This roadmap outlines planned features and enhancements for GaugeForge, organize
 11. **3D Gauge Visualization** 📋 IMPRESSIVE
 12. **Machine Learning Analytics** 📋 CUTTING-EDGE
 
-### **Immediate Quick Wins** ⚡ *CAN BE DONE ANYTIME*
+### **Immediate Quick Wins** ⚡ *CAN BE DONE ANYTIME (1-3 DAYS EACH)*
 - [x] **Export gauge configurations** individually → Already possible
+- [ ] **Fix Jest dependency** for test infrastructure → `npm install jest --save-dev`
 - [ ] **Import gauge sets** between configurations
 - [ ] **Duplicate gauge** functionality in GUI  
 - [ ] **Configuration validation** improvements
@@ -765,6 +933,19 @@ This roadmap outlines planned features and enhancements for GaugeForge, organize
 - [ ] **Gauge testing wizard** (step-by-step validation)
 - [ ] **Pin assignment validator** (prevents conflicts)
 - [ ] **Configuration diff viewer** (compare configs)
+- [ ] **Template preview system** with screenshots
+- [ ] **Vehicle detection wizard** (VIN-based auto-configuration)
+- [ ] **Backup configuration reminder** (prevent data loss)
+
+### **Critical Bug Fixes** ⚠️ *HIGH PRIORITY (1-2 WEEKS)*
+- [ ] **PID Manager method signatures** - Fix missing reset() and setOBDManager() methods
+- [ ] **Auto-discovery algorithms** - Fix empty results from vehicle PID detection  
+- [ ] **VIN identification system** - Fix null returns from manufacturer detection
+- [ ] **Hysteresis condition logic** - Fix conditional PID activation edge cases
+- [ ] **Memory leak detection** - Identify and fix resource management issues
+- [ ] **Dependency security audit** - Update vulnerable packages and Electron version
+- [ ] **Test suite reliability** - Fix flaky tests and improve test isolation
+- [ ] **Error logging system** - Implement comprehensive error tracking and reporting
 
 ### **Community & Documentation** 📚 *ONGOING*
 - [ ] **Video tutorials** for common tasks
