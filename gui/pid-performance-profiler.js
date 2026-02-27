@@ -90,6 +90,11 @@ class PerformanceMetrics {
     this.metrics.errorRate.recentErrors = this.metrics.errorRate.recentErrors
       .filter(error => error.timestamp > oneHourAgo);
 
+    // Record response time for failed queries (e.g. timeouts) for accurate performance assessment
+    if (responseTime > 0) {
+      this.updateResponseTime(responseTime);
+    }
+
     this.updateReliability(false);
   }
 

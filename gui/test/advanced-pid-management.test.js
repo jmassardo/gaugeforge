@@ -19,7 +19,7 @@ const { EnhancedManufacturerPIDLibrary } = require('../enhanced-manufacturer-pid
 
 describe('Advanced PID Management System Integration Tests', () => {
   let pidManager;
-  let multiByteParsер;
+  let multiByteParser;
   let responseValidator;
   let pidScheduler;
   let manufacturerLibrary;
@@ -27,7 +27,7 @@ describe('Advanced PID Management System Integration Tests', () => {
   beforeEach(() => {
     // Initialize all components
     pidManager = new AdvancedPIDManager();
-    multiByteParsер = new EnhancedMultiBytePIDParser();
+    multiByteParser = new EnhancedMultiBytePIDParser();
     responseValidator = new PIDResponseValidator();
     pidScheduler = new IntelligentPIDScheduler();
     manufacturerLibrary = new EnhancedManufacturerPIDLibrary();
@@ -36,7 +36,7 @@ describe('Advanced PID Management System Integration Tests', () => {
   afterEach(() => {
     // Clean up after each test
     pidManager.reset();
-    multiByteParsер.reset();
+    multiByteParser.reset();
     responseValidator.reset();
     pidScheduler.stopPolling();
     manufacturerLibrary.reset();
@@ -150,7 +150,7 @@ describe('Advanced PID Management System Integration Tests', () => {
 
       testCases.forEach(({ dataType, bytes, expected }) => {
         // Register test PID
-        multiByteParsер.registerPID(`TEST_${dataType}`, {
+        multiByteParser.registerPID(`TEST_${dataType}`, {
           name: `Test ${dataType}`,
           dataType: dataType,
           formula: 'raw',
@@ -161,7 +161,7 @@ describe('Advanced PID Management System Integration Tests', () => {
         const mockResponse = `41FF${bytes.map(b => b.toString(16).padStart(2, '0').toUpperCase()).join('')}`;
         
         // Parse and validate
-        const result = multiByteParsер.parseMultiBytePID(`TEST_${dataType}`, mockResponse);
+        const result = multiByteParser.parseMultiBytePID(`TEST_${dataType}`, mockResponse);
         expect(result.success).toBe(true);
         expect(result.value).toBe(expected);
       });
@@ -185,7 +185,7 @@ describe('Advanced PID Management System Integration Tests', () => {
     });
 
     test('should apply complex formulas safely', () => {
-      multiByteParsер.registerPID('FORMULA_TEST', {
+      multiByteParser.registerPID('FORMULA_TEST', {
         name: 'Formula Test',
         dataType: 'UINT16_BE',
         formula: '((A*256)+B)*0.25 + abs(C-128)',
@@ -194,7 +194,7 @@ describe('Advanced PID Management System Integration Tests', () => {
       });
 
       const mockResponse = '41FF10204030'; // A=0x10, B=0x20, C=0x40
-      const result = multiByteParsер.parseMultiBytePID('FORMULA_TEST', mockResponse);
+      const result = multiByteParser.parseMultiBytePID('FORMULA_TEST', mockResponse);
       
       expect(result.success).toBe(true);
       // ((16*256)+32)*0.25 + abs(64-128) = 1032 + 64 = 1096
@@ -438,7 +438,7 @@ describe('Advanced PID Management System Integration Tests', () => {
       pidScheduler.addPID('E2E_TEST', customPID);
 
       // 4. Parse response
-      const parseResult = await multiByteParsер.parseMultiBytePID('E2E_TEST', '41FF1020', customPID);
+      const parseResult = await multiByteParser.parseMultiBytePID('E2E_TEST', '41FF1020', customPID);
       expect(parseResult.success).toBe(true);
 
       // 5. Validate parsed response
@@ -455,7 +455,7 @@ describe('Advanced PID Management System Integration Tests', () => {
     test('should handle error scenarios gracefully', async () => {
       // Test malformed response handling
       const malformedResponse = 'INVALID_RESPONSE';
-      const parseResult = await multiByteParsер.parseMultiBytePID('010C', malformedResponse);
+      const parseResult = await multiByteParser.parseMultiBytePID('010C', malformedResponse);
       expect(parseResult.success).toBe(false);
       expect(parseResult.error).toBeDefined();
 
@@ -509,7 +509,7 @@ describe('Advanced PID Management System Integration Tests', () => {
           const pidCode = pidCodes[j];
           const response = responses[j];
           
-          const parseResult = await multiByteParsер.parseMultiBytePID(pidCode, response);
+          const parseResult = await multiByteParser.parseMultiBytePID(pidCode, response);
           const validationResult = await responseValidator.validatePIDResponse(pidCode, response, parseResult.value);
           
           expect(parseResult.success).toBe(true);
@@ -576,7 +576,7 @@ describe('Advanced PID Management System Integration Tests', () => {
       expect(managerConfig.dataType).toBe(pidConfig.dataType);
 
       // Parse with the same configuration
-      const parseResult = await multiByteParsер.parseMultiBytePID('CONSISTENCY_TEST', '410C1A2B', pidConfig);
+      const parseResult = await multiByteParser.parseMultiBytePID('CONSISTENCY_TEST', '410C1A2B', pidConfig);
       expect(parseResult.success).toBe(true);
 
       // Validate parsed result

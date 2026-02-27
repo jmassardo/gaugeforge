@@ -375,8 +375,11 @@ class SmartPIDGrouper {
     for (const pidCode of pidList) {
       const pidInfo = this.getPIDInfo(pidCode);
       
-      // Categorize by function
-      if (this.isEnginePID(pidCode)) {
+      // Categorize by function - check manufacturer first (Mode 22) since 22E/22T/22F/22P
+      // are manufacturer sub-modes that could also match engine/transmission/fuel/performance
+      if (this.isManufacturerPID(pidCode)) {
+        categories.manufacturer.push(pidCode);
+      } else if (this.isEnginePID(pidCode)) {
         categories.engine.push(pidCode);
       } else if (this.isTransmissionPID(pidCode)) {
         categories.transmission.push(pidCode);
@@ -390,8 +393,6 @@ class SmartPIDGrouper {
         categories.performance.push(pidCode);
       } else if (this.isDiagnosticPID(pidCode)) {
         categories.diagnostics.push(pidCode);
-      } else if (this.isManufacturerPID(pidCode)) {
-        categories.manufacturer.push(pidCode);
       }
 
       // Categorize by update frequency
@@ -701,7 +702,8 @@ class SmartPIDGrouper {
   }
 
   isManufacturerPID(pidCode) {
-    return pidCode.startsWith('22') && !['22E', '22T', '22F', '22P'].some(prefix => pidCode.startsWith(prefix));
+    // Mode 22 PIDs are manufacturer-specific (22F=Ford, 22E, 22T, 22P are manufacturer sub-modes)
+    return pidCode.startsWith('22');
   }
 
   areResponseTimesCompatible(pid1, pid2, rules) {
