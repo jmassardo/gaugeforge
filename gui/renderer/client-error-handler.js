@@ -58,8 +58,29 @@ class ClientErrorHandler {
                 this.errors = this.errors.slice(0, this.maxErrors);
             }
 
-            // Report to main process
-            const result = await window.electronAPI.errorHandler.reportError(error);
+            // Report to main process using correct API with safety checks
+            let result = null;
+            try {
+                if (window.gaugeForgeAPI?.errorHandler?.reportError) {
+                    result = await window.gaugeForgeAPI.errorHandler.reportError(error);
+                } else if (window.electronAPI?.errorHandler?.reportError) {
+                    result = await window.electronAPI.errorHandler.reportError(error);
+                } else {
+                    console.warn('Error reporting API not available, logging locally');
+                    result = { 
+                        success: false, 
+                        error: 'No error reporting API available',
+                        userMessage: 'Application error logged locally'
+                    };
+                }
+            } catch (apiError) {
+                console.error('Failed to call error reporting API:', apiError);
+                result = { 
+                    success: false, 
+                    error: `API call failed: ${apiError.message}`,
+                    userMessage: 'Error reporting temporarily unavailable'
+                };
+            }
             
             if (result.success) {
                 // Show user-friendly message if available

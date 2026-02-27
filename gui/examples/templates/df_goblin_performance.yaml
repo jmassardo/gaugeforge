@@ -1,0 +1,153 @@
+template:
+  id: "df_goblin_performance"
+  name: "DF Goblin - Performance 6-Gauge Track Setup"
+  description: "Advanced DF Goblin configuration for track use with boost pressure, EGT, oil temp, and comprehensive monitoring. Ideal for performance driving and data logging."
+  version: "1.0"
+  author: "GaugeForge Team"
+  tested: true
+  tags: ["df-goblin", "performance", "track", "boost", "advanced"]
+  vehicle:
+    make: "DF Goblin"
+    model: "Performance"
+    year: "2020-2024"
+    engine: "2.0L Turbo LNF (Cobalt SS)"
+    drivetrain: "RWD"
+    trim: "Performance Kit"
+  configuration:
+    platform: "arduino_mega"
+    gauges:
+      - name: "Speedometer"
+        pidCode: "010D"
+        minValue: 0
+        maxValue: 180
+        unit: "mph"
+        pins:
+          A1: 22
+          A2: 24
+          B1: 26
+          B2: 28
+        position:
+          x: 50
+          y: 50
+        gaugeType: "single"
+        formula: "x * 0.621371"
+        enabled: true
+      - name: "Tachometer"
+        pidCode: "010C"
+        minValue: 0
+        maxValue: 8500
+        unit: "rpm"
+        pins:
+          A1: 30
+          A2: 32
+          B1: 34
+          B2: 36
+        position:
+          x: 250
+          y: 50
+        gaugeType: "single"
+        formula: "((A*256)+B)/4"
+        enabled: true
+      - name: "Boost Pressure"
+        pidCode: "010B"
+        minValue: -10
+        maxValue: 25
+        unit: "psi"
+        pins:
+          A1: 38
+          A2: 40
+          B1: 42
+          B2: 44
+        position:
+          x: 450
+          y: 50
+        gaugeType: "single"
+        formula: "(x - 101.325) * 0.145038"
+        enabled: true
+      - name: "Coolant Temperature"
+        pidCode: "0105"
+        minValue: 160
+        maxValue: 240
+        unit: "°F"
+        pins:
+          A1: 46
+          A2: 48
+          B1: 50
+          B2: 52
+        position:
+          x: 50
+          y: 250
+        gaugeType: "single"
+        formula: "(x - 40) * 9/5 + 32"
+        enabled: true
+      - name: "Oil Temperature"
+        pidCode: "015C"
+        minValue: 180
+        maxValue: 280
+        unit: "°F"
+        pins:
+          A1: 14
+          A2: 15
+          B1: 16
+          B2: 17
+        position:
+          x: 250
+          y: 250
+        gaugeType: "single"
+        formula: "(x - 40) * 9/5 + 32"
+        enabled: true
+      - name: "Fuel Pressure"
+        pidCode: "0123"
+        minValue: 0
+        maxValue: 80
+        unit: "psi"
+        pins:
+          A1: 18
+          A2: 19
+          B1: 20
+          B2: 21
+        position:
+          x: 450
+          y: 250
+        gaugeType: "single"
+        formula: "x * 0.0796"
+        enabled: true
+    obd:
+      protocol: "ISO15765"
+      baudRate: 500000
+      timeout: 500
+    alerts:
+      - type: "critical"
+        condition: "coolant_temp > 230"
+        message: "CRITICAL: Engine overheating!"
+      - type: "critical"
+        condition: "oil_temp > 270"
+        message: "CRITICAL: Oil overheating!"
+      - type: "warning"
+        condition: "boost_pressure > 20"
+        message: "High boost pressure - monitor closely"
+      - type: "warning"
+        condition: "fuel_pressure < 35"
+        message: "Low fuel pressure detected"
+      - type: "info"
+        condition: "boost_pressure > 15"
+        message: "High performance mode active"
+  compatibility:
+    arduinoMega: true
+    arduinoNano: false
+    esp32: true
+    notes:
+      - "Requires Arduino Mega for 6+ gauge support"
+      - "Some PIDs may require manufacturer-specific codes"
+      - "Consider CAN bus interface for better data rates"
+      - "Recommended for track use with data logging"
+  documentation:
+    setupInstructions: "Advanced setup requiring 6 X27 motors and high-speed OBD interface. Verify PID availability on your specific ECU."
+    wiringDiagram: "https://github.com/jmassardo/goblin-gauge/blob/main/HARDWARE.md#performance-setup"
+    troubleshooting:
+      - issue: "Boost gauge reading incorrect"
+        solution: "Verify MAP sensor calibration and atmospheric pressure offset"
+      - issue: "Oil temperature not available"
+        solution: "PID 015C may not be supported - try manufacturer-specific codes"
+      - issue: "High CAN bus errors"
+        solution: "Use proper CAN termination and shielded cables"

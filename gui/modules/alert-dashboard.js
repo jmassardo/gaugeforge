@@ -13,11 +13,13 @@
  * @author GaugeForge Team
  */
 
+// Main process version - uses Node.js EventEmitter
 const { EventEmitter } = require('events');
 
 /**
- * Alert Dashboard Manager
+ * Alert Dashboard Manager  
  * Main interface controller for alert system management
+ * Note: This is the main process version that uses Node.js EventEmitter
  */
 class AlertDashboard extends EventEmitter {
     constructor(alertSystem, container) {

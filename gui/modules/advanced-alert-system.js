@@ -13,6 +13,7 @@
  * @author GaugeForge Team
  */
 
+// Main process version - uses Node.js EventEmitter
 const { EventEmitter } = require('events');
 
 /**

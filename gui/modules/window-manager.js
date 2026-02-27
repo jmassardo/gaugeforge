@@ -45,7 +45,7 @@ class WindowManager {
 
         this.mainWindow.loadFile('renderer/index.html');
 
-        // Add Content Security Policy
+        // Add Content Security Policy and security headers
         this.mainWindow.webContents.session.webRequest.onHeadersReceived((details, callback) => {
             callback({
                 responseHeaders: {
@@ -58,8 +58,15 @@ class WindowManager {
                         "font-src 'self'; " +
                         "connect-src 'self'; " +
                         "frame-src 'none'; " +
-                        "object-src 'none';"
-                    ]
+                        "object-src 'none'; " +
+                        "base-uri 'self'; " +
+                        "form-action 'self';"
+                    ],
+                    'X-Content-Type-Options': ['nosniff'],
+                    'X-Frame-Options': ['DENY'],
+                    'X-XSS-Protection': ['1; mode=block'],
+                    'Referrer-Policy': ['strict-origin-when-cross-origin'],
+                    'Permissions-Policy': ['geolocation=(), microphone=(), camera=()']
                 }
             });
         });
@@ -82,6 +89,29 @@ class WindowManager {
                     console.warn('Failed to set dock icon:', error.message);
                 }
             }
+        });
+
+        // Security: Prevent navigation to external URLs
+        this.mainWindow.webContents.on('will-navigate', (event, url) => {
+            // Allow navigation only to local files
+            if (!url.startsWith('file://')) {
+                console.warn('Blocked navigation to external URL:', url);
+                event.preventDefault();
+            }
+        });
+
+        // Security: Prevent opening new windows
+        this.mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+            console.warn('Blocked attempt to open new window:', url);
+            return { action: 'deny' };
+        });
+
+        // Security: Disable web security features that could be exploited
+        this.mainWindow.webContents.on('certificate-error', (event, url, error, certificate, callback) => {
+            // In production, always reject certificate errors
+            event.preventDefault();
+            callback(false);
+            console.error('Certificate error:', error, 'for URL:', url);
         });
 
         this.mainWindow.on('closed', () => {

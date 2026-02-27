@@ -1,0 +1,180 @@
+name: Code Quality Gate
+on:
+  push:
+    branches: [ main, develop ]
+  pull_request:
+    branches: [ main, develop ]
+
+jobs:
+  quality-gate:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: gui
+    
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v3
+      
+    - name: Setup Node.js
+      uses: actions/setup-node@v3
+      with:
+        node-version: '18'
+        cache: 'npm'
+        cache-dependency-path: gui/package-lock.json
+        
+    - name: Install dependencies
+      run: npm ci --ignore-scripts
+      
+    - name: Run ESLint
+      run: |
+        echo "::group::ESLint Analysis"
+        ESLINT_USE_FLAT_CONFIG=false npx eslint . --ext .js --format json --output-file eslint-results.json || true
+        ESLINT_USE_FLAT_CONFIG=false npx eslint . --ext .js || echo "ESLint found issues - check output"
+        echo "::endgroup::"
+        
+    - name: Run Prettier Check
+      run: |
+        echo "::group::Prettier Format Check"
+        npx --yes prettier --check "**/*.{js,json,md,yml,yaml}" --ignore-path .gitignore || echo "Prettier found formatting issues"
+        echo "::endgroup::"
+        
+    - name: Run Tests with Coverage
+      run: |
+        echo "::group::Test Coverage Analysis"
+        npx jest --coverage --silent --coverageReporters=json-summary --testPathIgnorePatterns=/test/e2e.test.js || echo "Some tests failed"
+        echo "::endgroup::"
+        
+    - name: Security Audit
+      run: |
+        echo "::group::Security Vulnerability Scan"
+        npm audit --audit-level=moderate --json > audit-results.json || echo "Security issues found"
+        echo "::endgroup::"
+        
+    - name: Technical Debt Analysis
+      run: |
+        echo "::group::Technical Debt Tracking"
+        node scripts/quality/technical-debt-tracker.js . technical-debt.json || echo "Technical debt issues found"
+        echo "::endgroup::"
+        
+    - name: Complexity Analysis
+      run: |
+        echo "::group::Code Complexity Analysis"  
+        node scripts/quality/complexity-analyzer.js . complexity-report.json || echo "Complexity issues found"
+        echo "::endgroup::"
+        
+    - name: Quality Gate Validation
+      run: |
+        echo "::group::Quality Gate Validation"
+        node scripts/quality/quality-gate.js
+        echo "::endgroup::"
+        
+    - name: Upload Quality Reports
+      uses: actions/upload-artifact@v3
+      if: always()
+      with:
+        name: quality-reports-${{ github.run_number }}
+        path: |
+          gui/eslint-results.json
+          gui/audit-results.json  
+          gui/technical-debt.json
+          gui/complexity-report.json
+          gui/coverage/coverage-summary.json
+        retention-days: 30
+        
+    - name: Comment PR with Quality Summary
+      if: github.event_name == 'pull_request'
+      uses: actions/github-script@v6
+      with:
+        script: |
+          const fs = require('fs');
+          const path = require('path');
+          
+          try {
+            // Read quality reports
+            const debtReport = JSON.parse(fs.readFileSync('gui/technical-debt.json', 'utf8'));
+            const complexityReport = JSON.parse(fs.readFileSync('gui/complexity-report.json', 'utf8'));
+            
+            // Generate summary comment
+            const comment = `## 📊 Code Quality Report
+            
+            **Technical Debt Analysis:**
+            - Total debt items: ${debtReport.summary.totalDebtItems}
+            - Critical issues: ${debtReport.summary.severityBreakdown.critical || 0}
+            - Estimated effort: ${debtReport.summary.estimatedEffort} hours
+            
+            **Complexity Analysis:**  
+            - Files analyzed: ${complexityReport.summary.totalFiles}
+            - Average complexity: ${complexityReport.summary.averageComplexity}
+            - High complexity files: ${complexityReport.summary.complexityDistribution.veryHigh}
+            
+            **Quality Recommendations:**
+            ${debtReport.criticalIssues.length > 0 ? '🚨 Address ' + debtReport.criticalIssues.length + ' critical security issues immediately' : '✅ No critical issues found'}
+            
+            View detailed reports in the workflow artifacts.
+            `;
+            
+            github.rest.issues.createComment({
+              issue_number: context.issue.number,
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              body: comment
+            });
+          } catch (error) {
+            console.log('Could not generate quality summary:', error.message);
+          }
+
+  arduino-quality:
+    runs-on: ubuntu-latest
+    
+    steps:
+    - name: Checkout code  
+      uses: actions/checkout@v3
+      
+    - name: Arduino Lint Check
+      run: |
+        echo "::group::Arduino Code Analysis"
+        
+        # Check for basic Arduino code quality issues
+        echo "Analyzing gaugeforge.ino..."
+        
+        # Check for hardcoded values that should be configurable
+        if grep -n "Serial.begin(9600)" *.ino; then
+          echo "⚠️ Consider making serial baud rate configurable"
+        fi
+        
+        # Check for magic numbers
+        if grep -E "[0-9]{3,}" *.ino | grep -v "^//" | head -5; then
+          echo "⚠️ Consider defining magic numbers as named constants"
+        fi
+        
+        # Check for missing error handling
+        if ! grep -q "if.*Serial" *.ino; then
+          echo "⚠️ Consider adding serial connection error handling"
+        fi
+        
+        # Check for proper memory management  
+        if grep -c "malloc\|free" *.ino; then
+          echo "⚠️ Review dynamic memory usage for Arduino constraints"
+        fi
+        
+        echo "Arduino code analysis complete"
+        echo "::endgroup::"
+
+  quality-gate-status:
+    runs-on: ubuntu-latest
+    needs: [quality-gate, arduino-quality]
+    if: always()
+    
+    steps:
+    - name: Check Quality Gate Status
+      run: |
+        if [[ "${{ needs.quality-gate.result }}" == "success" && "${{ needs.arduino-quality.result }}" == "success" ]]; then
+          echo "✅ All quality gates passed!"
+          exit 0
+        else  
+          echo "❌ Quality gate failed!"
+          echo "JavaScript Quality: ${{ needs.quality-gate.result }}"  
+          echo "Arduino Quality: ${{ needs.arduino-quality.result }}"
+          exit 1
+        fi

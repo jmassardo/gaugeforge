@@ -1,0 +1,72 @@
+{
+  "name": "GaugeForge - Automotive Gauge Configuration",
+  "short_name": "GaugeForge",
+  "description": "Professional automotive gauge cluster configuration tool for Arduino-based gauge systems",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0B0B0D",
+  "theme_color": "#FF4D23",
+  "categories": ["automotive", "utilities", "productivity", "tools"],
+  "lang": "en",
+  "dir": "ltr",
+  "prefer_related_applications": false,
+  "icons": [
+    {
+      "src": "../assets/logo.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "../assets/logo.png", 
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ],
+  "screenshots": [
+    {
+      "src": "../assets/screenshots/desktop.png",
+      "sizes": "1280x720",
+      "type": "image/png",
+      "form_factor": "wide",
+      "label": "Desktop Configuration Interface"
+    },
+    {
+      "src": "../assets/screenshots/mobile.png", 
+      "sizes": "375x812",
+      "type": "image/png",
+      "form_factor": "narrow",
+      "label": "Mobile Configuration Interface"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Quick Config",
+      "short_name": "Config",
+      "description": "Quickly open configuration editor",
+      "url": "/?shortcut=config",
+      "icons": [{ "src": "../assets/logo.png", "sizes": "96x96" }]
+    },
+    {
+      "name": "Live Data",
+      "short_name": "Live Data", 
+      "description": "Open live data monitoring",
+      "url": "/?shortcut=livedata",
+      "icons": [{ "src": "../assets/logo.png", "sizes": "96x96" }]
+    }
+  ],
+  "related_applications": [
+    {
+      "platform": "webapp",
+      "url": "https://gaugeforge.com"
+    }
+  ],
+  "serviceworker": {
+    "src": "sw.js",
+    "scope": "/",
+    "update_via_cache": "imports"
+  }
+}

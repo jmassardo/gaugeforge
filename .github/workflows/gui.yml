@@ -31,6 +31,24 @@ jobs:
       working-directory: gui
       run: npm ci
       
+    - name: Security Audit
+      working-directory: gui
+      run: |
+        echo "Running security audit..."
+        npm audit --audit-level moderate
+        
+    - name: Security Check with audit-ci
+      working-directory: gui
+      run: |
+        echo "Running audit-ci security check..."
+        npx audit-ci --moderate
+        
+    - name: Check for outdated packages
+      working-directory: gui
+      run: |
+        echo "Checking for outdated packages..."
+        npm outdated || true
+        
     - name: Lint JavaScript
       working-directory: gui
       run: |

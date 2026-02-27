@@ -1,5 +1,5 @@
 // ESLint configuration for GaugeForge GUI
-// Provides code quality and consistency checking
+// Basic configuration focusing on core code quality
 
 module.exports = {
   env: {
@@ -9,13 +9,7 @@ module.exports = {
     jest: true
   },
   extends: [
-    'eslint:recommended',
-    'plugin:node/recommended',
-    'plugin:jest/recommended'
-  ],
-  plugins: [
-    'node',
-    'jest'
+    'eslint:recommended'
   ],
   parserOptions: {
     ecmaVersion: 'latest',
@@ -38,7 +32,7 @@ module.exports = {
     'indent': ['error', 2],
     'quotes': ['error', 'single', { avoidEscape: true }],
     'semi': ['error', 'always'],
-    'comma-trailing': ['error', 'never'],
+    'comma-dangle': ['error', 'never'],
     'object-curly-spacing': ['error', 'always'],
     'array-bracket-spacing': ['error', 'never'],
     'space-before-function-paren': ['error', {
@@ -53,24 +47,7 @@ module.exports = {
     'prefer-const': 'error',
     'no-var': 'error',
     'prefer-arrow-callback': 'warn',
-    'arrow-spacing': 'error',
-    
-    // Node.js specific rules
-    'node/no-unpublished-require': 'off', // Allow dev dependencies
-    'node/no-missing-require': 'off', // Handled by module bundler
-    'node/no-unsupported-features/es-syntax': 'off', // Allow modern JS
-    
-    // Electron specific adjustments
-    'node/no-deprecated-api': 'warn',
-    'node/prefer-global/process': 'error',
-    'node/prefer-global/buffer': 'error',
-    
-    // Jest specific rules
-    'jest/no-disabled-tests': 'warn',
-    'jest/no-focused-tests': 'error',
-    'jest/no-identical-title': 'error',
-    'jest/prefer-to-have-length': 'warn',
-    'jest/valid-expect': 'error'
+    'arrow-spacing': 'error'
   },
   overrides: [
     {
@@ -95,9 +72,6 @@ module.exports = {
         'gaugeForgeAPI': 'readonly',
         'nodeUtils': 'readonly',
         'devTools': 'readonly'
-      },
-      rules: {
-        'node/no-unsupported-features/node-builtins': 'off'
       }
     },
     {
