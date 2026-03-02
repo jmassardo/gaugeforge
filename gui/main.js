@@ -18,7 +18,7 @@ const { AlertDashboard } = require('./modules/alert-dashboard');
 
 // Gauge Simulation Engine components
 const GaugeSimulationEngine = require('./modules/gauge-simulation-engine');
-const GaugeSimulationDashboard = require('./modules/gauge-simulation-dashboard');
+const { GaugeSimulationDashboard } = require('./modules/gauge-simulation-dashboard');
 
 // Error handling system
 const {

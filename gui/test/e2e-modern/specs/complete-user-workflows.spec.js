@@ -4,7 +4,7 @@
  */
 
 const { test, expect } = require('@playwright/test');
-const { _electron as electron } = require('playwright');
+const { _electron: electron } = require('playwright');
 const path = require('path');
 
 const { GaugeForgeApp } = require('../page-objects/gaugeforge-app');

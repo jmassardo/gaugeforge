@@ -139,20 +139,6 @@ class PlatformConfig {
 
     /**
      * Generates platform-specific Arduino code including includes, defines, setup, and loop sections
-     * 
-     * @returns {Object} Generated code sections for Arduino platform
-     * @returns {string[]} returns.includes - Array of #include statements
-     * @returns {string[]} returns.defines - Array of #define statements
-     * @returns {string[]} returns.setup - Array of setup() function code lines
-     * @returns {string[]} returns.loop - Array of loop() function code lines
-     * 
-     * @example
-     * const platform = new ArduinoMegaPlatform();
-     * const code = platform.generatePlatformCode();
-     * console.log(code.includes); // ['#include <X27.h>', '#include <SoftwareSerial.h>']
-     * console.log(code.setup); // ['pinMode(LED_BUILTIN, OUTPUT);']
-     * 
-     * @since 1.0.0
      */
     generatePlatformCode() {
         return {
@@ -161,6 +147,74 @@ class PlatformConfig {
             setup: this._getPlatformSetup(),
             loop: this._getPlatformLoop()
         };
+    }
+
+    /**
+     * Validate a gauge configuration against this platform
+     * @param {Object} config - Configuration with gauges array
+     * @returns {Object} Validation result with valid, errors, warnings
+     */
+    validateConfig(config) {
+        const errors = [];
+        const warnings = [];
+        const gauges = config.gauges || [];
+        const maxGauges = this.getMaxGauges();
+
+        if (gauges.length > maxGauges) {
+            errors.push(`Exceeds maximum gauge count: ${gauges.length} configured but platform supports ${maxGauges}`);
+        }
+
+        // Check for pin conflicts
+        const allPins = [];
+        gauges.forEach((gauge, idx) => {
+            if (gauge.pins) {
+                gauge.pins.forEach(pin => {
+                    if (allPins.includes(pin)) {
+                        errors.push(`Pin conflict on pin ${pin}`);
+                    }
+                    allPins.push(pin);
+                });
+            }
+        });
+
+        return { valid: errors.length === 0, errors, warnings };
+    }
+
+    /**
+     * Generate Arduino code string for this platform
+     * @param {Object} config - Configuration with gauges
+     * @returns {string} Generated Arduino code
+     */
+    generateCode(config) {
+        const gauges = config.gauges || [];
+        let code = `// ${this.displayName} - GaugeForge Generated Code\n`;
+        code += '#include <SwitecX25.h>\n\n';
+
+        gauges.forEach(gauge => {
+            if (gauge.pins) {
+                const pinsStr = gauge.pins.join(', ');
+                const name = (gauge.name || 'gauge').toLowerCase().replace(/[^a-z0-9]/g, '');
+                const min = gauge.min || 0;
+                const max = gauge.max || 315;
+                code += `SwitecX25 ${name}(${max - min}, ${pinsStr});\n`;
+            }
+        });
+
+        code += '\nvoid setup() {\n';
+        gauges.forEach(gauge => {
+            const name = (gauge.name || 'gauge').toLowerCase().replace(/[^a-z0-9]/g, '');
+            code += `  ${name}.zero();\n`;
+        });
+        code += '}\n';
+
+        code += '\nvoid loop() {\n';
+        gauges.forEach(gauge => {
+            const name = (gauge.name || 'gauge').toLowerCase().replace(/[^a-z0-9]/g, '');
+            code += `  ${name}.update();\n`;
+        });
+        code += '}\n';
+
+        return code;
     }
 
     /**
@@ -242,10 +296,11 @@ class ArduinoMegaPlatform extends PlatformConfig {
      * @since 1.0.0
      */
     constructor() {
-        super('arduino-mega', 'Arduino Mega 2560', {
+        super('mega2560', 'Arduino Mega 2560', {
             maxGauges: 12,
             digitalPins: [
                 '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13',
+                '14', '15', '16', '17', '18', '19', '20', '21',
                 '22', '23', '24', '25', '26', '27', '28', '29', '30', '31', '32', '33',
                 '34', '35', '36', '37', '38', '39', '40', '41', '42', '43', '44', '45',
                 '46', '47', '48', '49', '50', '51', '52', '53'
@@ -298,7 +353,7 @@ class ArduinoNanoPlatform extends PlatformConfig {
      * @since 1.0.0
      */
     constructor() {
-        super('arduino-nano', 'Arduino Nano', {
+        super('nano', 'Arduino Nano', {
             maxGauges: 3,
             digitalPins: ['2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13'],
             analogPins: ['A0', 'A1', 'A2', 'A3', 'A4', 'A5', 'A6', 'A7'],
@@ -558,9 +613,16 @@ class PlatformManager extends EventEmitter {
             this.emit('platformRegistered', platform);
         });
 
+        // Register short name aliases for convenience
+        this._aliases = {
+            'arduino-mega': 'mega2560',
+            'arduino-nano': 'nano',
+            'esp32': 'esp32',
+            'stm32': 'stm32'
+        };
+
         // Default to Arduino Mega
-        this.currentPlatform = this.platforms.get('arduino-mega');
-        console.log('Platform Manager initialized with', this.platforms.size, 'platforms');
+        this.currentPlatform = this.platforms.get('mega2560');
     }
 
     /**
@@ -595,6 +657,14 @@ class PlatformManager extends EventEmitter {
             features: Array.from(platform.features),
             maxGauges: platform.getMaxGauges()
         }));
+    }
+
+    /**
+     * Gets supported platforms (alias for getAllPlatforms)
+     * Returns platform objects that include the short name
+     */
+    getSupportedPlatforms() {
+        return Array.from(this.platforms.values());
     }
 
     /**
@@ -679,7 +749,15 @@ class PlatformManager extends EventEmitter {
      * @since 1.0.0
      */
     getPlatform(name) {
-        return this.platforms.get(name);
+        // Direct lookup first
+        if (this.platforms.has(name)) {
+            return this.platforms.get(name);
+        }
+        // Try alias lookup
+        if (this._aliases && this._aliases[name]) {
+            return this.platforms.get(this._aliases[name]) || null;
+        }
+        return null;
     }
 
     /**
@@ -893,6 +971,38 @@ class PlatformManager extends EventEmitter {
             assignments,
             maxPossible: assignments.length
         };
+    }
+
+    /**
+     * Validate a configuration (convenience method with platform selection from config)
+     * Accepts config.platform as platform identifier (supporting aliases)
+     * Accepts config.gauges as array of {name, pins} objects
+     */
+    validateConfig(config) {
+        // Select platform from config if specified
+        const platformName = config.platform;
+        const platform = platformName ? this.getPlatform(platformName) : this.currentPlatform;
+
+        if (!platform) {
+            return { valid: false, errors: [`Unknown platform: ${platformName}`], warnings: [] };
+        }
+
+        return platform.validateConfig(config);
+    }
+
+    /**
+     * Generate Arduino code string (convenience method)
+     * Uses platform from config or current platform
+     */
+    generateCode(config) {
+        const platformName = config.platform;
+        const platform = platformName ? this.getPlatform(platformName) : this.currentPlatform;
+
+        if (!platform) {
+            throw new Error(`Unknown platform: ${platformName}`);
+        }
+
+        return platform.generateCode(config);
     }
 }
 

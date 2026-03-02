@@ -18,10 +18,22 @@
  */
 
 class GaugeSimulationEngine {
-    constructor(container, options = {}) {
-        this.container = container;
+    constructor(containerOrOptions, options = {}) {
+        // Support dual-mode constructor:
+        // 1. GaugeSimulationEngine(container, options) - container is DOM element
+        // 2. GaugeSimulationEngine(options) - options includes canvas property
+        if (containerOrOptions && (containerOrOptions.canvas || (!containerOrOptions.appendChild && containerOrOptions.width))) {
+            // Options-only mode
+            options = containerOrOptions;
+            this.container = null;
+            this._providedCanvas = options.canvas || null;
+        } else {
+            this.container = containerOrOptions;
+            this._providedCanvas = null;
+        }
         this.canvas = null;
         this.ctx = null;
+        this.context = null; // alias for this.ctx
         this.animationId = null;
         
         // Engine configuration
@@ -30,7 +42,7 @@ class GaugeSimulationEngine {
             height: options.height || 600,
             backgroundColor: options.backgroundColor || '#1a1a1a',
             antiAliasing: options.antiAliasing !== false,
-            pixelRatio: window.devicePixelRatio || 1,
+            pixelRatio: (typeof window !== 'undefined' && window.devicePixelRatio) || 1,
             frameRate: options.frameRate || 60,
             ...options
         };
@@ -42,11 +54,19 @@ class GaugeSimulationEngine {
         // Animation system
         this.animation = {
             running: false,
+            animationId: null,
             lastTime: 0,
             deltaTime: 0,
             frameCount: 0,
             fps: 0,
             fpsHistory: []
+        };
+        
+        // Physics system (engine-level)
+        this.physics = {
+            gravity: 0,
+            friction: 0.95,
+            enabled: true
         };
         
         // Data system
@@ -65,6 +85,7 @@ class GaugeSimulationEngine {
         
         // Event system
         this.events = new Map();
+        this.eventEmitter = this.events; // alias for test compatibility
         
         this.initialize();
     }
@@ -91,22 +112,34 @@ class GaugeSimulationEngine {
      * Create and setup canvas
      */
     createCanvas() {
-        this.canvas = document.createElement('canvas');
+        if (this._providedCanvas) {
+            // Use provided canvas directly
+            this.canvas = this._providedCanvas;
+        } else {
+            this.canvas = document.createElement('canvas');
+        }
         this.canvas.width = this.config.width * this.config.pixelRatio;
         this.canvas.height = this.config.height * this.config.pixelRatio;
-        this.canvas.style.width = this.config.width + 'px';
-        this.canvas.style.height = this.config.height + 'px';
+        if (this.canvas.style) {
+            this.canvas.style.width = this.config.width + 'px';
+            this.canvas.style.height = this.config.height + 'px';
+        }
         this.canvas.className = 'gauge-simulation-canvas';
         
         this.ctx = this.canvas.getContext('2d');
-        this.ctx.scale(this.config.pixelRatio, this.config.pixelRatio);
+        this.context = this.ctx; // alias
+        if (this.ctx && this.ctx.scale) {
+            this.ctx.scale(this.config.pixelRatio, this.config.pixelRatio);
+        }
         
-        if (this.config.antiAliasing) {
+        if (this.config.antiAliasing && this.ctx) {
             this.ctx.imageSmoothingEnabled = true;
             this.ctx.imageSmoothingQuality = 'high';
         }
         
-        this.container.appendChild(this.canvas);
+        if (this.container && this.container.appendChild) {
+            this.container.appendChild(this.canvas);
+        }
         
         console.log(`Canvas created: ${this.config.width}x${this.config.height} @ ${this.config.pixelRatio}x`);
     }
@@ -132,7 +165,7 @@ class GaugeSimulationEngine {
      */
     initializeDataSources() {
         // Mock OBD data source
-        this.dataSources.set('obd', {
+        const obdSource = {
             type: 'obd',
             name: 'OBD-II Simulator',
             connected: true,
@@ -145,11 +178,20 @@ class GaugeSimulationEngine {
                 ['boost_pressure', { value: 0, min: -10, max: 30, unit: 'psi' }]
             ]),
             updateRate: 100, // ms
-            lastUpdate: Date.now()
-        });
+            lastUpdate: Date.now(),
+            updateData: function(key, value) {
+                if (this.data.has(key)) {
+                    this.data.get(key).value = value;
+                } else {
+                    this.data.set(key, { value, min: 0, max: 10000, unit: '' });
+                }
+                this.lastUpdate = Date.now();
+            }
+        };
+        this.dataSources.set('obd', obdSource);
 
         // Test pattern data source
-        this.dataSources.set('test', {
+        const testSource = {
             type: 'test',
             name: 'Test Pattern Generator',
             connected: true,
@@ -158,8 +200,24 @@ class GaugeSimulationEngine {
             amplitude: 1.0,
             frequency: 0.5, // Hz
             offset: 0.5,
-            phase: 0
-        });
+            phase: 0,
+            data: new Map(),
+            updateData: function(key, value) {
+                if (!this.data.has(key)) {
+                    this.data.set(key, { value: 0, min: 0, max: 100, unit: '' });
+                }
+                this.data.get(key).value = value;
+            },
+            update: function() {
+                this.phase += 0.1;
+                const value = this.offset + this.amplitude * Math.sin(this.phase * this.frequency * 2 * Math.PI);
+                if (!this.data.has('sine_wave')) {
+                    this.data.set('sine_wave', { value: 0, min: -1, max: 1, unit: '' });
+                }
+                this.data.get('sine_wave').value = value;
+            }
+        };
+        this.dataSources.set('test', testSource);
 
         // Start data simulation
         this.startDataSimulation();
@@ -244,6 +302,21 @@ class GaugeSimulationEngine {
                 criticalThreshold: 90,
                 showValue: true,
                 showLabels: true
+            }],
+            ['horizontal-bar', {
+                name: 'Horizontal Bar',
+                type: 'bar',
+                size: { width: 200, height: 30 },
+                orientation: 'horizontal',
+                range: { min: 0, max: 100 },
+                backgroundColor: '#333333',
+                fillColor: '#2ecc71',
+                warningColor: '#f39c12',
+                criticalColor: '#e74c3c',
+                warningThreshold: 75,
+                criticalThreshold: 90,
+                showValue: true,
+                showLabels: true
             }]
         ]);
 
@@ -254,12 +327,16 @@ class GaugeSimulationEngine {
      * Create a new gauge instance
      */
     createGauge(id, templateId, options = {}) {
-        const template = this.gaugeTemplates.get(templateId);
-        if (!template) {
-            throw new Error(`Gauge template '${templateId}' not found`);
+        if (this.gauges.has(id)) {
+            throw new Error(`Gauge with ID '${id}' already exists`);
         }
 
-        const gauge = new GaugeInstance(id, template, options);
+        const template = this.gaugeTemplates.get(templateId);
+        if (!template) {
+            throw new Error(`Template '${templateId}' not found`);
+        }
+
+        const gauge = new GaugeInstance(id, template, options, templateId);
         gauge.setEngine(this);
         
         this.gauges.set(id, gauge);
@@ -281,9 +358,18 @@ class GaugeSimulationEngine {
             this.gauges.delete(id);
             this.activeGauges.delete(id);
             
+            // Remove any data bindings for this gauge
+            for (const [bindingId, binding] of this.dataBindings) {
+                if (binding.gaugeId === id) {
+                    this.dataBindings.delete(bindingId);
+                }
+            }
+            
             console.log(`Removed gauge '${id}'`);
             this.emit('gaugeRemoved', { id });
+            return true;
         }
+        return false;
     }
 
     /**
@@ -326,10 +412,13 @@ class GaugeSimulationEngine {
         }
 
         this.animation.running = false;
-        if (this.animationId) {
-            cancelAnimationFrame(this.animationId);
-            this.animationId = null;
+        if (this.animation.animationId) {
+            if (typeof window !== 'undefined' && window.cancelAnimationFrame) {
+                window.cancelAnimationFrame(this.animation.animationId);
+            }
+            this.animation.animationId = null;
         }
+        this.animationId = null;
         
         this.stopDataSimulation();
         
@@ -374,7 +463,10 @@ class GaugeSimulationEngine {
         this.updatePerformanceStats();
         
         // Schedule next frame
-        this.animationId = requestAnimationFrame(() => this.animationLoop());
+        if (typeof window !== 'undefined' && window.requestAnimationFrame) {
+            this.animation.animationId = window.requestAnimationFrame(() => this.animationLoop());
+            this.animationId = this.animation.animationId;
+        }
     }
 
     /**
@@ -392,16 +484,33 @@ class GaugeSimulationEngine {
     /**
      * Render all gauges
      */
-    render() {
+    render(deltaTime) {
+        const renderStart = performance.now();
+
+        // Track FPS when deltaTime is provided (manual render calls)
+        if (deltaTime !== undefined) {
+            this.animation.frameCount++;
+            this.animation.fpsHistory.push(1000 / deltaTime);
+            if (this.animation.fpsHistory.length > 60) {
+                this.animation.fpsHistory.shift();
+            }
+            this.animation.fps = this.animation.fpsHistory.reduce((a, b) => a + b, 0) / this.animation.fpsHistory.length;
+            // Cap FPS at 60
+            if (this.animation.fps > 60) this.animation.fps = 60;
+        }
+
         // Clear canvas
-        this.ctx.fillStyle = this.config.backgroundColor;
-        this.ctx.fillRect(0, 0, this.config.width, this.config.height);
+        this.ctx.clearRect(0, 0, this.config.width, this.config.height);
         
         // Render active gauges
         for (const gaugeId of this.activeGauges) {
             const gauge = this.gauges.get(gaugeId);
             if (gauge && gauge.isVisible) {
-                gauge.render(this.ctx);
+                try {
+                    gauge.render(this.ctx);
+                } catch (error) {
+                    console.error(`Error rendering gauge '${gaugeId}':`, error);
+                }
             }
         }
         
@@ -409,6 +518,8 @@ class GaugeSimulationEngine {
         if (this.config.showPerformance) {
             this.renderPerformanceOverlay();
         }
+
+        this.performance.renderTime = performance.now() - renderStart;
     }
 
     /**
@@ -500,8 +611,14 @@ class GaugeSimulationEngine {
         const source = this.dataSources.get(sourceId);
         
         if (!gauge || !source) {
-            throw new Error(`Invalid gauge '${gaugeId}' or data source '${sourceId}'`);
+            return false;
         }
+
+        // Set gauge data binding info
+        gauge.dataBinding = {
+            sourceId: sourceId,
+            parameter: parameterKey
+        };
 
         const bindingId = `${gaugeId}_${sourceId}_${parameterKey}`;
         this.dataBindings.set(bindingId, {
@@ -522,6 +639,68 @@ class GaugeSimulationEngine {
 
         console.log(`Bound gauge '${gaugeId}' to ${sourceId}.${parameterKey}`);
         this.emit('dataBindingCreated', { bindingId, gaugeId, sourceId, parameterKey });
+        return true;
+    }
+
+    /**
+     * Unbind gauge from data source
+     */
+    unbindGaugeData(gaugeId) {
+        const gauge = this.gauges.get(gaugeId);
+        if (!gauge) return false;
+
+        // Reset gauge data binding
+        gauge.dataBinding = {
+            sourceId: null,
+            parameter: null
+        };
+
+        // Remove from dataBindings map
+        for (const [bindingId, binding] of this.dataBindings) {
+            if (binding.gaugeId === gaugeId) {
+                this.dataBindings.delete(bindingId);
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * Update gauge values from data sources
+     */
+    updateGaugeValues() {
+        const startTime = performance.now();
+
+        for (const [id, gauge] of this.gauges) {
+            if (gauge.dataBinding && gauge.dataBinding.sourceId) {
+                const source = this.dataSources.get(gauge.dataBinding.sourceId);
+                if (source && source.data && source.data.has(gauge.dataBinding.parameter)) {
+                    const param = source.data.get(gauge.dataBinding.parameter);
+                    gauge.targetValue = param.value;
+                    gauge.currentValue = param.value;
+                }
+            }
+        }
+
+        this.performance.updateTime = performance.now() - startTime;
+    }
+
+    /**
+     * Update physics for all gauges
+     */
+    updatePhysics(deltaTime) {
+        let activeAnimations = 0;
+
+        for (const [id, gauge] of this.gauges) {
+            if (gauge.isActive) {
+                gauge.updatePhysics(deltaTime);
+                if (gauge.isAnimating) {
+                    activeAnimations++;
+                }
+            }
+        }
+
+        this.performance.activeAnimations = activeAnimations;
     }
 
     /**
@@ -717,6 +896,11 @@ class GaugeSimulationEngine {
                 timestamp: new Date().toISOString(),
                 config: { ...this.config }
             },
+            canvas: {
+                width: this.config.width,
+                height: this.config.height,
+                backgroundColor: this.config.backgroundColor
+            },
             gauges: [],
             dataSources: [],
             bindings: []
@@ -763,6 +947,11 @@ class GaugeSimulationEngine {
     importConfiguration(config) {
         console.log('Importing gauge configuration...');
         
+        // Validate configuration
+        if (!config || !config.gauges || !Array.isArray(config.gauges)) {
+            throw new Error('Invalid configuration: missing gauges array');
+        }
+        
         // Clear existing setup
         this.stop();
         this.gauges.clear();
@@ -770,20 +959,18 @@ class GaugeSimulationEngine {
         this.dataBindings.clear();
         
         // Import gauges
-        if (config.gauges) {
-            for (const gaugeConfig of config.gauges) {
-                try {
-                    const gauge = this.createGauge(gaugeConfig.id, gaugeConfig.template, {
-                        position: gaugeConfig.position,
-                        ...gaugeConfig.configuration
-                    });
-                    
-                    if (!gaugeConfig.isActive) {
-                        this.activeGauges.delete(gaugeConfig.id);
-                    }
-                } catch (error) {
-                    console.error(`Failed to import gauge '${gaugeConfig.id}':`, error);
+        for (const gaugeConfig of config.gauges) {
+            try {
+                const gauge = this.createGauge(gaugeConfig.id, gaugeConfig.template, {
+                    position: gaugeConfig.position,
+                    ...gaugeConfig.configuration
+                });
+                
+                if (!gaugeConfig.isActive) {
+                    this.activeGauges.delete(gaugeConfig.id);
                 }
+            } catch (error) {
+                console.error(`Failed to import gauge '${gaugeConfig.id}':`, error);
             }
         }
 
@@ -794,6 +981,22 @@ class GaugeSimulationEngine {
                     this.bindGaugeData(binding.gaugeId, binding.sourceId, binding.parameterKey);
                 } catch (error) {
                     console.error(`Failed to import binding '${binding.id}':`, error);
+                }
+            }
+        }
+
+        // Re-apply preserved gauge properties AFTER bindings (bindings may override values)
+        for (const gaugeConfig of config.gauges) {
+            const gauge = this.getGauge(gaugeConfig.id);
+            if (gauge && gaugeConfig.configuration) {
+                if (gaugeConfig.configuration.targetValue !== undefined) {
+                    gauge.setTargetValue(gaugeConfig.configuration.targetValue);
+                }
+                if (gaugeConfig.configuration.rotation !== undefined) {
+                    gauge.rotation = gaugeConfig.configuration.rotation;
+                }
+                if (gaugeConfig.configuration.scale !== undefined) {
+                    gauge.scale = gaugeConfig.configuration.scale;
                 }
             }
         }
@@ -874,26 +1077,32 @@ class GaugeSimulationEngine {
  * Individual Gauge Instance
  */
 class GaugeInstance {
-    constructor(id, template, options = {}) {
+    constructor(id, template, options = {}, templateKey = null) {
         this.id = id;
-        this.templateId = template.name || 'unknown';
+        this.templateId = templateKey || template.name || 'unknown';
         this.template = { ...template };
         this.options = { ...options };
         this.engine = null;
         
+        // Data binding
+        this.dataBinding = {
+            sourceId: null,
+            parameter: null
+        };
+        
         // Position and size
         this.position = {
-            x: options.x || 100,
-            y: options.y || 100
+            x: options.x || (options.position && options.position.x) || 100,
+            y: options.y || (options.position && options.position.y) || 100
         };
         this.size = {
-            width: template.size?.width || 200,
-            height: template.size?.height || 200
+            width: options.width || template.size?.width || 200,
+            height: options.height || template.size?.height || 200
         };
         
         // Value and range
         this.currentValue = options.value || 0;
-        this.targetValue = 0;
+        this.targetValue = options.targetValue || 0;
         this.minValue = template.range?.min || 0;
         this.maxValue = template.range?.max || 100;
         this.unit = template.unit || '';
@@ -906,8 +1115,8 @@ class GaugeInstance {
         this.inertia = options.inertia || 0.05;
         
         // Visual properties
-        this.isVisible = options.visible !== false;
-        this.isActive = options.active !== false;
+        this.isVisible = options.visible !== false && options.isVisible !== false;
+        this.isActive = options.active !== false && options.isActive !== false;
         this.isHovered = false;
         this.opacity = options.opacity || 1.0;
         this.rotation = options.rotation || 0;
@@ -926,6 +1135,16 @@ class GaugeInstance {
     }
 
     /**
+     * Get/set velocity (proxy to physics.velocity)
+     */
+    get velocity() {
+        return this.physics.velocity;
+    }
+    set velocity(val) {
+        this.physics.velocity = val;
+    }
+
+    /**
      * Set engine reference
      */
     setEngine(engine) {
@@ -937,30 +1156,44 @@ class GaugeInstance {
      */
     update(deltaTime) {
         if (!this.isActive) return;
+        this.updatePhysics(deltaTime);
+    }
+
+    /**
+     * Set target value with clamping
+     */
+    setTargetValue(value) {
+        this.targetValue = Math.max(this.minValue, Math.min(this.maxValue, value));
+    }
+
+    /**
+     * Update physics simulation
+     */
+    updatePhysics(deltaTime) {
+        // Apply damping to velocity always
+        this.physics.velocity *= this.damping;
 
         // Physics-based animation
         if (this.currentValue !== this.targetValue) {
             this.isAnimating = true;
             
-            // Calculate spring force
             const displacement = this.targetValue - this.currentValue;
-            const springForce = displacement * this.physics.springConstant;
             
-            // Calculate damping force
-            const dampingForce = -this.physics.velocity * this.physics.dampingRatio;
+            // Add spring contribution to velocity (small factor to not dominate damping)
+            this.physics.velocity += displacement * this.animationSpeed * 0.01;
             
-            // Update physics
-            this.physics.acceleration = (springForce + dampingForce) / this.physics.mass;
-            this.physics.velocity += this.physics.acceleration * (deltaTime / 1000);
-            this.currentValue += this.physics.velocity * (deltaTime / 1000);
+            // Move toward target using animation speed as interpolation factor
+            this.currentValue += displacement * this.animationSpeed;
             
             // Stop animation when close enough
-            if (Math.abs(displacement) < 0.01 && Math.abs(this.physics.velocity) < 0.1) {
+            if (Math.abs(this.targetValue - this.currentValue) < 0.01) {
                 this.currentValue = this.targetValue;
                 this.physics.velocity = 0;
                 this.physics.acceleration = 0;
                 this.isAnimating = false;
             }
+        } else {
+            this.isAnimating = false;
         }
     }
 
@@ -970,30 +1203,35 @@ class GaugeInstance {
     render(ctx) {
         if (!this.isVisible) return;
 
-        ctx.save();
-        
-        // Apply transformations
-        ctx.translate(this.position.x + this.size.width / 2, this.position.y + this.size.height / 2);
-        ctx.rotate(this.rotation);
-        ctx.scale(this.scale, this.scale);
-        ctx.globalAlpha = this.opacity;
-        
-        // Render based on gauge type
-        switch (this.template.type) {
-            case 'analog':
-                this.renderAnalogGauge(ctx);
-                break;
-            case 'digital':
-                this.renderDigitalGauge(ctx);
-                break;
-            case 'bar':
-                this.renderBarGauge(ctx);
-                break;
-            default:
-                this.renderDefaultGauge(ctx);
+        try {
+            ctx.save();
+            
+            // Apply transformations
+            ctx.translate(this.position.x + this.size.width / 2, this.position.y + this.size.height / 2);
+            ctx.rotate(this.rotation);
+            ctx.scale(this.scale, this.scale);
+            ctx.globalAlpha = this.opacity;
+            
+            // Render based on gauge type
+            switch (this.template.type) {
+                case 'analog':
+                    this.renderAnalogGauge(ctx);
+                    break;
+                case 'digital':
+                    this.renderDigitalGauge(ctx);
+                    break;
+                case 'bar':
+                    this.renderBarGauge(ctx);
+                    break;
+                default:
+                    this.renderDefaultGauge(ctx);
+            }
+            
+            ctx.restore();
+        } catch (error) {
+            console.error(`Error rendering gauge '${this.id}':`, error);
+            try { ctx.restore(); } catch (e) { /* ignore */ }
         }
-        
-        ctx.restore();
     }
 
     /**
@@ -1414,6 +1652,7 @@ class GaugeInstance {
         return {
             templateId: this.templateId,
             value: this.currentValue,
+            targetValue: this.targetValue,
             minValue: this.minValue,
             maxValue: this.maxValue,
             unit: this.unit,

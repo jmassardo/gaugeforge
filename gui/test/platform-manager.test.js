@@ -61,7 +61,7 @@ describe('Platform Management System', () => {
             
             const validation = manager.validateConfig(config);
             expect(validation.valid).toBe(false);
-            expect(validation.errors).toContain(expect.stringContaining('conflict'));
+            expect(validation.errors).toContainEqual(expect.stringContaining('conflict'));
         });
 
         test('should detect gauge count exceeded', () => {
@@ -75,7 +75,7 @@ describe('Platform Management System', () => {
             
             const validation = manager.validateConfig(config);
             expect(validation.valid).toBe(false);
-            expect(validation.errors).toContain(expect.stringContaining('gauge count'));
+            expect(validation.errors).toContainEqual(expect.stringContaining('gauge count'));
         });
 
         test('should generate platform-specific code', () => {

@@ -9,13 +9,24 @@ const EventEmitter = require('events');
  * Base Error Class for GaugeForge
  */
 class GaugeForgeError extends Error {
-    constructor(message, code = 'UNKNOWN_ERROR', details = {}) {
+    constructor(message, codeOrOptions = 'GAUGEFORGE_ERROR', details = {}, cause = null) {
         super(message);
         this.name = 'GaugeForgeError';
-        this.code = code;
-        this.details = details;
+        
+        // Support both positional args and options object
+        if (codeOrOptions && typeof codeOrOptions === 'object') {
+            this.code = codeOrOptions.code || 'GAUGEFORGE_ERROR';
+            this.details = codeOrOptions.details || {};
+            this.severity = codeOrOptions.severity || 'error';
+            this.cause = codeOrOptions.cause || null;
+        } else {
+            this.code = codeOrOptions;
+            this.details = details;
+            this.severity = 'error';
+            this.cause = cause;
+        }
+        
         this.timestamp = new Date().toISOString();
-        this.severity = 'error';
         
         // Capture stack trace
         if (Error.captureStackTrace) {
@@ -27,7 +38,7 @@ class GaugeForgeError extends Error {
      * Convert error to JSON for logging/transmission
      */
     toJSON() {
-        return {
+        const json = {
             name: this.name,
             message: this.message,
             code: this.code,
@@ -36,6 +47,10 @@ class GaugeForgeError extends Error {
             severity: this.severity,
             stack: this.stack
         };
+        if (this.cause) {
+            json.cause = this.cause.message || String(this.cause);
+        }
+        return json;
     }
 
     /**
@@ -50,10 +65,14 @@ class GaugeForgeError extends Error {
  * Configuration-related errors
  */
 class ConfigurationError extends GaugeForgeError {
-    constructor(message, code = 'CONFIG_ERROR', details = {}) {
-        super(message, code, details);
+    constructor(message, codeOrOptions = 'CONFIG_ERROR', details = {}, cause = null) {
+        super(message, codeOrOptions, details, cause);
         this.name = 'ConfigurationError';
-        this.severity = 'error';
+        this.category = 'configuration';
+        // Set default code if options object didn't provide one
+        if (!codeOrOptions || typeof codeOrOptions !== 'object') {
+            this.code = codeOrOptions || 'CONFIG_ERROR';
+        }
     }
 }
 
@@ -61,10 +80,14 @@ class ConfigurationError extends GaugeForgeError {
  * Platform-specific errors
  */
 class PlatformError extends GaugeForgeError {
-    constructor(message, code = 'PLATFORM_ERROR', details = {}) {
-        super(message, code, details);
+    constructor(message, codeOrOptions = 'PLATFORM_ERROR', details = {}, cause = null) {
+        super(message, codeOrOptions, details, cause);
         this.name = 'PlatformError';
-        this.severity = 'error';
+        this.category = 'platform';
+        // Set default code if options object didn't provide one
+        if (!codeOrOptions || typeof codeOrOptions !== 'object') {
+            this.code = codeOrOptions || 'PLATFORM_ERROR';
+        }
     }
 }
 
@@ -72,8 +95,8 @@ class PlatformError extends GaugeForgeError {
  * Hardware communication errors
  */
 class HardwareError extends GaugeForgeError {
-    constructor(message, code = 'HARDWARE_ERROR', details = {}) {
-        super(message, code, details);
+    constructor(message, code = 'HARDWARE_ERROR', details = {}, cause = null) {
+        super(message, code, details, cause);
         this.name = 'HardwareError';
         this.severity = 'error';
     }
@@ -83,8 +106,8 @@ class HardwareError extends GaugeForgeError {
  * OBD/PID related errors
  */
 class OBDError extends GaugeForgeError {
-    constructor(message, code = 'OBD_ERROR', details = {}) {
-        super(message, code, details);
+    constructor(message, code = 'OBD_ERROR', details = {}, cause = null) {
+        super(message, code, details, cause);
         this.name = 'OBDError';
         this.severity = 'warning';
     }
@@ -94,8 +117,8 @@ class OBDError extends GaugeForgeError {
  * I2C Expansion errors
  */
 class I2CError extends GaugeForgeError {
-    constructor(message, code = 'I2C_ERROR', details = {}) {
-        super(message, code, details);
+    constructor(message, code = 'I2C_ERROR', details = {}, cause = null) {
+        super(message, code, details, cause);
         this.name = 'I2CError';
         this.severity = 'error';
     }
@@ -173,11 +196,26 @@ class ErrorLogger extends EventEmitter {
      * Creates a new error logger instance
      * Initializes with default configuration and empty log buffer
      */
-    constructor() {
+    constructor(options = {}) {
         super();
         this.logs = [];
-        this.maxLogs = 1000;
-        this.logLevel = 'info'; // debug, info, warning, error
+        this.maxLogs = options.maxLogs || 1000;
+        this.logLevel = options.logLevel || 'info'; // debug, info, warning, error
+        this._consoleOutput = options.consoleOutput !== false;
+    }
+
+    /**
+     * Getter for log level (alias for logLevel)
+     */
+    get level() {
+        return this.logLevel;
+    }
+
+    /**
+     * Set log level (alias for setLogLevel)
+     */
+    setLevel(level) {
+        this.setLogLevel(level);
     }
 
     /**
@@ -188,13 +226,6 @@ class ErrorLogger extends EventEmitter {
      * @param {string} message - Human-readable log message
      * @param {Object} [details={}] - Additional context and metadata
      * @fires ErrorLogger#log
-     * @example
-     * logger.log('error', 'Database connection failed', {
-     *   host: 'localhost',
-     *   port: 5432,
-     *   timeout: 5000,
-     *   retryCount: 3
-     * });
      */
     log(level, message, details = {}) {
         const logEntry = {
@@ -205,39 +236,81 @@ class ErrorLogger extends EventEmitter {
             id: this.generateLogId()
         };
 
-        this.logs.unshift(logEntry);
+        // Always store the log entry
+        this.logs.push(logEntry);
         
         // Rotate logs if over limit
         if (this.logs.length > this.maxLogs) {
-            this.logs = this.logs.slice(0, this.maxLogs);
+            this.logs = this.logs.slice(-this.maxLogs);
         }
 
-        /**
-        /**
-         * Log event emitted when new log entry is created
-         * 
-         * @event ErrorLogger#log
-         * @type {Object}
-         * @property {string} level - Log level
-         * @property {string} message - Log message
-         * @property {Object} details - Additional details
-         * @property {string} timestamp - ISO timestamp
-         * @property {string} id - Unique log entry ID
-         */
+        // Console output filtered by log level
+        if (this._consoleOutput && this.shouldLogLevel(level)) {
+            this.consoleOutput(logEntry);
+        }
+
         this.emit('log', logEntry);
-        
-        // Rotate logs if over limit
-        if (this.logs.length > this.maxLogs) {
-            this.logs = this.logs.slice(0, this.maxLogs);
-        }
-
-        // Console output for development
-        if (this.consoleOutput) {
-            const timestamp = new Date().toLocaleTimeString();
-            console.log(`[${timestamp}] [${level.toUpperCase()}] ${message}`, details);
-        }
 
         return logEntry;
+    }
+
+    /**
+     * Shorthand log methods
+     */
+    debug(message, details = {}) {
+        return this.log('debug', message, details);
+    }
+
+    info(message, details = {}) {
+        return this.log('info', message, details);
+    }
+
+    warning(message, details = {}) {
+        return this.log('warning', message, details);
+    }
+
+    error(message, details = {}) {
+        return this.log('error', message, details);
+    }
+
+    /**
+     * Clear all logs
+     */
+    clear() {
+        this.clearLogs();
+    }
+
+    /**
+     * Get logs with optional filtering
+     */
+    getLogs(levelOrOptions, limit) {
+        let result = [...this.logs].reverse(); // Most recent first
+        
+        // Support both positional args and options object
+        let level, count;
+        if (levelOrOptions && typeof levelOrOptions === 'object') {
+            level = levelOrOptions.level;
+            count = levelOrOptions.count;
+        } else {
+            level = levelOrOptions;
+            count = limit;
+        }
+        
+        if (level) {
+            result = result.filter(log => log.level === level);
+        }
+        if (count) {
+            result = result.slice(0, count);
+        }
+        return result;
+    }
+
+    /**
+     * Save logs to file
+     */
+    async saveToFile(filePath = 'gaugeforge-logs.json') {
+        const fs = require('fs').promises;
+        await fs.writeFile(filePath, JSON.stringify(this.logs, null, 2));
     }
 
     /**
@@ -440,7 +513,6 @@ class ErrorLogger extends EventEmitter {
     setLogLevel(level) {
         if (['debug', 'info', 'warning', 'error'].includes(level)) {
             this.logLevel = level;
-            this.logInfo(`Log level set to: ${level}`);
         }
     }
 }
@@ -471,44 +543,116 @@ class ErrorHandler extends EventEmitter {
         super();
         this.logger = logger || new ErrorLogger();
         this.recoveryStrategies = new Map();
+        this.errorStats = { total: 0, byType: {} };
         this.setupDefaultRecoveryStrategies();
     }
 
     /**
-     * Handles an error with logging, recovery strategies, and user feedback generation
-     * This is the primary method for processing errors throughout the application
+     * Handles an error synchronously with logging, user feedback, and suggestions
      * 
      * @param {Error|GaugeForgeError} error - Error to handle
-     * @param {string|Object} [context] - Additional context about where the error occurred
-     * @returns {Promise<Object>} Result object with success flag, error details, and recovery info
+     * @param {string|Object} [context] - Additional context
+     * @returns {Object} Result object with success flag, error details, and recovery info
      * @fires ErrorHandler#error
-     * @example
-     * const result = await handler.handleError(
-     *   new ConfigurationError('Invalid pin assignment'),
-     *   'gauge-configuration'
-     * );
-     * 
-     * if (!result.success) {
-     *   console.log('User message:', result.userMessage);
-     *   console.log('Suggestions:', result.suggestions);
-     * }
      */
-    async handleError(error, context = {}) {
+    handleError(error, context) {
+        // Wrap generic errors in GaugeForgeError
+        if (!(error instanceof GaugeForgeError)) {
+            error = new GaugeForgeError(error.message, error.code || 'UNKNOWN_ERROR', {
+                originalError: error.name
+            });
+        }
+
         // Log the error
-        const logEntry = this.logger.logError(error, context);
+        this.logger.error(error.message, { error: error.toJSON(), context });
 
-        // Emit error event
-        this.emit('error', { error, context, logEntry });
+        // Track statistics
+        this.errorStats.total++;
+        const typeName = error.name || 'Unknown';
+        this.errorStats.byType[typeName] = (this.errorStats.byType[typeName] || 0) + 1;
 
-        // Attempt recovery
-        const recoveryResult = await this.attemptRecovery(error, context);
+        // Emit error event (only if there are listeners to avoid Node.js throw)
+        if (this.listenerCount('error') > 0) {
+            this.emit('error', { error, context });
+        }
+
+        // Get user message and suggestions
+        const userMessage = this._getUserFriendlyMessage(error);
+        const suggestions = this._getSuggestions(error);
 
         return {
+            success: false,
             error,
-            logEntry,
-            recovery: recoveryResult,
-            userMessage: this.getUserMessage(error)
+            context,
+            userMessage,
+            suggestions
         };
+    }
+
+    /**
+     * Handles an error with async recovery attempt
+     */
+    async handleErrorWithRecovery(error, context) {
+        const result = this.handleError(error, context);
+        
+        // Attempt async recovery
+        const recoveryResult = await this.attemptRecovery(error, context);
+        
+        return {
+            ...result,
+            recovered: recoveryResult.success,
+            recoveryResult
+        };
+    }
+
+    /**
+     * Get error statistics
+     */
+    getErrorStats() {
+        return { ...this.errorStats };
+    }
+
+    /**
+     * Get user-friendly message based on error type
+     */
+    _getUserFriendlyMessage(error) {
+        const typeMessages = {
+            'ConfigurationError': 'A configuration error occurred. Please check your settings.',
+            'PlatformError': 'A platform error occurred. Please check your platform selection.',
+            'HardwareError': 'A hardware error occurred. Please check your connections.',
+            'OBDError': 'An OBD communication error occurred. Please check your OBD adapter.',
+            'I2CError': 'An I2C expansion error occurred. Please check your expander connections.',
+            'ValidationError': 'A validation error occurred. Please review your input.'
+        };
+
+        return typeMessages[error.name] || error.getUserMessage();
+    }
+
+    /**
+     * Get recovery suggestions based on error
+     */
+    _getSuggestions(error) {
+        const suggestions = [];
+        switch (error.name) {
+            case 'ConfigurationError':
+                suggestions.push('Check configuration file syntax');
+                suggestions.push('Verify pin assignments are valid');
+                suggestions.push('Try loading default configuration');
+                break;
+            case 'HardwareError':
+                suggestions.push('Check cable connections');
+                suggestions.push('Verify device power');
+                suggestions.push('Try a different USB port');
+                break;
+            case 'PlatformError':
+                suggestions.push('Select a compatible platform');
+                suggestions.push('Check platform requirements');
+                break;
+            default:
+                suggestions.push('Try restarting the application');
+                suggestions.push('Check the log for details');
+        }
+        return suggestions;
     }
 
     /**
@@ -520,12 +664,9 @@ class ErrorHandler extends EventEmitter {
 
         if (strategy) {
             try {
-                this.logger.logInfo(`Attempting recovery for error: ${errorCode}`);
                 const result = await strategy(error, context);
-                this.logger.logInfo(`Recovery successful for error: ${errorCode}`, { result });
                 return { success: true, result };
             } catch (recoveryError) {
-                this.logger.logError(recoveryError, { originalError: error, context });
                 return { success: false, error: recoveryError };
             }
         }
@@ -538,7 +679,6 @@ class ErrorHandler extends EventEmitter {
      */
     registerRecoveryStrategy(errorCode, strategy) {
         this.recoveryStrategies.set(errorCode, strategy);
-        this.logger.logDebug(`Recovery strategy registered for: ${errorCode}`);
     }
 
     /**

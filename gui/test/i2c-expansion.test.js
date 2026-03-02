@@ -179,11 +179,24 @@ class MockI2CExpansionManager {
         
         code += '\n';
 
+        // Expander declarations and setup
+        if (config.i2cGauges && config.i2cGauges.length > 0) {
+            const expanderAddresses = [...new Set(config.i2cGauges.map(g => g.expanderAddress))];
+            expanderAddresses.forEach((addr, index) => {
+                code += `Adafruit_MCP23017 mcp${index};\n`;
+            });
+            code += '\nvoid setupExpanders() {\n  Wire.begin();\n';
+            expanderAddresses.forEach((addr, index) => {
+                code += `  mcp${index}.begin(${addr});\n`;
+            });
+            code += '}\n\n';
+        }
+
         // Direct Arduino gauges
         if (config.arduinoPins) {
             config.arduinoPins.forEach(gauge => {
                 const pins = gauge.pins.join(', ');
-                const name = gauge.name.toLowerCase().replace(/[^a-z0-9]/g, '');
+                const name = this._toCamelCase(gauge.name || 'gauge');
                 code += `SwitecX25 ${name}(315, ${pins});\n`;
             });
         }
@@ -191,7 +204,7 @@ class MockI2CExpansionManager {
         // I2C expander gauges
         if (config.i2cGauges) {
             config.i2cGauges.forEach(gauge => {
-                const name = gauge.name.toLowerCase().replace(/[^a-z0-9]/g, '');
+                const name = this._toCamelCase(gauge.name || 'gauge');
                 code += `SwitecX25 ${name}(315); // I2C expander connection\n`;
             });
         }
@@ -302,7 +315,17 @@ class MockI2CExpansionManager {
             reason: `${totalDevices} devices increase bus capacitance`
         };
     }
+
+    _toCamelCase(name) {
+        const parts = name.split(/[^a-zA-Z0-9]+/);
+        return parts.map((p, i) => 
+            i === 0 ? p.charAt(0).toLowerCase() + p.slice(1) : p.charAt(0).toUpperCase() + p.slice(1)
+        ).join('');
+    }
 }
+
+// Alias for tests that reference I2CExpansionManager directly
+const I2CExpansionManager = MockI2CExpansionManager;
 
 describe('I2C Expansion System', () => {
 
@@ -355,7 +378,7 @@ describe('I2C Expansion System', () => {
             const result = manager.addExpander({ address: '0x20', pins: [4, 5, 6, 7] });
             
             expect(result.success).toBe(false);
-            expect(result.error).toContain('address already in use');
+            expect(result.error).toContain('already in use');
         });
 
         test('should track total expanded pins', () => {

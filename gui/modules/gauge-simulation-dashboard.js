@@ -1508,7 +1508,7 @@ class GaugeSimulationDashboard {
 
 // Export for use in main application
 if (typeof module !== 'undefined' && module.exports) {
-    module.exports = GaugeSimulationDashboard;
+    module.exports = { GaugeSimulationDashboard };
 } else if (typeof window !== 'undefined') {
     window.GaugeSimulationDashboard = GaugeSimulationDashboard;
 }
