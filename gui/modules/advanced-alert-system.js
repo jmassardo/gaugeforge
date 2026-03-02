@@ -56,7 +56,7 @@ const NOTIFICATION_TYPES = {
  */
 class AlertCondition {
     constructor(config) {
-        this.id = config.id || `condition_${Date.now()}`;
+        this.id = config.id || `condition_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
         this.name = config.name || 'Unnamed Condition';
         this.description = config.description || '';
         this.type = config.type || ALERT_TYPES.THRESHOLD;
@@ -73,7 +73,7 @@ class AlertCondition {
         this.range = config.range; // { min, max }
         this.tolerance = config.tolerance || 0;
         this.duration = config.duration || 0; // ms to persist before triggering
-        this.cooldown = config.cooldown || 5000; // ms between alerts
+        this.cooldown = config.cooldown !== undefined ? config.cooldown : 0; // ms between alerts
         
         // Rate of change parameters
         this.rateThreshold = config.rateThreshold;
@@ -308,11 +308,23 @@ class AlertCondition {
         
         if (conditionMet) {
             if (this.status === 'idle') {
-                this.status = 'active';
-                this.persistStartTime = timestamp;
+                if (this.duration === 0) {
+                    // No duration requirement - check cooldown and trigger immediately
+                    if ((timestamp - this.lastTriggered) >= this.cooldown) {
+                        this.status = 'triggered';
+                        this.lastTriggered = timestamp;
+                        this.triggerCount++;
+                        return true; // Trigger alert
+                    } else {
+                        this.status = 'cooldown';
+                    }
+                } else {
+                    this.status = 'active';
+                    this.persistStartTime = timestamp;
+                }
             } else if (this.status === 'active') {
                 // Check if duration requirement is met
-                if (this.duration === 0 || (timestamp - this.persistStartTime) >= this.duration) {
+                if ((timestamp - this.persistStartTime) >= this.duration) {
                     // Check cooldown period
                     if ((timestamp - this.lastTriggered) >= this.cooldown) {
                         this.status = 'triggered';
@@ -322,6 +334,16 @@ class AlertCondition {
                     } else {
                         this.status = 'cooldown';
                     }
+                }
+            } else if (this.status === 'triggered' || this.status === 'cooldown') {
+                // Already triggered/in cooldown, check if cooldown has elapsed
+                if ((timestamp - this.lastTriggered) >= this.cooldown) {
+                    this.status = 'triggered';
+                    this.lastTriggered = timestamp;
+                    this.triggerCount++;
+                    return true; // Trigger alert
+                } else {
+                    this.status = 'cooldown';
                 }
             }
         } else {
@@ -415,12 +437,12 @@ class Alert {
         this.conditionName = condition.name;
         this.type = condition.type;
         this.severity = condition.severity;
+        this.value = condition.currentValue;
         this.message = this.formatMessage(condition.message, context);
         this.timestamp = Date.now();
-        this.value = condition.currentValue;
         this.pidId = condition.pidId;
         this.parameter = condition.parameter;
-        this.actions = [...condition.actions];
+        this.actions = condition.actions ? [...condition.actions] : [];
         
         // Status tracking
         this.status = 'active'; // active, acknowledged, resolved
@@ -692,7 +714,7 @@ class NotificationManager extends EventEmitter {
         } catch (error) {
             notification.attempts++;
             
-            if (notification.attempts < notification.maxRetries) {
+            if (notification.attempts <= notification.maxRetries) {
                 // Schedule retry
                 notification.nextRetry = Date.now() + (this.config.retryDelay * notification.attempts);
                 this.deliveryQueue.push(notification);
@@ -1187,9 +1209,16 @@ class AdvancedAlertSystem extends EventEmitter {
                     if (sourceData) {
                         data[sourceId] = sourceData;
                         
-                        // Also add PID data at root level for easier access
-                        if (sourceData.pids) {
-                            data.pids = { ...data.pids, ...sourceData.pids };
+                        // Also add source data sub-keys at root level for easier access
+                        if (sourceData && typeof sourceData === 'object') {
+                            Object.keys(sourceData).forEach(key => {
+                                if (typeof sourceData[key] === 'object' && sourceData[key] !== null) {
+                                    if (!data[key] || typeof data[key] !== 'object') {
+                                        data[key] = {};
+                                    }
+                                    Object.assign(data[key], sourceData[key]);
+                                }
+                            });
                         }
                     }
                 } else if (typeof source === 'object') {
@@ -1216,6 +1245,13 @@ class AdvancedAlertSystem extends EventEmitter {
                 }
             }
             
+            // Check if there's already an active alert for this condition
+            for (const existingAlert of this.activeAlerts.values()) {
+                if (existingAlert.conditionId === condition.id && existingAlert.status === 'active') {
+                    return; // Don't create duplicate alert
+                }
+            }
+
             // Create alert
             const alert = new Alert(condition, { data, timestamp });
             
@@ -1400,6 +1436,13 @@ class AdvancedAlertSystem extends EventEmitter {
         if (alert) {
             alert.resolve();
             this.activeAlerts.delete(alertId);
+
+            // Update history entry
+            const historyIndex = this.alertHistory.findIndex(h => h.id === alertId);
+            if (historyIndex !== -1) {
+                this.alertHistory[historyIndex].status = 'resolved';
+                this.alertHistory[historyIndex].resolvedAt = alert.resolvedAt;
+            }
             
             // Update statistics
             this.statistics.alertsResolved++;
@@ -1489,10 +1532,8 @@ class AdvancedAlertSystem extends EventEmitter {
         this.activeAlerts.clear();
         this.alertHistory = [];
         
-        // Reset all conditions
-        for (const condition of this.conditions.values()) {
-            condition.reset();
-        }
+        // Clear all conditions
+        this.conditions.clear();
         
         // Reset statistics
         Object.keys(this.statistics.severityBreakdown).forEach(key => {

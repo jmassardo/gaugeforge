@@ -40,6 +40,8 @@ const mockCanvas = {
 
 const mockContext = {
     clearRect: jest.fn(),
+    fillRect: jest.fn(),
+    strokeRect: jest.fn(),
     save: jest.fn(),
     restore: jest.fn(),
     translate: jest.fn(),
@@ -66,30 +68,58 @@ const mockContext = {
     fillStyle: '#000000',
     strokeStyle: '#000000',
     lineWidth: 1,
+    lineCap: 'butt',
     font: '12px Arial',
     textAlign: 'left',
     textBaseline: 'top',
-    globalAlpha: 1
+    globalAlpha: 1,
+    imageSmoothingEnabled: true,
+    imageSmoothingQuality: 'low',
+    shadowBlur: 0,
+    shadowColor: 'rgba(0,0,0,0)',
+    shadowOffsetX: 0,
+    shadowOffsetY: 0
 };
 
 // Mock DOM APIs
 global.document = {
     createElement: jest.fn((tag) => {
-        if (tag === 'canvas') return { ...mockCanvas }; // Return a copy of mockCanvas
+        if (tag === 'canvas') return mockCanvas; // Return mockCanvas directly
         return {
             style: {},
             appendChild: jest.fn(),
             addEventListener: jest.fn(),
-            removeEventListener: jest.fn()
+            removeEventListener: jest.fn(),
+            innerHTML: '',
+            className: '',
+            querySelectorAll: jest.fn(() => []),
+            setAttribute: jest.fn(),
+            getAttribute: jest.fn()
         };
     }),
-    getElementById: jest.fn(),
-    querySelector: jest.fn(),
+    getElementById: jest.fn((id) => ({
+        style: {},
+        innerHTML: '',
+        className: '',
+        disabled: false,
+        textContent: '',
+        addEventListener: jest.fn(),
+        removeEventListener: jest.fn(),
+        appendChild: jest.fn(),
+        removeChild: jest.fn(),
+        contains: jest.fn(() => false),
+        querySelectorAll: jest.fn(() => []),
+        setAttribute: jest.fn(),
+        getAttribute: jest.fn()
+    })),
+    querySelector: jest.fn(() => null),
     querySelectorAll: jest.fn(() => []),
     body: {
         appendChild: jest.fn(),
-        removeChild: jest.fn()
-    }
+        removeChild: jest.fn(),
+        insertAdjacentHTML: jest.fn()
+    },
+    hidden: false
 };
 
 global.window = {
@@ -99,7 +129,15 @@ global.window = {
         now: jest.fn(() => Date.now())
     },
     addEventListener: jest.fn(),
-    removeEventListener: jest.fn()
+    removeEventListener: jest.fn(),
+    dispatchEvent: jest.fn()
+};
+
+global.CustomEvent = class CustomEvent {
+    constructor(type, options = {}) {
+        this.type = type;
+        this.detail = options.detail || null;
+    }
 };
 
 global.HTMLCanvasElement = jest.fn(() => mockCanvas);
@@ -568,6 +606,8 @@ describe('Gauge Instance Tests', () => {
     let gauge;
     
     beforeEach(() => {
+        jest.clearAllMocks();
+        
         // Create mock container
         mockContainer = {
             appendChild: jest.fn(),
@@ -735,21 +775,35 @@ describe('Dashboard Integration Tests', () => {
     let dashboard;
     
     beforeEach(() => {
+        jest.clearAllMocks();
+        
+        // Re-setup DOM mocks with all needed methods
+        global.document.getElementById = jest.fn((id) => ({
+            style: {},
+            innerHTML: '',
+            className: '',
+            disabled: false,
+            textContent: '',
+            addEventListener: jest.fn(),
+            removeEventListener: jest.fn(),
+            appendChild: jest.fn(),
+            removeChild: jest.fn(),
+            contains: jest.fn(() => false),
+            querySelectorAll: jest.fn(() => []),
+            setAttribute: jest.fn(),
+            getAttribute: jest.fn(),
+            remove: jest.fn(),
+            dataset: {}
+        }));
+        global.document.querySelectorAll = jest.fn(() => []);
+        global.document.body.insertAdjacentHTML = jest.fn();
+        
         engine = new GaugeSimulationEngine({
             canvas: mockCanvas,
             width: 800,
             height: 600
         });
         dashboard = new GaugeSimulationDashboard(engine);
-        
-        // Mock DOM elements
-        global.document.getElementById = jest.fn((id) => ({
-            style: {},
-            innerHTML: '',
-            addEventListener: jest.fn(),
-            appendChild: jest.fn(),
-            contains: jest.fn(() => false)
-        }));
     });
     
     afterEach(() => {

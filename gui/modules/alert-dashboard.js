@@ -40,6 +40,7 @@ class AlertDashboard extends EventEmitter {
             sidebar: null,
             mainContent: null,
             statusBar: null,
+            modalsContainer: null,
             modals: new Map()
         };
         
@@ -149,7 +150,7 @@ class AlertDashboard extends EventEmitter {
         this.components.sidebar = document.getElementById('dashboardSidebar');
         this.components.mainContent = document.getElementById('dashboardMain');
         this.components.statusBar = document.getElementById('dashboardStatusBar');
-        this.components.modals = document.getElementById('dashboardModals');
+        this.components.modalsContainer = document.getElementById('dashboardModals');
         this.components.notifications = document.getElementById('visualNotifications');
     }
 
@@ -245,11 +246,13 @@ class AlertDashboard extends EventEmitter {
         });
         
         // Close menu when clicking outside
-        document.addEventListener('click', (e) => {
-            if (!menuToggle.contains(e.target) && !mainMenu.contains(e.target)) {
-                mainMenu.classList.remove('show');
-            }
-        });
+        if (typeof document !== 'undefined' && document.addEventListener) {
+            document.addEventListener('click', (e) => {
+                if (!menuToggle.contains(e.target) && !mainMenu.contains(e.target)) {
+                    mainMenu.classList.remove('show');
+                }
+            });
+        }
     }
 
     /**
@@ -468,7 +471,9 @@ class AlertDashboard extends EventEmitter {
             </div>
         `;
         
-        this.components.modals.appendChild(modal);
+        if (this.components.modalsContainer) {
+            this.components.modalsContainer.appendChild(modal);
+        }
         this.components.modals.set(id, modal);
         
         return modal;
@@ -479,25 +484,30 @@ class AlertDashboard extends EventEmitter {
      */
     setupModalEvents() {
         // Close modal events
-        this.components.modals.addEventListener('click', (e) => {
-            if (e.target.classList.contains('modal-overlay') || 
-                e.target.classList.contains('modal-close')) {
-                const modal = e.target.closest('.modal');
-                if (modal) {
-                    this.hideModal(modal.id.replace('modal-', ''));
+        if (this.components.modalsContainer && this.components.modalsContainer.addEventListener) {
+            this.components.modalsContainer.addEventListener('click', (e) => {
+                if (e.target.classList.contains('modal-overlay') || 
+                    e.target.classList.contains('modal-close')) {
+                    const modal = e.target.closest('.modal');
+                    if (modal) {
+                        this.hideModal(modal.id.replace('modal-', ''));
+                    }
                 }
-            }
-        });
+            });
+        }
         
         // ESC key to close modals
-        document.addEventListener('keydown', (e) => {
-            if (e.key === 'Escape') {
-                const activeModal = this.components.modals.querySelector('.modal.show');
-                if (activeModal) {
-                    this.hideModal(activeModal.id.replace('modal-', ''));
+        if (typeof document !== 'undefined' && document.addEventListener) {
+            document.addEventListener('keydown', (e) => {
+                if (e.key === 'Escape') {
+                    const activeModal = this.components.modalsContainer ?
+                        this.components.modalsContainer.querySelector('.modal.show') : null;
+                    if (activeModal) {
+                        this.hideModal(activeModal.id.replace('modal-', ''));
+                    }
                 }
-            }
-        });
+            });
+        }
     }
 
     /**
@@ -564,6 +574,18 @@ class AlertDashboard extends EventEmitter {
     }
 
     /**
+     * Reset condition editor to blank state
+     */
+    resetConditionEditor() {
+        const editorContent = this.components.modalsContainer ?
+            this.components.modalsContainer.querySelector('#conditionEditorContent') : null;
+        if (editorContent) {
+            editorContent.innerHTML = '';
+        }
+        this.selectedCondition = null;
+    }
+
+    /**
      * Show visual notification
      */
     showVisualNotification(notification) {
@@ -598,9 +620,12 @@ class AlertDashboard extends EventEmitter {
         }, duration);
         
         // Close button
-        notificationEl.querySelector('.notification-close').addEventListener('click', () => {
-            this.hideVisualNotification(notificationEl);
-        });
+        const closeBtn = notificationEl.querySelector('.notification-close');
+        if (closeBtn) {
+            closeBtn.addEventListener('click', () => {
+                this.hideVisualNotification(notificationEl);
+            });
+        }
         
         // Sound notification if enabled
         if (notification.severity.sound) {
@@ -1215,17 +1240,127 @@ class OverviewView extends BaseView {
     }
 }
 
-// Additional view classes would be implemented here:
-// - ConditionsView (condition management)
-// - AlertsView (active alert management) 
-// - HistoryView (alert history and analytics)
-// - StatisticsView (detailed statistics and charts)
-// - SettingsView (system configuration)
+/**
+ * Conditions View
+ * Condition management interface
+ */
+class ConditionsView extends BaseView {
+    render() {
+        const contentTitle = document.getElementById('contentTitle');
+        const contentBody = document.getElementById('contentBody');
+        
+        if (contentTitle) contentTitle.textContent = 'Alert Conditions';
+        if (contentBody) {
+            const conditions = Array.from(this.dashboard.alertSystem.conditions.values());
+            contentBody.innerHTML = conditions.length === 0
+                ? '<div class="empty-state"><p>No conditions configured</p></div>'
+                : conditions.map(c => `<div class="condition-item" data-id="${c.id}">${c.name}</div>`).join('');
+        }
+        this.isRendered = true;
+    }
+}
+
+/**
+ * Alerts View
+ * Active alert management interface
+ */
+class AlertsView extends BaseView {
+    render() {
+        const contentTitle = document.getElementById('contentTitle');
+        const contentBody = document.getElementById('contentBody');
+        
+        if (contentTitle) contentTitle.textContent = 'Active Alerts';
+        if (contentBody) {
+            const alerts = this.dashboard.alertSystem.getActiveAlerts();
+            contentBody.innerHTML = alerts.length === 0
+                ? '<div class="empty-state"><p>No active alerts</p></div>'
+                : alerts.map(a => `<div class="alert-item severity-${a.severity.name.toLowerCase()}" data-id="${a.id}">${a.message}</div>`).join('');
+        }
+        this.isRendered = true;
+    }
+}
+
+/**
+ * History View
+ * Alert history and analytics interface
+ */
+class HistoryView extends BaseView {
+    render() {
+        const contentTitle = document.getElementById('contentTitle');
+        const contentBody = document.getElementById('contentBody');
+        
+        if (contentTitle) contentTitle.textContent = 'Alert History';
+        if (contentBody) {
+            const history = this.dashboard.alertSystem.getAlertHistory();
+            contentBody.innerHTML = history.length === 0
+                ? '<div class="empty-state"><p>No alert history</p></div>'
+                : history.map(h => `<div class="history-item">${h.message} - ${h.status}</div>`).join('');
+        }
+        this.isRendered = true;
+    }
+}
+
+/**
+ * Statistics View
+ * Detailed statistics and charts
+ */
+class StatisticsView extends BaseView {
+    render() {
+        const contentTitle = document.getElementById('contentTitle');
+        const contentBody = document.getElementById('contentBody');
+        
+        if (contentTitle) contentTitle.textContent = 'Statistics';
+        if (contentBody) {
+            const stats = this.dashboard.alertSystem.getStatistics();
+            contentBody.innerHTML = `
+                <div class="stats-grid">
+                    <div class="stat-card"><div class="stat-value">${stats.totalAlertsGenerated}</div><div class="stat-label">Total Alerts</div></div>
+                    <div class="stat-card"><div class="stat-value">${stats.conditionsCount}</div><div class="stat-label">Conditions</div></div>
+                    <div class="stat-card"><div class="stat-value">${stats.activeAlertsCount}</div><div class="stat-label">Active Alerts</div></div>
+                </div>
+            `;
+        }
+        this.isRendered = true;
+    }
+}
+
+/**
+ * Settings View
+ * System configuration interface
+ */
+class SettingsView extends BaseView {
+    render() {
+        const contentTitle = document.getElementById('contentTitle');
+        const contentBody = document.getElementById('contentBody');
+        
+        if (contentTitle) contentTitle.textContent = 'Settings';
+        if (contentBody) {
+            contentBody.innerHTML = `
+                <div class="settings-form">
+                    <div class="form-group">
+                        <label>Evaluation Interval (ms)</label>
+                        <input type="number" value="${this.dashboard.alertSystem.config.evaluationInterval}" />
+                    </div>
+                    <div class="form-group">
+                        <label>Max Active Alerts</label>
+                        <input type="number" value="${this.dashboard.alertSystem.config.maxActiveAlerts}" />
+                    </div>
+                </div>
+            `;
+        }
+        this.isRendered = true;
+    }
+}
 
 module.exports = {
     AlertDashboard,
     BaseView,
-    OverviewView
+    OverviewView,
+    ConditionsView,
+    AlertsView,
+    HistoryView,
+    StatisticsView,
+    SettingsView
 };
 
 console.log('Alert Dashboard module loaded');

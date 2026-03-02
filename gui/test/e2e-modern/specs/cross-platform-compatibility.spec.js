@@ -4,7 +4,7 @@
  */
 
 const { test, expect } = require('@playwright/test');
-const { _electron as electron } = require('playwright');
+const { _electron: electron } = require('playwright');
 const os = require('os');
 const path = require('path');
 

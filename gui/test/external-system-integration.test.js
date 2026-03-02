@@ -4,8 +4,22 @@
  */
 
 // Mock external dependencies
-jest.mock('electron', () => require('./__mocks__/electron'));
+// electron is already mocked via moduleNameMapper in jest.config.js
 jest.mock('serialport');
+jest.mock('sqlite3', () => ({
+    verbose: () => ({
+        Database: jest.fn((path, cb) => {
+            if (cb) setTimeout(() => cb(null), 0);
+            return {
+                run: jest.fn((sql, params, cb) => { if (typeof params === 'function') params(null); else if (cb) cb(null); }),
+                get: jest.fn((sql, params, cb) => { if (typeof params === 'function') params(null, {}); else if (cb) cb(null, {}); }),
+                all: jest.fn((sql, params, cb) => { if (typeof params === 'function') params(null, []); else if (cb) cb(null, []); }),
+                close: jest.fn((cb) => { if (cb) cb(null); }),
+                serialize: jest.fn((cb) => { if (cb) cb(); }),
+            };
+        })
+    })
+}), { virtual: true });
 jest.mock('fs');
 jest.mock('path');
 jest.mock('os');
