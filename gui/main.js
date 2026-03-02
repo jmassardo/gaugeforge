@@ -1,7 +1,69 @@
 const { app, ipcMain } = require('electron');
 const path = require('path');
 const fs = require('fs');
+const os = require('os');
 const yaml = require('js-yaml');
+
+/**
+ * Validates that a file path is safe to write to.
+ * Prevents path traversal attacks and writes to system directories.
+ * @param {string} filePath - The file path to validate
+ * @returns {string} The validated, normalized absolute path
+ * @throws {Error} If the path is invalid or targets a restricted directory
+ */
+function validateFilePath(filePath) {
+  if (!filePath || typeof filePath !== 'string') {
+    throw new Error('Invalid file path: path must be a non-empty string');
+  }
+
+  // Normalize and resolve to absolute path
+  const resolved = path.resolve(filePath);
+
+  // Reject paths containing traversal sequences (before resolution may hide them)
+  if (filePath.includes('..')) {
+    throw new Error('Invalid file path: path traversal (".." segments) is not allowed');
+  }
+
+  // Define blocked system directories
+  const blockedPrefixes = [
+    '/etc',
+    '/usr',
+    '/bin',
+    '/sbin',
+    '/System',
+    '/Library',
+    '/var',
+    '/private/etc',
+    'C:\\Windows',
+    'C:\\Program Files',
+    'C:\\Program Files (x86)',
+    'C:\\ProgramData',
+  ];
+
+  const normalizedLower = resolved.toLowerCase();
+  for (const prefix of blockedPrefixes) {
+    if (normalizedLower.startsWith(prefix.toLowerCase())) {
+      throw new Error(`Invalid file path: writing to system directory "${prefix}" is not allowed`);
+    }
+  }
+
+  // Define allowed base directories
+  const homeDir = os.homedir();
+  const appDataDir = app.getPath('userData');
+  const tempDir = os.tmpdir();
+
+  const allowedBases = [homeDir, appDataDir, tempDir].map(p => path.resolve(p));
+
+  const isAllowed = allowedBases.some(base => resolved.startsWith(base + path.sep) || resolved === base);
+
+  if (!isAllowed) {
+    throw new Error(
+      `Invalid file path: path must be within the user home directory, app data directory, or temp directory`
+    );
+  }
+
+  return resolved;
+}
 
 // Import our modular components
 const SettingsManager = require('./modules/settings-manager');
@@ -380,6 +442,8 @@ class GaugeForgeApp {
     // Export simulation configuration
     ipcMain.handle('export-simulation-config', async (event, filePath) => {
       try {
+        const validatedPath = validateFilePath(filePath);
+
         if (!this.simulationEngine) {
           return { error: 'Simulation engine not initialized' };
         }
@@ -387,7 +451,7 @@ class GaugeForgeApp {
         const config = this.simulationEngine.exportConfiguration();
         const jsonString = JSON.stringify(config, null, 2);
 
-        fs.writeFileSync(filePath, jsonString, 'utf8');
+        fs.writeFileSync(validatedPath, jsonString, 'utf8');
         return { success: true, message: 'Simulation configuration exported' };
       } catch (error) {
         return { error: error.message };
@@ -575,7 +639,8 @@ class GaugeForgeApp {
 
     ipcMain.handle('write-file', async (event, filePath, content) => {
       try {
-        fs.writeFileSync(filePath, content, 'utf8');
+        const validatedPath = validateFilePath(filePath);
+        fs.writeFileSync(validatedPath, content, 'utf8');
         return { success: true };
       } catch (error) {
         return { error: error.message };
@@ -585,13 +650,14 @@ class GaugeForgeApp {
     // Export gauge configuration
     ipcMain.handle('export-gauge-config', async (event, filePath, configData) => {
       try {
+        const validatedPath = validateFilePath(filePath);
         const yamlString = yaml.dump(configData, {
           indent: 2,
           lineWidth: 120,
           noRefs: true
         });
 
-        fs.writeFileSync(filePath, yamlString, 'utf8');
+        fs.writeFileSync(validatedPath, yamlString, 'utf8');
         return { success: true };
       } catch (error) {
         console.error('Error exporting gauge config:', error);

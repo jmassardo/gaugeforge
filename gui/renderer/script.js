@@ -6579,7 +6579,11 @@ class GaugeForgeConfig {
         // Return a simple error card
         const errorCard = document.createElement('div');
         errorCard.className = 'gauge-card error';
-        errorCard.innerHTML = `<div class="error">Error creating gauge ${gaugeId}: ${error.message}</div>`;
+        errorCard.textContent = '';
+        const errorDiv = document.createElement('div');
+        errorDiv.className = 'error';
+        errorDiv.textContent = `Error creating gauge ${gaugeId}: ${error.message}`;
+        errorCard.appendChild(errorDiv);
         return errorCard;
     }
 
@@ -7756,7 +7760,12 @@ class GaugeForgeConfig {
             setTimeout(() => this.updateStatus(message, type), 100);
             return;
         }
-        statusElement.innerHTML = `<span class="status-indicator status-${type}"></span>${message}`;
+        const safeType = String(type).replace(/[^a-zA-Z0-9-_]/g, '');
+        statusElement.textContent = '';
+        const indicator = document.createElement('span');
+        indicator.className = `status-indicator status-${safeType}`;
+        statusElement.appendChild(indicator);
+        statusElement.appendChild(document.createTextNode(message));
     }
 
     // =============================================
@@ -8425,7 +8434,11 @@ class GaugeForgeConfig {
         
         const logEntry = document.createElement('div');
         logEntry.className = `log-entry ${type}`;
-        logEntry.innerHTML = `<span class="timestamp">[${timestamp}]</span> ${message}`;
+        const tsSpan = document.createElement('span');
+        tsSpan.className = 'timestamp';
+        tsSpan.textContent = `[${timestamp}]`;
+        logEntry.appendChild(tsSpan);
+        logEntry.appendChild(document.createTextNode(` ${message}`));
         
         logContainer.appendChild(logEntry);
         logContainer.scrollTop = logContainer.scrollHeight;
@@ -8690,7 +8703,11 @@ class GaugeForgeConfig {
         
         const logEntry = document.createElement('div');
         logEntry.className = 'log-entry';
-        logEntry.innerHTML = `<span class="timestamp">[${timestamp}]</span> ${message}`;
+        const tsSpan = document.createElement('span');
+        tsSpan.className = 'timestamp';
+        tsSpan.textContent = `[${timestamp}]`;
+        logEntry.appendChild(tsSpan);
+        logEntry.appendChild(document.createTextNode(` ${message}`));
         
         logContainer.appendChild(logEntry);
         logContainer.scrollTop = logContainer.scrollHeight;
