@@ -462,10 +462,20 @@ class IntelligentPIDScheduler extends EventEmitter {
   /**
    * Add PID to polling schedule
    */
+  /**
+   * Map string priority names to numeric queue levels
+   */
+  mapPriority(priority) {
+    if (typeof priority === 'number') return Math.max(1, Math.min(5, priority));
+    const map = { 'critical': 1, 'high': 2, 'normal': 3, 'medium': 3, 'low': 4, 'lowest': 5 };
+    return map[String(priority).toLowerCase()] || 3;
+  }
+
   addPID(pidCode, config) {
+    const mappedPriority = this.mapPriority(config.priority);
     const pidConfig = {
       code: pidCode,
-      priority: config.priority || 3,
+      priority: mappedPriority,
       category: config.category || 'PERFORMANCE',
       updateRate: config.updateRate || 'medium',
       expectedResponseBytes: config.responseBytes || 1,
@@ -474,7 +484,7 @@ class IntelligentPIDScheduler extends EventEmitter {
       validation: config.validation || {},
       lastPollTime: 0,
       pollCount: 0,
-      adaptiveInterval: this.baseIntervals.get(config.priority || 3),
+      adaptiveInterval: this.baseIntervals.get(mappedPriority),
       isActive: true
     };
 
