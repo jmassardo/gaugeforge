@@ -263,3 +263,7 @@ See `gaugeforge-site/docs/licensing.md` & trademark policy in site. Project is s
 
 ---
 Questions? Open an issue or start with the Getting Started doc in the site. Feedback on GUI UX is especially welcome.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md).
